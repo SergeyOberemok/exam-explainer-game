@@ -27,6 +27,11 @@ namespace ExamCards.Editor
 
             var development = (report.summary.options & BuildOptions.Development) != 0;
             var secure = settings.BaseUrl.Trim().StartsWith("https://", StringComparison.OrdinalIgnoreCase);
+            // With http:// always allowed (a LAN backend), the baked default can't fail the build; the player sets
+            // the real address on the device (see ApiEndpointStore).
+            if (!development && !secure && PlayerSettings.insecureHttpOption == InsecureHttpOption.AlwaysAllowed)
+                return;
+
             if (!development && !secure)
                 throw new BuildFailedException(
                     $"The API base URL '{settings.BaseUrl}' uses http://, which release builds block. " +

@@ -46,7 +46,9 @@ namespace ExamCards.Exam.Api
         static void Register()
         {
             var settings = ExamApiSettings.Load();
-            QuestionServices.Factory = () => new ApiQuestionService(settings);
+            // Resolved on each call, so a URL the player saves on the device applies to the next round.
+            QuestionServices.Factory = () => new ApiQuestionService(ApiEndpointStore.Resolve(settings),
+                settings.QuestionCount, settings.TimeoutSeconds, null, settings.SearchLimit);
         }
 
         /// <exception cref="NoQuestionsException">No playable question matches.</exception>

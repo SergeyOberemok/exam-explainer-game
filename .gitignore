@@ -59,6 +59,13 @@ crashlytics-build.properties
 *.unitypackage.meta
 *.app
 
+# Android build leftovers and signing material
+/.utmp/
+*.symbols.zip
+*.keystore
+*.jks
+keystore.properties
+
 # Gradle / Android Studio
 .gradle/
 /[Aa]ssets/[Pp]lugins/[Aa]ndroid/*.tmp

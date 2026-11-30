@@ -1215,6 +1215,38 @@
     background-color: var(--ink);
 }
 
+/* ---------- server overlay (reuses the search overlay's panel) ---------- */
+
+.icon-button__text {
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: var(--ink);
+}
+
+.server__actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    margin-top: 4px;
+}
+
+.server__button {
+    margin: 0 10px 8px 0;
+    padding: 8px 14px;
+    border-radius: 0;
+    border-width: 2px;
+    border-right-width: 3px;
+    border-bottom-width: 3px;
+    border-color: var(--ink);
+    background-color: var(--gold);
+    font-size: 14px;
+    -unity-font-style: bold;
+    color: var(--ink);
+}
+
+.server__button:hover {
+    background-color: var(--sand);
+}
+
 /* ---------- search overlay ---------- */
 
 .search {

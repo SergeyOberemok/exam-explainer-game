@@ -79,6 +79,11 @@ namespace ExamCards.UI
         SearchPanelView _search;
         VisualElement _searchButton;
 
+        // The server modal; its test request is cancelled by the next one, by closing and on disable.
+        ServerSettingsView _server;
+        VisualElement _serverButton;
+        CancellationTokenSource _serverCancellation;
+
         FlowMapView _map;
         VisualElement _mapButton;
 
@@ -208,6 +213,12 @@ namespace ExamCards.UI
             _search.TextChanged += OnSearchTextChanged;
             _search.Chosen += OnSearchResultChosen;
             _search.CloseRequested += CloseSearch;
+            _serverButton = root.Q("serverButton");
+            _serverButton.RegisterCallback<ClickEvent>(OnServerClicked);
+            _server = new ServerSettingsView(root);
+            _server.TestRequested += OnServerTestRequested;
+            _server.Saved += OnServerSaved;
+            _server.CloseRequested += CloseServer;
             _mapButton = root.Q("mapButton");
             _mapButton.RegisterCallback<ClickEvent>(OnMapClicked);
             _map = new FlowMapView(root);
@@ -225,12 +236,27 @@ namespace ExamCards.UI
             _cards.Clear();
 
             LoadRound();
+
+            // On a device nothing listens on the default loopback address, so ask for the server straight away.
+            if (!Application.isEditor && ApiEndpointStore.Saved == null
+                && ApiEndpointStore.IsLoopback(ExamApiSettings.Load().BaseUrl))
+                OpenServer(ServerFirstRunText);
         }
 
         void OnDisable()
         {
             CancelRound();
             CancelSearch();
+            CancelServerTest();
+            _serverButton?.UnregisterCallback<ClickEvent>(OnServerClicked);
+            if (_server != null)
+            {
+                _server.TestRequested -= OnServerTestRequested;
+                _server.Saved -= OnServerSaved;
+                _server.CloseRequested -= CloseServer;
+                _server.Dispose();
+                _server = null;
+            }
             if (_typing != null)
             {
                 _typing.Complete();
@@ -282,6 +308,13 @@ namespace ExamCards.UI
             var keyboard = Keyboard.current;
             if (keyboard == null)
                 return;
+
+            if (_server.IsOpen)
+            {
+                if (keyboard[Key.Escape].wasPressedThisFrame)
+                    CloseServer();
+                return;
+            }
 
             // While the modal is open, keys belong to it and to its text field, not to the question.
             if (_search.IsOpen)
@@ -477,7 +510,7 @@ namespace ExamCards.UI
         {
             _loadFailed = true;
             _typing.Stop();
-            _questionText.text = message;
+            _questionText.text = message + ServerHintText;
             _retryButton.RemoveFromClassList(HiddenClass);
         }
 
@@ -870,6 +903,68 @@ namespace ExamCards.UI
                 return;
             ShowStatus(null);
             Advance();
+        }
+
+        // ---------- server ----------
+
+        const string ServerFirstRunText = "Set the address of the question server. This device can't reach 127.0.0.1.";
+        const string ServerHintText = "\nIf the server address is wrong, press API at the top to change it.";
+        const string ServerCheckingText = "Checking…";
+        const string ServerReachableText = "Connected.";
+
+        string CurrentServerUrl => ApiEndpointStore.Resolve(ExamApiSettings.Load());
+
+        void OnServerClicked(ClickEvent evt) => OpenServer();
+
+        void OpenServer(string message = null)
+        {
+            CloseSearch();
+            CloseMap();
+            CloseCriteria();
+            _server.Open(CurrentServerUrl, message);
+        }
+
+        void CloseServer()
+        {
+            CancelServerTest();
+            _server.Close();
+        }
+
+        void CancelServerTest()
+        {
+            _serverCancellation?.Cancel();
+            _serverCancellation?.Dispose();
+            _serverCancellation = null;
+        }
+
+        async void OnServerTestRequested(string url)
+        {
+            CancelServerTest();
+            _serverCancellation = new CancellationTokenSource();
+            var token = _serverCancellation.Token;
+            _server.ShowMessage(ServerCheckingText);
+            _server.SetBusy(true);
+            string problem;
+            try
+            {
+                problem = await ApiEndpointStore.CheckAsync(url, ExamApiSettings.Load().TimeoutSeconds, token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            if (token.IsCancellationRequested)
+                return;
+            _server.SetBusy(false);
+            _server.ShowMessage(problem ?? ServerReachableText);
+        }
+
+        /// <summary>A new address means a new service, so the next round is started on it.</summary>
+        void OnServerSaved()
+        {
+            CloseServer();
+            _questionService = null;
+            LoadRound();
         }
 
         // ---------- search ----------

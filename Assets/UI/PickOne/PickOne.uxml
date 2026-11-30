@@ -42,6 +42,9 @@
                     <ui:VisualElement name="searchButton" tooltip="Search questions [/]" class="icon-button icon-button--search">
                         <ui:VisualElement class="icon icon--search" picking-mode="Ignore" />
                     </ui:VisualElement>
+                    <ui:VisualElement name="serverButton" tooltip="Server address" class="icon-button icon-button--spaced">
+                        <ui:Label text="API" enable-rich-text="false" class="icon-button__text" picking-mode="Ignore" />
+                    </ui:VisualElement>
                     <ui:VisualElement class="icon-button icon-button--spaced">
                         <ui:VisualElement class="icon icon--sound" />
                     </ui:VisualElement>
@@ -245,6 +248,28 @@
                     <ui:Label name="searchStatus" enable-rich-text="false" class="search__status" />
                     <ui:ScrollView name="searchResults" mode="Vertical" horizontal-scroller-visibility="Hidden" class="search__results" />
                     <ui:Label text="[↑] [↓] Choose   ·   [Enter] Play it now   ·   [Esc] Close" class="search__hint" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <ui:VisualElement name="serverOverlay" class="search search--hidden">
+            <ui:VisualElement class="search__wrap brutal brutal--s4">
+                <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
+                <ui:VisualElement class="box search__panel">
+                    <ec:GradientElement class="search__strip" start-color="#FFDEAD" mid-color="#A83223" end-color="#FFDEAD" picking-mode="Ignore" />
+                    <ui:VisualElement class="search__header">
+                        <ui:Label text="Server" class="search__title" />
+                        <ui:VisualElement name="serverCloseButton" tooltip="Close [Esc]" class="icon-button icon-button--close">
+                            <ui:VisualElement class="icon icon--exit" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:TextField name="serverInput" max-length="300" placeholder-text="http://192.168.1.20:8000" class="search__input" />
+                    <ui:Label name="serverStatus" enable-rich-text="false" class="search__status" />
+                    <ui:VisualElement class="server__actions">
+                        <ui:Button name="serverTestButton" text="Test connection" focusable="false" class="server__button" />
+                        <ui:Button name="serverSaveButton" text="Save" focusable="false" class="server__button" />
+                        <ui:Button name="serverResetButton" text="Use default" focusable="false" class="server__button" />
+                    </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
         </ui:VisualElement>
