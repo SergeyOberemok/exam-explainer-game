@@ -20,6 +20,46 @@
     --pink-soft: #fff0ee;
     --gold-soft: #fff4dc;
     --white: #ffffff;
+
+    --fs-11: 11px;
+    --fs-12: 12px;
+    --fs-13: 13px;
+    --fs-14: 14px;
+    --fs-15: 15px;
+    --fs-16: 16px;
+    --fs-17: 17px;
+    --fs-22: 22px;
+    --fs-25: 25px;
+}
+
+/* Font size setting: the class goes on .screen, so the whole screen and its modals scale. The card slots are
+   listed too: AnswerCard.uxml loads this sheet again, so its :root would reset the variables at each card. */
+.font--large,
+.font--large .answer-card-slot,
+.font--large .answer-card {
+    --fs-11: 13px;
+    --fs-12: 14px;
+    --fs-13: 15px;
+    --fs-14: 16px;
+    --fs-15: 17px;
+    --fs-16: 18px;
+    --fs-17: 20px;
+    --fs-22: 25px;
+    --fs-25: 29px;
+}
+
+.font--xlarge,
+.font--xlarge .answer-card-slot,
+.font--xlarge .answer-card {
+    --fs-11: 14px;
+    --fs-12: 16px;
+    --fs-13: 17px;
+    --fs-14: 18px;
+    --fs-15: 20px;
+    --fs-16: 21px;
+    --fs-17: 22px;
+    --fs-22: 29px;
+    --fs-25: 33px;
 }
 
 /* ---------- resets for theme defaults ---------- */
@@ -75,6 +115,7 @@
 .icon--pause { width: 10.5px; height: 10.5px; background-image: url("project://database/Assets/UI/PickOne/Icons/pause.svg"); }
 .icon--profile { width: 12px; height: 12px; background-image: url("project://database/Assets/UI/PickOne/Icons/profile.svg"); }
 .icon--exit { width: 12px; height: 12px; background-image: url("project://database/Assets/UI/PickOne/Icons/exit.svg"); }
+.icon--settings { width: 16px; height: 16px; background-image: url("project://database/Assets/Resources/EntityIcons/settings.svg"); -unity-background-image-tint-color: var(--ink); }
 .icon--search { width: 13px; height: 13px; background-image: url("project://database/Assets/UI/PickOne/Icons/search.svg"); }
 .icon--select { width: 13px; height: 15.75px; background-image: url("project://database/Assets/UI/PickOne/Icons/select-pointer-dark.svg"); }
 .icon--heart { width: 15px; height: 13.76px; background-image: url("project://database/Assets/UI/PickOne/Icons/heart-full.svg"); }
@@ -297,6 +338,7 @@
 
 .icon-button--exit:hover,
 .icon-button--search:hover,
+.icon-button--settings:hover,
 .icon-button--close:hover {
     background-color: var(--gold);
 }
@@ -370,7 +412,7 @@
     /* Verdana is wide and sturdy already, so regular weight reads better than bold for long text.
        The asset is a Dynamic OS font (nothing shipped); the default font covers systems without Verdana. */
     -unity-font-definition: url("project://database/Assets/Resources/Fonts/Verdana%20SDF.asset");
-    font-size: 17px;
+    font-size: var(--fs-17);
     -unity-font-style: normal;
     letter-spacing: 0.2px;
     word-spacing: 1px;
@@ -427,7 +469,7 @@
 .question-part__text {
     flex-shrink: 1;
     flex-grow: 1;
-    font-size: 15px;
+    font-size: var(--fs-15);
     color: var(--muted);
     white-space: normal;
 }
@@ -439,7 +481,7 @@
     border-left-width: 3px;
     border-color: var(--latin);
     background-color: var(--mint-soft);
-    font-size: 14px;
+    font-size: var(--fs-14);
     -unity-font-style: bold;
     color: var(--mint-ink);
     white-space: normal;
@@ -448,7 +490,7 @@
 /* The story line before a question, and the one after its answer. */
 .story-beat {
     margin-bottom: 8px;
-    font-size: 14px;
+    font-size: var(--fs-14);
     -unity-font-style: italic;
     color: var(--brand);
     white-space: normal;
@@ -456,7 +498,7 @@
 
 .story-outcome {
     margin-bottom: 8px;
-    font-size: 15px;
+    font-size: var(--fs-15);
     -unity-font-style: bold;
     color: var(--heading);
     white-space: normal;
@@ -484,14 +526,14 @@
 
 .explanation__title {
     margin-bottom: 4px;
-    font-size: 13px;
+    font-size: var(--fs-13);
     -unity-font-style: bold;
     letter-spacing: 0.55px;
     color: var(--brand);
 }
 
 .explanation__text {
-    font-size: 15px;
+    font-size: var(--fs-15);
     color: var(--muted);
     white-space: normal;
 }
@@ -514,7 +556,7 @@
 }
 
 .misconception {
-    font-size: 14px;
+    font-size: var(--fs-14);
     -unity-font-style: italic;
     color: var(--pink-ink);
     white-space: normal;
@@ -556,7 +598,7 @@
 .requirement__text {
     flex-shrink: 1;
     flex-grow: 1;
-    font-size: 14px;
+    font-size: var(--fs-14);
     color: var(--heading);
     white-space: normal;
 }
@@ -621,7 +663,7 @@
 }
 
 .criteria .requirement__text {
-    font-size: 16px;
+    font-size: var(--fs-16);
 }
 
 /* Why the last answer or 50/50 request failed; right-aligned in the question's chip row. */
@@ -629,7 +671,7 @@
     flex-shrink: 1;
     margin-left: auto;
     padding-left: 12px;
-    font-size: 13px;
+    font-size: var(--fs-13);
     -unity-font-style: bold;
     -unity-text-align: middle-right;
     color: var(--brand);
@@ -838,7 +880,7 @@
 }
 
 .card__answer {
-    font-size: 14px;
+    font-size: var(--fs-14);
     -unity-font-style: bold;
     color: var(--ink);
     white-space: normal;
@@ -849,7 +891,7 @@
     padding-top: 8px;
     border-top-width: 1px;
     border-color: var(--ink);
-    font-size: 13px;
+    font-size: var(--fs-13);
     color: var(--muted);
     white-space: normal;
 }
@@ -877,7 +919,7 @@
 
 .card__consequence {
     margin-top: 6px;
-    font-size: 13px;
+    font-size: var(--fs-13);
     -unity-font-style: bold;
     color: var(--heading);
     white-space: normal;
@@ -885,7 +927,7 @@
 
 .card__reason {
     margin-top: 6px;
-    font-size: 13px;
+    font-size: var(--fs-13);
     -unity-font-style: italic;
     color: var(--heading);
     white-space: normal;
@@ -893,7 +935,7 @@
 
 .card__met {
     margin-top: 4px;
-    font-size: 12px;
+    font-size: var(--fs-12);
     -unity-font-style: bold;
     color: var(--latin);
     white-space: normal;
@@ -901,7 +943,7 @@
 
 .card__gaps {
     margin-top: 4px;
-    font-size: 12px;
+    font-size: var(--fs-12);
     -unity-font-style: bold;
     color: var(--brand);
     white-space: normal;
@@ -1177,14 +1219,14 @@
 
 .results__title {
     margin-bottom: 8px;
-    font-size: 25px;
+    font-size: var(--fs-25);
     -unity-font-style: bold;
     color: var(--heading);
 }
 
 .results__score {
     margin-bottom: 24px;
-    font-size: 15px;
+    font-size: var(--fs-15);
     color: var(--muted);
 }
 
@@ -1213,6 +1255,78 @@
 
 .primary-button:active {
     background-color: var(--ink);
+}
+
+/* ---------- settings menu: a dropdown under the header; the backdrop catches clicks outside ---------- */
+
+.settings {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.settings--hidden {
+    display: none;
+}
+
+.settings__wrap {
+    position: absolute;
+    top: 62px;
+    right: 24px;
+    width: 280px;
+}
+
+.settings__panel {
+    padding: 12px 14px;
+}
+
+.settings__title {
+    margin-bottom: 6px;
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.55px;
+    color: var(--brand);
+}
+
+.settings__steps {
+    flex-direction: row;
+    margin-bottom: 10px;
+}
+
+.settings__step {
+    margin-right: 6px;
+    padding: 4px 10px;
+    background-color: var(--cream);
+}
+
+.settings__step:hover {
+    background-color: var(--peach-2);
+}
+
+.settings__step--active {
+    background-color: var(--ink);
+}
+
+.settings__step--active > .chip__text {
+    color: var(--white);
+}
+
+.settings__row {
+    padding: 8px 10px;
+    border-top-width: 1px;
+    border-color: var(--ink);
+}
+
+.settings__row:hover {
+    background-color: var(--sand);
+}
+
+.settings__row-text {
+    font-size: 13px;
+    -unity-font-style: bold;
+    color: var(--ink);
 }
 
 /* ---------- server overlay (reuses the search overlay's panel) ---------- */
@@ -1290,7 +1404,7 @@
 }
 
 .search__title {
-    font-size: 22px;
+    font-size: var(--fs-22);
     -unity-font-style: bold;
     color: var(--heading);
 }
@@ -1312,7 +1426,7 @@
     border-bottom-width: 3px;
     border-color: var(--ink);
     background-color: var(--page);
-    font-size: 15px;
+    font-size: var(--fs-15);
     color: var(--ink);
     --unity-cursor-color: var(--ink);
     --unity-selection-color: var(--sand);
@@ -1331,7 +1445,7 @@
 
 .search__status {
     margin: 10px 0 6px 0;
-    font-size: 13px;
+    font-size: var(--fs-13);
     color: var(--muted);
     white-space: normal;
 }
@@ -1386,7 +1500,7 @@
 }
 
 .search-result__question {
-    font-size: 14px;
+    font-size: var(--fs-14);
     -unity-font-style: bold;
     color: var(--heading);
     white-space: normal;
@@ -1404,7 +1518,7 @@
     border-width: 1px;
     border-color: rgba(42, 23, 15, 0.35);
     background-color: var(--page);
-    font-size: 12px;
+    font-size: var(--fs-12);
     color: var(--muted);
 }
 
@@ -1452,7 +1566,7 @@
 }
 
 .map__title {
-    font-size: 22px;
+    font-size: var(--fs-22);
     -unity-font-style: bold;
     color: var(--heading);
 }
@@ -1487,7 +1601,7 @@
 
 .map__caption {
     margin-bottom: 10px;
-    font-size: 14px;
+    font-size: var(--fs-14);
     -unity-font-style: italic;
     color: var(--muted);
     white-space: normal;
@@ -1512,7 +1626,7 @@
 
 .map__empty {
     margin: 24px;
-    font-size: 14px;
+    font-size: var(--fs-14);
     color: var(--muted);
 }
 
@@ -1545,7 +1659,7 @@
     border-width: 1px;
     border-color: rgba(42, 23, 15, 0.25);
     background-color: var(--page);
-    font-size: 11px;
+    font-size: var(--fs-11);
     color: var(--muted);
     white-space: normal;
     -unity-text-align: middle-center;
@@ -1585,7 +1699,7 @@
 }
 
 .flow-node__label {
-    font-size: 13px;
+    font-size: var(--fs-13);
     color: var(--heading);
     white-space: normal;
 }
@@ -1670,7 +1784,7 @@
 }
 
 .flow-node--answer .flow-node__label {
-    font-size: 12px;
+    font-size: var(--fs-12);
 }
 
 .flow-node--eliminated {

@@ -81,8 +81,13 @@ namespace ExamCards.UI
 
         // The server modal; its test request is cancelled by the next one, by closing and on disable.
         ServerSettingsView _server;
-        VisualElement _serverButton;
         CancellationTokenSource _serverCancellation;
+
+        // The settings dropdown (font size, server); the font step is a class on the screen element.
+        SettingsMenuView _settings;
+        VisualElement _settingsButton;
+        VisualElement _screen;
+        FontStep _fontStep;
 
         FlowMapView _map;
         VisualElement _mapButton;
@@ -213,8 +218,15 @@ namespace ExamCards.UI
             _search.TextChanged += OnSearchTextChanged;
             _search.Chosen += OnSearchResultChosen;
             _search.CloseRequested += CloseSearch;
-            _serverButton = root.Q("serverButton");
-            _serverButton.RegisterCallback<ClickEvent>(OnServerClicked);
+            _screen = root.Q("screen");
+            _fontStep = FontScaleStore.Load();
+            ApplyFontStep(_fontStep);
+            _settingsButton = root.Q("settingsButton");
+            _settingsButton.RegisterCallback<ClickEvent>(OnSettingsClicked);
+            _settings = new SettingsMenuView(root);
+            _settings.FontStepChosen += OnFontStepChosen;
+            _settings.ServerRequested += OnSettingsServerRequested;
+            _settings.CloseRequested += CloseSettings;
             _server = new ServerSettingsView(root);
             _server.TestRequested += OnServerTestRequested;
             _server.Saved += OnServerSaved;
@@ -248,7 +260,15 @@ namespace ExamCards.UI
             CancelRound();
             CancelSearch();
             CancelServerTest();
-            _serverButton?.UnregisterCallback<ClickEvent>(OnServerClicked);
+            _settingsButton?.UnregisterCallback<ClickEvent>(OnSettingsClicked);
+            if (_settings != null)
+            {
+                _settings.FontStepChosen -= OnFontStepChosen;
+                _settings.ServerRequested -= OnSettingsServerRequested;
+                _settings.CloseRequested -= CloseSettings;
+                _settings.Dispose();
+                _settings = null;
+            }
             if (_server != null)
             {
                 _server.TestRequested -= OnServerTestRequested;
@@ -308,6 +328,13 @@ namespace ExamCards.UI
             var keyboard = Keyboard.current;
             if (keyboard == null)
                 return;
+
+            if (_settings.IsOpen)
+            {
+                if (keyboard[Key.Escape].wasPressedThisFrame)
+                    CloseSettings();
+                return;
+            }
 
             if (_server.IsOpen)
             {
@@ -908,13 +935,54 @@ namespace ExamCards.UI
         // ---------- server ----------
 
         const string ServerFirstRunText = "Set the address of the question server. This device can't reach 127.0.0.1.";
-        const string ServerHintText = "\nIf the server address is wrong, press API at the top to change it.";
+        const string ServerHintText = "\nIf the server address is wrong, open Settings at the top, then API server, to change it.";
         const string ServerCheckingText = "Checking…";
         const string ServerReachableText = "Connected.";
 
         string CurrentServerUrl => ApiEndpointStore.Resolve(ExamApiSettings.Load());
 
-        void OnServerClicked(ClickEvent evt) => OpenServer();
+        // ---------- settings ----------
+
+        void OnSettingsClicked(ClickEvent evt)
+        {
+            if (_settings.IsOpen)
+            {
+                CloseSettings();
+                return;
+            }
+            CloseSearch();
+            CloseMap();
+            CloseCriteria();
+            _settings.Open(_fontStep);
+        }
+
+        void CloseSettings() => _settings?.Close();
+
+        void OnSettingsServerRequested()
+        {
+            CloseSettings();
+            OpenServer();
+        }
+
+        void OnFontStepChosen(FontStep step)
+        {
+            _fontStep = step;
+            FontScaleStore.Save(step);
+            ApplyFontStep(step);
+            _settings.ShowStep(step);
+            // Boxes and labels were measured at the old size, so the map measures again when it next opens.
+            _map.Reset();
+        }
+
+        void ApplyFontStep(FontStep step)
+        {
+            foreach (var value in (FontStep[])Enum.GetValues(typeof(FontStep)))
+            {
+                var className = FontScaleStore.ClassFor(value);
+                if (className != null)
+                    _screen.EnableInClassList(className, value == step);
+            }
+        }
 
         void OpenServer(string message = null)
         {
