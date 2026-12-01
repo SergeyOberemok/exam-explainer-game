@@ -92,6 +92,28 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
+        public void ToReview_TrimsThePlayout_AndDropsBeatsWithoutTextOrAKnownKind()
+        {
+            var answer = ParseAnswer();
+            answer.outcomes[0].beats = new[]
+            {
+                new GamePlayoutBeatDto { kind = "effect", text = " The cache fills. " },
+                new GamePlayoutBeatDto { kind = "guess", text = "Dropped." },
+                new GamePlayoutBeatDto { kind = "signal", text = " " },
+            };
+            answer.outcomes[0].finding = " It needs a network. ";
+            answer.outcomes[0].next_move = null;
+
+            var outcome = GameQuestionMapper.ToReview(answer, "q1", 0).Resolution.ForAnswer(0);
+
+            Assert.AreEqual(1, outcome.Beats.Count);
+            Assert.AreEqual(PlayoutBeatKind.Effect, outcome.Beats[0].Kind);
+            Assert.AreEqual("The cache fills.", outcome.Beats[0].Text);
+            Assert.AreEqual("It needs a network.", outcome.Finding);
+            Assert.AreEqual(string.Empty, outcome.NextMove);
+        }
+
+        [Test]
         public void BuildQuestions_MapsParsedJson_InPlayOrder_WithToolsByIndex()
         {
             var questions = GameQuestionMapper.BuildQuestions(ParseRound());

@@ -93,6 +93,8 @@ namespace ExamCards.UI
         VisualElement _mapButton;
 
         CriteriaView _criteria;
+        AnswerInfoView _answerInfo;
+        int _infoIndex;
         VisualElement _criteriaButton;
 
         /// <summary>Which map the modal shows; set when it opens and by its tabs.</summary>
@@ -240,6 +242,8 @@ namespace ExamCards.UI
             _criteriaButton.RegisterCallback<ClickEvent>(OnCriteriaClicked);
             _criteria = new CriteriaView(root);
             _criteria.CloseRequested += CloseCriteria;
+            _answerInfo = new AnswerInfoView(root);
+            _answerInfo.CloseRequested += CloseAnswerInfo;
             _fiftyFiftyButton.RegisterCallback<ClickEvent>(OnFiftyFiftyClicked);
             _nextButton.clicked += OnNextPressed;
             _retryButton.clicked += LoadRound;
@@ -313,6 +317,12 @@ namespace ExamCards.UI
                 _criteria.Dispose();
                 _criteria = null;
             }
+            if (_answerInfo != null)
+            {
+                _answerInfo.CloseRequested -= CloseAnswerInfo;
+                _answerInfo.Dispose();
+                _answerInfo = null;
+            }
             _fiftyFiftyButton?.UnregisterCallback<ClickEvent>(OnFiftyFiftyClicked);
             if (_nextButton != null)
                 _nextButton.clicked -= OnNextPressed;
@@ -357,10 +367,18 @@ namespace ExamCards.UI
                 return;
             }
 
+            if (_answerInfo.IsOpen)
+            {
+                if (keyboard[Key.Escape].wasPressedThisFrame)
+                    CloseAnswerInfo();
+                return;
+            }
+
             if (_criteria.IsOpen)
             {
                 if (keyboard[Key.Escape].wasPressedThisFrame || keyboard[Key.C].wasPressedThisFrame)
                     CloseCriteria();
+                    CloseAnswerInfo();
                 return;
             }
 
@@ -462,6 +480,7 @@ namespace ExamCards.UI
             _map.Reset();
             _mapButton.AddToClassList(HiddenClass);
             CloseCriteria();
+            CloseAnswerInfo();
             _criteriaButton.AddToClassList(HiddenClass);
             _searchResults = Array.Empty<Question>();
             _search.Reset(SearchHintText);
@@ -696,14 +715,12 @@ namespace ExamCards.UI
             EntityIcons.Show(_questionIcon, question.Icon);
             _questionEntities.Bind(question.SceneCast);
 
-            // Requirement counts only mean something once the backend says which answer meets which.
-            var requirementCount = resolution != null && resolution.HasRequirementMatches ? resolution.AnswerRequirements.Count : 0;
             for (var i = 0; i < _cards.Count; i++)
             {
                 _cards[i].Bind(question.Answers[i], review?.Feedbacks[i]);
                 _cards[i].BindIcon(question.IconForAnswer(i));
                 _cards[i].BindEntities(question.ToolComponents(i));
-                _cards[i].BindResolution(resolution?.ForAnswer(i), resolution?.MetCount(i) ?? 0, requirementCount);
+                _cards[i].BindResolution(resolution?.ForAnswer(i));
                 _cards[i].SetState(GetCardState(i), FlipDelayMs(i));
             }
 
@@ -725,6 +742,8 @@ namespace ExamCards.UI
             // An answer that lands while the criteria are open ticks them; a new question closes them.
             if (_criteria.IsOpen)
                 RefreshCriteria();
+            if (_answerInfo.IsOpen)
+                RefreshAnswerInfo(keepScroll: true);
 
             // Back to the top for a new question, the debrief or the other text; not for a 50/50 or a busy state.
             var view = $"{_session.CurrentIndex}|{question.Id}|{debrief}|{_showScenario}";
@@ -798,6 +817,7 @@ namespace ExamCards.UI
             {
                 var last = _cards[_cards.Count - 1];
                 last.Selected -= OnCardSelected;
+                last.InfoRequested -= OpenAnswerInfo;
                 last.Root.RemoveFromHierarchy();
                 _cards.RemoveAt(_cards.Count - 1);
             }
@@ -810,6 +830,7 @@ namespace ExamCards.UI
 
                 var view = new AnswerCardView(instance, _cards.Count);
                 view.Selected += OnCardSelected;
+                view.InfoRequested += OpenAnswerInfo;
                 _cards.Add(view);
             }
         }
@@ -953,6 +974,7 @@ namespace ExamCards.UI
             CloseSearch();
             CloseMap();
             CloseCriteria();
+            CloseAnswerInfo();
             _settings.Open(_fontStep);
         }
 
@@ -989,6 +1011,7 @@ namespace ExamCards.UI
             CloseSearch();
             CloseMap();
             CloseCriteria();
+            CloseAnswerInfo();
             _server.Open(CurrentServerUrl, message);
         }
 
@@ -1335,9 +1358,53 @@ namespace ExamCards.UI
             _criteria.Bind(criteria, met);
         }
 
+        // ---------- answer explanation ----------
+
+        void OpenAnswerInfo(int index)
+        {
+            if (_session is not { IsCurrentAnswered: true })
+                return;
+            // Like the map and the criteria, it stands in for the question, so the question shows whole.
+            if (_typing.IsPlaying)
+                _typing.Complete();
+            _infoIndex = index;
+            _answerInfo.Open();
+            RefreshAnswerInfo(keepScroll: false);
+        }
+
+        void CloseAnswerInfo() => _answerInfo?.Close();
+
+        /// <summary>Fills the modal for the answer it was opened on; closes it when there is nothing to explain.</summary>
+        void RefreshAnswerInfo(bool keepScroll)
+        {
+            var question = _session?.Current;
+            var review = _session is { IsCurrentAnswered: true } ? _session.CurrentReview : null;
+            if (question == null || review == null || _infoIndex < 0 || _infoIndex >= question.Answers.Count)
+            {
+                CloseAnswerInfo();
+                return;
+            }
+
+            var resolution = review.Resolution;
+            var total = resolution != null && resolution.HasRequirementMatches ? resolution.AnswerRequirements.Count : 0;
+            var feedbacks = review.Review?.Feedbacks;
+            var feedback = feedbacks != null && _infoIndex < feedbacks.Count ? feedbacks[_infoIndex] : null;
+            _answerInfo.Bind(
+                new AnswerInfo(
+                    _infoIndex,
+                    question.Answers[_infoIndex],
+                    resolution?.ForAnswer(_infoIndex),
+                    feedback,
+                    resolution?.MetCount(_infoIndex) ?? 0,
+                    total,
+                    review.MisconceptionFor(_infoIndex)),
+                keepScroll);
+        }
+
         void ShowResults()
         {
             CloseCriteria();
+            CloseAnswerInfo();
             CloseMap();
             var outOfLives = _session.Lives <= 0;
             // Out of answered questions: a round that keeps loading batches has no fixed total.

@@ -10,8 +10,13 @@
                 <ui:VisualElement class="hero-icon card__icon">
                     <ui:VisualElement name="cardIcon" class="hero-icon__image" picking-mode="Ignore" />
                 </ui:VisualElement>
-                <ui:VisualElement name="impactChip" class="chip card__impact is-hidden">
-                    <ui:Label name="impactLabel" enable-rich-text="false" class="chip__text" />
+                <ui:VisualElement class="card__header-end">
+                    <ui:VisualElement name="impactChip" class="chip card__impact is-hidden">
+                        <ui:Label name="impactLabel" enable-rich-text="false" class="chip__text" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="infoButton" tooltip="Explain this answer" class="icon-button card__info is-hidden">
+                        <ui:Label text="i" class="card__info-text" picking-mode="Ignore" />
+                    </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
             <ui:ScrollView name="cardScroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="card__scroll">
@@ -22,9 +27,6 @@
                     <ui:Label name="feedbackText" text="Feedback" enable-rich-text="false" class="card__feedback is-hidden" />
                     <ui:VisualElement name="outcomeSection" class="card__outcome is-hidden">
                         <ui:Label name="consequenceText" enable-rich-text="false" class="card__consequence is-hidden" />
-                        <ui:Label name="reasonText" enable-rich-text="false" class="card__reason is-hidden" />
-                        <ui:Label name="metText" enable-rich-text="false" class="card__met is-hidden" />
-                        <ui:Label name="gapsText" enable-rich-text="false" class="card__gaps is-hidden" />
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:ScrollView>

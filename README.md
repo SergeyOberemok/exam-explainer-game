@@ -64,7 +64,7 @@ Without the asset the code defaults apply. Plain `http://` is allowed only in th
 | Path | Contents |
 | --- | --- |
 | `Assets/Scripts/Exam/` | Domain (asmdef `ExamCards.Exam`, no engine references): questions, reviews, `ExamSession`, 50/50, mock service and validators |
-| `Assets/Scripts/Exam.Api/` | Backend client: `/v1/game` HTTP calls, DTOs and mapper, settings |
+| `Assets/Scripts/Exam.Api/` | Backend client: `/v2/game` HTTP calls, DTOs and mapper, settings |
 | `Assets/UI/PickOne/` | The screen: `PickOne.uxml`, `AnswerCard.uxml`, `PickOne.uss` and the views (`PickOneScreen`, `SearchPanelView`, `AnswerCardView`, ...) |
 | `Assets/Resources/EntityIcons/` | Icon SVGs, one per key of the backend's icon catalog |
 | `Assets/Editor/` | Scene setup, icon import and build checks |

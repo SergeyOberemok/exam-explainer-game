@@ -341,9 +341,36 @@ namespace ExamCards.Exam.Api
                     Reason = dto.reason?.Trim() ?? string.Empty,
                     SupportedRequirements = CleanList(dto.supported_requirements),
                     Gaps = CleanList(dto.gaps),
+                    Beats = ToBeats(dto.beats),
+                    Finding = dto.finding?.Trim() ?? string.Empty,
+                    NextMove = dto.next_move?.Trim() ?? string.Empty,
                 });
             }
             return outcomes;
+        }
+
+        /// <summary>Drops beats without text or with an unknown kind.</summary>
+        static IReadOnlyList<PlayoutBeat> ToBeats(GamePlayoutBeatDto[] dtos)
+        {
+            var beats = new List<PlayoutBeat>();
+            foreach (var dto in dtos ?? Array.Empty<GamePlayoutBeatDto>())
+            {
+                if (dto == null || string.IsNullOrWhiteSpace(dto.text) || !TryParseBeatKind(dto.kind, out var kind))
+                    continue;
+                beats.Add(new PlayoutBeat { Kind = kind, Text = dto.text.Trim() });
+            }
+            return beats;
+        }
+
+        static bool TryParseBeatKind(string value, out PlayoutBeatKind kind)
+        {
+            switch (value)
+            {
+                case "action": kind = PlayoutBeatKind.Action; return true;
+                case "effect": kind = PlayoutBeatKind.Effect; return true;
+                case "signal": kind = PlayoutBeatKind.Signal; return true;
+                default: kind = default; return false;
+            }
         }
 
         /// <summary>The impact the verdict allows: a correct answer is a success, a wrong one partial or a failure.</summary>

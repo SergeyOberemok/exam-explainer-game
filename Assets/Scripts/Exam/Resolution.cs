@@ -16,6 +16,28 @@ namespace ExamCards.Exam
         Failure,
     }
 
+    /// <summary>What a step of an answer being tried is.</summary>
+    public enum PlayoutBeatKind
+    {
+        /// <summary>What the team does.</summary>
+        Action,
+
+        /// <summary>What changes.</summary>
+        Effect,
+
+        /// <summary>What shows up that can be observed.</summary>
+        Signal,
+    }
+
+    /// <summary>One step of an answer being tried.</summary>
+    [Serializable]
+    public sealed class PlayoutBeat
+    {
+        public PlayoutBeatKind Kind { get; set; }
+
+        public string Text { get; set; } = string.Empty;
+    }
+
     /// <summary>What one answer leads to, and how it measures up against what the question requires.</summary>
     [Serializable]
     public sealed class AnswerOutcome
@@ -29,6 +51,15 @@ namespace ExamCards.Exam
 
         /// <summary>One line of story: what happens if the player uses this answer; empty when there is none.</summary>
         public string Consequence { get; set; } = string.Empty;
+
+        /// <summary>The steps of trying the answer, in order, leading to the <see cref="Consequence"/>; empty when there are none.</summary>
+        public IReadOnlyList<PlayoutBeat> Beats { get; set; } = Array.Empty<PlayoutBeat>();
+
+        /// <summary>What trying the answer teaches about the problem; empty when there is none.</summary>
+        public string Finding { get; set; } = string.Empty;
+
+        /// <summary>What to look for next; empty when there is none.</summary>
+        public string NextMove { get; set; } = string.Empty;
 
         /// <summary>What picking it suggests the player got wrong; empty for the correct one.</summary>
         public string Misconception { get; set; } = string.Empty;

@@ -654,6 +654,71 @@
     flex-grow: 0;
 }
 
+/* The answer explanation modal: the criteria frame, wider for its long text, with a chip under the title and text sections. */
+.answer-info .map__wrap {
+    width: 920px;
+}
+
+.answer-info__impact {
+    align-self: flex-start;
+    margin-bottom: 10px;
+}
+
+.answer-info__body {
+    padding: 12px 14px;
+}
+
+.answer-info__section {
+    margin-bottom: 14px;
+}
+
+.answer-info__label {
+    margin-bottom: 3px;
+    font-size: 12px;
+    -unity-font-style: bold;
+    letter-spacing: 0.55px;
+    color: var(--muted);
+}
+
+.answer-info__text {
+    font-size: var(--fs-16);
+    color: var(--heading);
+    white-space: normal;
+}
+
+/* A step of trying the answer, or what it teaches: a tag in a fixed column, then the text. */
+.answer-info__row {
+    flex-direction: row;
+    align-items: flex-start;
+    margin-top: 8px;
+}
+
+.answer-info__tag {
+    width: 84px;
+    flex-shrink: 0;
+    margin-right: 10px;
+    padding: 2px 0;
+    font-size: 11px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    color: var(--ink);
+    border-width: 1px;
+    border-color: var(--ink);
+}
+
+.answer-info__tag--action { background-color: var(--mint); }
+.answer-info__tag--effect { background-color: var(--page); }
+.answer-info__tag--signal { background-color: var(--gold); }
+
+.answer-info__row-text {
+    flex-grow: 1;
+    flex-shrink: 1;
+}
+
+.answer-info__text--strong { -unity-font-style: bold; }
+.answer-info__text--gaps { -unity-font-style: bold; color: var(--brand); }
+.answer-info__text--met { -unity-font-style: bold; color: var(--latin); }
+
 .criteria__list {
     padding: 12px 14px;
 }
@@ -906,6 +971,35 @@
     border-color: var(--ink);
 }
 
+.card__header-end {
+    flex-direction: row;
+    align-items: center;
+}
+
+.card__info {
+    width: 24px;
+    height: 24px;
+    margin-left: 6px;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--white);
+    border-width: 2px;
+    border-right-width: 3px;
+    border-bottom-width: 3px;
+    border-color: var(--ink);
+}
+
+.card__info:hover {
+    background-color: var(--gold);
+}
+
+.card__info-text {
+    font-size: 14px;
+    -unity-font-style: bold-and-italic;
+    -unity-text-align: middle-center;
+    color: var(--brand);
+}
+
 .card__impact > .chip__text {
     letter-spacing: 0.55px;
 }
@@ -922,30 +1016,6 @@
     font-size: var(--fs-13);
     -unity-font-style: bold;
     color: var(--heading);
-    white-space: normal;
-}
-
-.card__reason {
-    margin-top: 6px;
-    font-size: var(--fs-13);
-    -unity-font-style: italic;
-    color: var(--heading);
-    white-space: normal;
-}
-
-.card__met {
-    margin-top: 4px;
-    font-size: var(--fs-12);
-    -unity-font-style: bold;
-    color: var(--latin);
-    white-space: normal;
-}
-
-.card__gaps {
-    margin-top: 4px;
-    font-size: var(--fs-12);
-    -unity-font-style: bold;
-    color: var(--brand);
     white-space: normal;
 }
 

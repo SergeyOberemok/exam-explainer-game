@@ -249,6 +249,20 @@ namespace ExamCards.Exam.Api
         public string reason;
         public string[] gaps;
         public string[] supported_requirements;
+
+        /// <summary>The answer played out step by step; empty before the backend has done that for the question.</summary>
+        public GamePlayoutBeatDto[] beats;
+
+        public string finding;
+        public string next_move;
+    }
+
+    /// <summary>One step of an answer being tried; <c>kind</c> is action, effect or signal.</summary>
+    [Serializable]
+    public sealed class GamePlayoutBeatDto
+    {
+        public string kind;
+        public string text;
     }
 
     /// <summary>Feedback per answer and the explanation of an answered question.</summary>

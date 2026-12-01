@@ -233,6 +233,28 @@
             </ui:VisualElement>
         </ui:VisualElement>
 
+        <ui:VisualElement name="answerInfoOverlay" class="map criteria answer-info map--hidden">
+            <ui:VisualElement class="map__wrap brutal brutal--s4">
+                <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
+                <ui:VisualElement class="box map__panel">
+                    <ec:GradientElement class="map__strip" start-color="#FFDEAD" mid-color="#A83223" end-color="#FFDEAD" picking-mode="Ignore" />
+                    <ui:VisualElement class="map__header">
+                        <ui:Label name="answerInfoTitle" text="Answer" enable-rich-text="false" class="map__title" />
+                        <ui:VisualElement name="answerInfoCloseButton" tooltip="Close [Esc]" class="icon-button icon-button--close">
+                            <ui:VisualElement class="icon icon--exit" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement name="answerInfoImpact" class="chip card__impact answer-info__impact is-hidden">
+                        <ui:Label name="answerInfoImpactLabel" enable-rich-text="false" class="chip__text" />
+                    </ui:VisualElement>
+                    <ui:ScrollView name="answerInfoScroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="map__scroll">
+                        <ui:VisualElement name="answerInfoBody" class="answer-info__body" />
+                    </ui:ScrollView>
+                    <ui:Label text="[Esc] Close" class="map__hint" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
         <ui:VisualElement name="searchOverlay" class="search search--hidden">
             <ui:VisualElement class="search__wrap brutal brutal--s4">
                 <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />

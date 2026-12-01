@@ -48,9 +48,7 @@ namespace ExamCards.UI
         readonly VisualElement _impactChip;
         readonly Label _impactLabel;
         readonly Label _consequenceText;
-        readonly Label _reasonText;
-        readonly Label _metText;
-        readonly Label _gapsText;
+        readonly VisualElement _infoButton;
         readonly ScrollView _scroll;
         readonly VisualElement _front;
         readonly VisualElement _back;
@@ -71,9 +69,7 @@ namespace ExamCards.UI
             _impactChip = root.Q("impactChip");
             _impactLabel = root.Q<Label>("impactLabel");
             _consequenceText = root.Q<Label>("consequenceText");
-            _reasonText = root.Q<Label>("reasonText");
-            _metText = root.Q<Label>("metText");
-            _gapsText = root.Q<Label>("gapsText");
+            _infoButton = root.Q("infoButton");
             _scroll = root.Q<ScrollView>("cardScroll");
             _front = root.Q("cardFront");
             _back = root.Q("cardBack");
@@ -85,11 +81,15 @@ namespace ExamCards.UI
             // Noted before the button sees the press, so the click that answers doesn't also flip the card back.
             _card.RegisterCallback<PointerDownEvent>(_ => _pressedWhileAnswered = IsAnswered(_state), TrickleDown.TrickleDown);
             _card.RegisterCallback<ClickEvent>(OnCardClicked);
+            _infoButton.RegisterCallback<ClickEvent>(OnInfoClicked);
 
             _letterBadge.text = ((char)('A' + index)).ToString();
         }
 
         public event Action<int> Selected;
+
+        /// <summary>The info button was pressed: the player wants the full explanation of this answer.</summary>
+        public event Action<int> InfoRequested;
 
         public VisualElement Root { get; }
         public int Index { get; }
@@ -126,14 +126,11 @@ namespace ExamCards.UI
         public void BindEntities(IReadOnlyList<CastMember> members) => _entities.Bind(members);
 
         /// <summary>
-        /// Fills the back with what the answer leads to (an impact chip and the story line), why it is right or
-        /// wrong, how many of the question's requirements it meets and what it misses. The back also shows the
-        /// source feedback for the answer, above the outcome. A partial answer also tints the card. Doesn't touch the
-        /// card's state.
+        /// Fills the card with what the answer leads to: the impact chip in the header and the story line on the
+        /// back. Without an outcome the back shows the source feedback. The rest (why, requirements, gaps) is in
+        /// the answer modal. A partial answer also tints the card. Doesn't touch the card's state.
         /// </summary>
-        /// <param name="met">Requirements the answer meets.</param>
-        /// <param name="total">Requirements to count against; 0 hides the count.</param>
-        public void BindResolution(AnswerOutcome outcome, int met, int total)
+        public void BindResolution(AnswerOutcome outcome)
         {
             _outcome = outcome;
             foreach (var impact in Impacts)
@@ -145,11 +142,6 @@ namespace ExamCards.UI
             }
             _impactLabel.text = outcome == null ? string.Empty : ImpactText(outcome.Impact);
             _consequenceText.text = outcome?.Consequence ?? string.Empty;
-            _reasonText.text = outcome?.Reason ?? string.Empty;
-            _metText.text = outcome == null || total == 0 ? string.Empty : $"Meets {met} of {total} requirements";
-            _gapsText.text = outcome == null || outcome.IsCorrect || outcome.Gaps.Count == 0
-                ? string.Empty
-                : "Missing: " + string.Join("; ", outcome.Gaps);
             UpdateReviewVisibility();
         }
 
@@ -196,6 +188,14 @@ namespace ExamCards.UI
 
         /// <summary>The back has something to show: an outcome, or else the source feedback.</summary>
         bool HasBack => _outcome != null || !string.IsNullOrEmpty(_feedbackText.text);
+
+        void OnInfoClicked(ClickEvent evt)
+        {
+            // Not a flip, and not a pick: the button only opens the explanation.
+            evt.StopPropagation();
+            if (IsAnswered(_state) && HasBack)
+                InfoRequested?.Invoke(Index);
+        }
 
         void OnCardClicked(ClickEvent evt)
         {
@@ -277,13 +277,12 @@ namespace ExamCards.UI
         {
             var answered = IsAnswered(_state);
             var hasOutcome = _outcome != null;
-            _feedbackText.EnableInClassList(HiddenClass, !answered || string.IsNullOrEmpty(_feedbackText.text));
+            // The feedback is the back's fallback; with an outcome it lives in the answer modal.
+            _feedbackText.EnableInClassList(HiddenClass, !answered || hasOutcome || string.IsNullOrEmpty(_feedbackText.text));
+            _infoButton.EnableInClassList(HiddenClass, !answered || !HasBack);
             _outcomeSection.EnableInClassList(HiddenClass, !answered || !hasOutcome);
             _impactChip.EnableInClassList(HiddenClass, !answered || !hasOutcome);
             _consequenceText.EnableInClassList(HiddenClass, string.IsNullOrEmpty(_consequenceText.text));
-            _reasonText.EnableInClassList(HiddenClass, string.IsNullOrEmpty(_reasonText.text));
-            _metText.EnableInClassList(HiddenClass, string.IsNullOrEmpty(_metText.text));
-            _gapsText.EnableInClassList(HiddenClass, string.IsNullOrEmpty(_gapsText.text));
         }
     }
 }

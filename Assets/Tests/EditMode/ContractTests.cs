@@ -128,6 +128,11 @@ namespace ExamCards.Exam.Tests
             Assert.AreEqual("Every call still comes back unauthorized.", wrong.StoryLine);
             Assert.AreEqual(AnswerImpact.Partial, wrong.Resolution.ForAnswer(2).Impact);
             CollectionAssert.AreEqual(new[] { "Edits before review" }, wrong.Resolution.ForAnswer(2).Gaps);
+            var played = wrong.Resolution.ForAnswer(2);
+            CollectionAssert.AreEqual(new[] { PlayoutBeatKind.Action, PlayoutBeatKind.Signal }, played.Beats.Select(beat => beat.Kind));
+            Assert.AreEqual("The team tries it.", played.Beats[0].Text);
+            Assert.AreEqual("Reviews need to come before edits.", played.Finding);
+            Assert.AreEqual("Look at when the review happens.", played.NextMove);
         }
 
         [Test]
