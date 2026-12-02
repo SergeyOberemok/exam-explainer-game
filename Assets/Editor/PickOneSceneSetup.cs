@@ -51,6 +51,7 @@ namespace ExamCards.Editor
                 screen = go.AddComponent<PickOneScreen>();
             var serialized = new SerializedObject(screen);
             serialized.FindProperty("_answerCardTemplate").objectReferenceValue = cardUxml;
+            serialized.FindProperty("_board").objectReferenceValue = CrateBoardSetup.Setup();
             serialized.ApplyModifiedPropertiesWithoutUndo();
 
             EditorSceneManager.MarkSceneDirty(scene);

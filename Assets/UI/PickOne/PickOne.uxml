@@ -1,319 +1,336 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:ec="ExamCards.UI">
     <ui:Style src="PickOne.uss" />
     <ui:VisualElement name="screen" class="screen">
-        <ui:VisualElement name="header" class="header">
-            <ui:VisualElement class="header__group">
-                <ui:VisualElement class="logo">
-                    <ui:VisualElement class="icon icon--logo" />
-                    <ui:Label text="CardQuest" class="logo__text" />
+        <ui:VisualElement name="safeArea" class="safe-area">
+            <ui:VisualElement name="header" class="header">
+                <ui:VisualElement class="header__group">
+                    <ui:VisualElement class="logo">
+                        <ui:VisualElement class="icon icon--logo" />
+                        <ui:Label text="CardQuest" class="logo__text" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="nav">
+                        <ui:VisualElement class="nav-link nav-link--active">
+                            <ui:Label text="Arena" class="nav-link__text" />
+                        </ui:VisualElement>
+                        <ui:VisualElement class="nav-link">
+                            <ui:Label text="My Deck" class="nav-link__text" />
+                        </ui:VisualElement>
+                        <ui:VisualElement class="nav-link">
+                            <ui:Label text="Ranks" class="nav-link__text" />
+                        </ui:VisualElement>
+                        <ui:VisualElement class="nav-link">
+                            <ui:Label text="Quests" class="nav-link__text" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
                 </ui:VisualElement>
-                <ui:VisualElement class="nav">
-                    <ui:VisualElement class="nav-link nav-link--active">
-                        <ui:Label text="Arena" class="nav-link__text" />
+                <ui:VisualElement class="header__group">
+                    <ui:VisualElement class="progress">
+                        <ui:Label name="progressLabel" text="Question 1 of 1" class="progress__label" />
+                        <ui:Label name="progressPercent" text="0%" class="progress__percent" />
+                        <ui:VisualElement class="progress__bar">
+                            <ui:VisualElement name="progressFill" class="progress__fill" />
+                        </ui:VisualElement>
                     </ui:VisualElement>
-                    <ui:VisualElement class="nav-link">
-                        <ui:Label text="My Deck" class="nav-link__text" />
+                    <ui:VisualElement class="stat stat--gold">
+                        <ui:VisualElement class="icon icon--coin" />
+                        <ui:Label text="1,420" class="stat__text" />
                     </ui:VisualElement>
-                    <ui:VisualElement class="nav-link">
-                        <ui:Label text="Ranks" class="nav-link__text" />
+                    <ui:VisualElement class="stat">
+                        <ui:VisualElement class="icon icon--timer" />
+                        <ui:Label text="0:28" class="stat__text" />
                     </ui:VisualElement>
-                    <ui:VisualElement class="nav-link">
-                        <ui:Label text="Quests" class="nav-link__text" />
+                    <ui:VisualElement class="header__tools">
+                        <ui:VisualElement name="searchButton" tooltip="Search questions [/]" class="icon-button icon-button--search">
+                            <ui:VisualElement class="icon icon--search" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="settingsButton" tooltip="Settings" class="icon-button icon-button--spaced icon-button--settings">
+                            <ui:VisualElement class="icon icon--settings" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                        <ui:VisualElement class="icon-button icon-button--spaced">
+                            <ui:VisualElement class="icon icon--sound" />
+                        </ui:VisualElement>
+                        <ui:VisualElement class="icon-button icon-button--spaced">
+                            <ui:VisualElement class="icon icon--pause" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:VisualElement class="icon-button icon-button--brand">
+                        <ui:VisualElement class="icon icon--profile" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="exitButton" class="icon-button icon-button--exit">
+                        <ui:VisualElement class="icon icon--exit" picking-mode="Ignore" />
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
-            <ui:VisualElement class="header__group">
-                <ui:VisualElement class="progress">
-                    <ui:Label name="progressLabel" text="Question 1 of 1" class="progress__label" />
-                    <ui:Label name="progressPercent" text="0%" class="progress__percent" />
-                    <ui:VisualElement class="progress__bar">
-                        <ui:VisualElement name="progressFill" class="progress__fill" />
-                    </ui:VisualElement>
-                </ui:VisualElement>
-                <ui:VisualElement class="stat stat--gold">
-                    <ui:VisualElement class="icon icon--coin" />
-                    <ui:Label text="1,420" class="stat__text" />
-                </ui:VisualElement>
-                <ui:VisualElement class="stat">
-                    <ui:VisualElement class="icon icon--timer" />
-                    <ui:Label text="0:28" class="stat__text" />
-                </ui:VisualElement>
-                <ui:VisualElement class="header__tools">
-                    <ui:VisualElement name="searchButton" tooltip="Search questions [/]" class="icon-button icon-button--search">
-                        <ui:VisualElement class="icon icon--search" picking-mode="Ignore" />
-                    </ui:VisualElement>
-                    <ui:VisualElement name="settingsButton" tooltip="Settings" class="icon-button icon-button--spaced icon-button--settings">
-                        <ui:VisualElement class="icon icon--settings" picking-mode="Ignore" />
-                    </ui:VisualElement>
-                    <ui:VisualElement class="icon-button icon-button--spaced">
-                        <ui:VisualElement class="icon icon--sound" />
-                    </ui:VisualElement>
-                    <ui:VisualElement class="icon-button icon-button--spaced">
-                        <ui:VisualElement class="icon icon--pause" />
-                    </ui:VisualElement>
-                </ui:VisualElement>
-                <ui:VisualElement class="icon-button icon-button--brand">
-                    <ui:VisualElement class="icon icon--profile" />
-                </ui:VisualElement>
-                <ui:VisualElement name="exitButton" class="icon-button icon-button--exit">
-                    <ui:VisualElement class="icon icon--exit" picking-mode="Ignore" />
-                </ui:VisualElement>
-            </ui:VisualElement>
-        </ui:VisualElement>
 
-        <ui:VisualElement class="main">
-            <ui:VisualElement class="question-section brutal brutal--s4">
-                <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
-                <ui:VisualElement class="box question">
-                    <ec:GradientElement class="question__strip" start-color="#FFDEAD" mid-color="#A83223" end-color="#FFDEAD" picking-mode="Ignore" />
-                    <ui:VisualElement class="question__meta">
-                        <ui:VisualElement class="hero-icon question__icon">
-                            <ui:VisualElement name="questionIcon" class="hero-icon__image" picking-mode="Ignore" />
-                        </ui:VisualElement>
-                        <ui:VisualElement class="chip chip--mint chip--raised meta-chip--shrink">
-                            <ui:Label name="categoryLabel" text="SECTION" enable-rich-text="false" class="chip__text" />
-                        </ui:VisualElement>
-                        <ui:VisualElement name="chapterChip" class="chip chip--gold chip--raised chapter-chip is-hidden">
-                            <ui:Label name="chapterLabel" text="CHAPTER" enable-rich-text="false" class="chip__text" />
-                        </ui:VisualElement>
-                        <ui:VisualElement name="difficultyChip" class="chip chip--peach-2 chip--raised is-hidden">
-                            <ui:Label name="difficultyLabel" enable-rich-text="false" class="chip__text" />
-                        </ui:VisualElement>
-                        <ui:VisualElement name="objectiveChip" class="chip chip--sand chip--raised is-hidden">
-                            <ui:Label name="objectiveLabel" enable-rich-text="false" class="chip__text" />
-                        </ui:VisualElement>
-                        <ui:VisualElement name="devIdChip" class="chip chip--sand chip--raised dev-id-chip meta-chip--shrink is-hidden">
-                            <ui:Label name="devIdLabel" enable-rich-text="false" class="chip__text" />
-                        </ui:VisualElement>
-                        <ui:Label name="statusText" enable-rich-text="false" class="status-text is-hidden" />
-                        <ui:VisualElement class="meta-actions">
-                            <ui:VisualElement name="panelTabs" class="panel-tabs is-hidden">
-                                <ui:VisualElement name="debriefTab" class="chip chip--raised panel-tab">
-                                    <ui:Label text="DEBRIEF" class="chip__text" picking-mode="Ignore" />
+            <ui:VisualElement name="main" class="main">
+                <ui:VisualElement class="question-section brutal brutal--s4">
+                    <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
+                    <ui:VisualElement class="box question">
+                        <ec:GradientElement class="question__strip" start-color="#FFDEAD" mid-color="#A83223" end-color="#FFDEAD" picking-mode="Ignore" />
+                        <ui:VisualElement class="question__meta">
+                            <ui:VisualElement class="hero-icon question__icon">
+                                <ui:VisualElement name="questionIcon" class="hero-icon__image" picking-mode="Ignore" />
+                            </ui:VisualElement>
+                            <ui:VisualElement class="chip chip--mint chip--raised meta-chip--shrink">
+                                <ui:Label name="categoryLabel" text="SECTION" enable-rich-text="false" class="chip__text" />
+                            </ui:VisualElement>
+                            <ui:VisualElement name="chapterChip" class="chip chip--gold chip--raised chapter-chip is-hidden">
+                                <ui:Label name="chapterLabel" text="CHAPTER" enable-rich-text="false" class="chip__text" />
+                            </ui:VisualElement>
+                            <ui:VisualElement name="difficultyChip" class="chip chip--peach-2 chip--raised is-hidden">
+                                <ui:Label name="difficultyLabel" enable-rich-text="false" class="chip__text" />
+                            </ui:VisualElement>
+                            <ui:VisualElement name="objectiveChip" class="chip chip--sand chip--raised is-hidden">
+                                <ui:Label name="objectiveLabel" enable-rich-text="false" class="chip__text" />
+                            </ui:VisualElement>
+                            <ui:VisualElement name="devIdChip" class="chip chip--sand chip--raised dev-id-chip meta-chip--shrink is-hidden">
+                                <ui:Label name="devIdLabel" enable-rich-text="false" class="chip__text" />
+                            </ui:VisualElement>
+                            <ui:Label name="statusText" enable-rich-text="false" class="status-text is-hidden" />
+                            <ui:VisualElement class="meta-actions">
+                                <ui:VisualElement name="panelTabs" class="panel-tabs is-hidden">
+                                    <ui:VisualElement name="debriefTab" class="chip chip--raised panel-tab">
+                                        <ui:Label text="DEBRIEF" class="chip__text" picking-mode="Ignore" />
+                                    </ui:VisualElement>
+                                    <ui:VisualElement name="questionTab" class="chip chip--raised panel-tab">
+                                        <ui:Label text="QUESTION [Q]" class="chip__text" picking-mode="Ignore" />
+                                    </ui:VisualElement>
                                 </ui:VisualElement>
-                                <ui:VisualElement name="questionTab" class="chip chip--raised panel-tab">
-                                    <ui:Label text="QUESTION [Q]" class="chip__text" picking-mode="Ignore" />
+                                <ui:VisualElement name="criteriaButton" class="chip chip--raised panel-tab criteria-chip is-hidden">
+                                    <ui:Label text="CRITERIA [C]" class="chip__text" picking-mode="Ignore" />
+                                </ui:VisualElement>
+                                <ui:VisualElement name="mapButton" class="chip chip--raised panel-tab map-chip is-hidden">
+                                    <ui:Label text="MAP [M]" class="chip__text" picking-mode="Ignore" />
                                 </ui:VisualElement>
                             </ui:VisualElement>
-                            <ui:VisualElement name="criteriaButton" class="chip chip--raised panel-tab criteria-chip is-hidden">
-                                <ui:Label text="CRITERIA [C]" class="chip__text" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                        <ui:ScrollView name="questionScroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="question__scroll">
+                            <ui:Label name="storyBeat" enable-rich-text="false" class="story-beat is-hidden" />
+                            <ui:VisualElement name="questionParts" class="question-parts is-hidden" />
+                            <ui:Label name="questionText" text="Loading question…" enable-rich-text="false" class="question__text" />
+                            <ui:VisualElement name="explanationSection" class="explanation is-hidden">
+                                <ui:Label name="storyOutcome" enable-rich-text="false" class="story-outcome is-hidden" />
+                                <ui:Label name="resolutionRule" enable-rich-text="false" class="resolution-rule is-hidden" />
+                                <ui:VisualElement name="misconceptionSection" class="debrief-block is-hidden">
+                                    <ui:Label text="Why it was tempting" class="explanation__title" />
+                                    <ui:Label name="misconceptionText" enable-rich-text="false" class="misconception" />
+                                </ui:VisualElement>
+                                <ui:Label text="Explanation" class="explanation__title" />
+                                <ui:Label name="explanationText" text="Explanation" enable-rich-text="false" class="explanation__text" />
                             </ui:VisualElement>
-                            <ui:VisualElement name="mapButton" class="chip chip--raised panel-tab map-chip is-hidden">
-                                <ui:Label text="MAP [M]" class="chip__text" picking-mode="Ignore" />
+                        </ui:ScrollView>
+                        <ui:VisualElement name="questionEntities" class="entity-strip entity-strip--bottom is-hidden" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+
+                <ui:VisualElement name="cardsRow" class="cards-row" />
+
+                <ui:VisualElement class="hud-section brutal brutal--s4">
+                    <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
+                    <ui:VisualElement class="box hud">
+                        <ui:VisualElement class="hud__group">
+                            <ui:Button name="boardBackButton" text="← Board [Esc]" focusable="false" class="action-button board-back" />
+                            <ui:VisualElement class="badge badge--lives">
+                                <ui:Label text="LIVES" class="badge__label" />
+                                <ui:VisualElement name="hearts" class="hearts">
+                                    <ui:VisualElement class="icon icon--heart" />
+                                    <ui:VisualElement class="icon icon--heart" />
+                                    <ui:VisualElement class="icon icon--heart" />
+                                </ui:VisualElement>
                             </ui:VisualElement>
+                            <ui:VisualElement class="badge badge--mint badge--streak">
+                                <ui:VisualElement class="icon icon--streak" />
+                                <ui:Label text="3x Streak Active" class="badge__text" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:VisualElement class="hud__group">
+                            <ui:VisualElement name="fiftyFiftyButton" class="powerup powerup--button">
+                                <ui:VisualElement class="icon icon--fifty" />
+                                <ui:Label text="50/50 Eliminate [F]" class="powerup__text" />
+                                <ui:VisualElement class="chip chip--pink powerup__count">
+                                    <ui:Label name="fiftyFiftyCount" text="2" class="chip__text" />
+                                </ui:VisualElement>
+                            </ui:VisualElement>
+                            <ui:VisualElement class="powerup">
+                                <ui:VisualElement class="icon icon--freeze" />
+                                <ui:Label text="Freeze +15s" class="powerup__text" />
+                                <ui:VisualElement class="chip chip--mint powerup__count">
+                                    <ui:Label text="1" class="chip__text" />
+                                </ui:VisualElement>
+                            </ui:VisualElement>
+                            <ui:VisualElement class="powerup">
+                                <ui:VisualElement class="icon icon--codex" />
+                                <ui:Label text="Codex Lore" class="powerup__text" />
+                                <ui:VisualElement class="chip chip--sand powerup__count">
+                                    <ui:Label text="1" class="chip__text" />
+                                </ui:VisualElement>
+                            </ui:VisualElement>
+                            <ui:Button name="nextButton" text="Next Question" focusable="false" class="action-button action-button--primary is-hidden" />
+                            <ui:Button name="retryButton" text="Retry [Enter]" focusable="false" class="action-button action-button--primary is-hidden" />
                         </ui:VisualElement>
                     </ui:VisualElement>
-                    <ui:ScrollView name="questionScroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="question__scroll">
-                        <ui:Label name="storyBeat" enable-rich-text="false" class="story-beat is-hidden" />
-                        <ui:VisualElement name="questionParts" class="question-parts is-hidden" />
-                        <ui:Label name="questionText" text="Loading question…" enable-rich-text="false" class="question__text" />
-                        <ui:VisualElement name="explanationSection" class="explanation is-hidden">
-                            <ui:Label name="storyOutcome" enable-rich-text="false" class="story-outcome is-hidden" />
-                            <ui:Label name="resolutionRule" enable-rich-text="false" class="resolution-rule is-hidden" />
-                            <ui:VisualElement name="misconceptionSection" class="debrief-block is-hidden">
-                                <ui:Label text="Why it was tempting" class="explanation__title" />
-                                <ui:Label name="misconceptionText" enable-rich-text="false" class="misconception" />
-                            </ui:VisualElement>
-                            <ui:Label text="Explanation" class="explanation__title" />
-                            <ui:Label name="explanationText" text="Explanation" enable-rich-text="false" class="explanation__text" />
-                        </ui:VisualElement>
-                    </ui:ScrollView>
-                    <ui:VisualElement name="questionEntities" class="entity-strip entity-strip--bottom is-hidden" />
                 </ui:VisualElement>
             </ui:VisualElement>
 
-            <ui:VisualElement name="cardsRow" class="cards-row" />
+            <ui:VisualElement name="boardView" class="board is-hidden">
+                <ui:VisualElement name="boardArea" class="board__area board__area--empty">
+                    <ui:VisualElement name="boardGrid" class="board__grid" />
+                    <ui:VisualElement class="board__shadow board__shadow--right" picking-mode="Ignore" />
+                    <ui:VisualElement class="board__shadow board__shadow--bottom" picking-mode="Ignore" />
+                </ui:VisualElement>
+                <ui:VisualElement name="boardMessage" class="board__message" picking-mode="Ignore">
+                    <ui:VisualElement class="board__notice">
+                        <ui:Label name="boardStatus" text="Loading questions…" enable-rich-text="false" class="board__status" />
+                        <ui:Button name="boardRetryButton" text="Retry [Enter]" focusable="false" class="action-button action-button--primary board__retry is-hidden" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
 
-            <ui:VisualElement class="hud-section brutal brutal--s4">
-                <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
-                <ui:VisualElement class="box hud">
-                    <ui:VisualElement class="hud__group">
-                        <ui:VisualElement class="badge">
-                            <ui:Label text="LIVES" class="badge__label" />
-                            <ui:VisualElement name="hearts" class="hearts">
-                                <ui:VisualElement class="icon icon--heart" />
-                                <ui:VisualElement class="icon icon--heart" />
-                                <ui:VisualElement class="icon icon--heart" />
+            <ui:VisualElement name="resultsOverlay" class="results results--hidden">
+                <ui:VisualElement class="results__wrap brutal brutal--s4">
+                    <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
+                    <ui:VisualElement class="box results__panel">
+                        <ui:Label text="Board Complete" class="results__title" />
+                        <ui:Label name="resultsScore" text="You scored 0 / 0" class="results__score" />
+                        <ui:VisualElement class="results__button-wrap brutal brutal--s3">
+                            <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
+                            <ui:Button name="playAgainButton" text="Play Again [Enter]" focusable="false" class="primary-button" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:VisualElement name="mapOverlay" class="map map--hidden">
+                <ui:VisualElement class="map__wrap brutal brutal--s4">
+                    <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
+                    <ui:VisualElement class="box map__panel">
+                        <ec:GradientElement class="map__strip" start-color="#FFDEAD" mid-color="#A83223" end-color="#FFDEAD" picking-mode="Ignore" />
+                        <ui:VisualElement class="map__header">
+                            <ui:Label text="Map" class="map__title" />
+                            <ui:VisualElement name="mapTabs" class="map__tabs is-hidden">
+                                <ui:VisualElement name="mapQuestionTab" class="chip chip--raised map__tab">
+                                    <ui:Label text="[←] QUESTION" class="chip__text" picking-mode="Ignore" />
+                                </ui:VisualElement>
+                                <ui:VisualElement name="mapResolutionTab" class="chip chip--raised map__tab">
+                                    <ui:Label text="RESOLUTION [→]" class="chip__text" picking-mode="Ignore" />
+                                </ui:VisualElement>
+                            </ui:VisualElement>
+                            <ui:VisualElement name="mapCloseButton" tooltip="Close [Esc]" class="icon-button icon-button--close">
+                                <ui:VisualElement class="icon icon--exit" picking-mode="Ignore" />
                             </ui:VisualElement>
                         </ui:VisualElement>
-                        <ui:VisualElement class="badge badge--mint">
-                            <ui:VisualElement class="icon icon--streak" />
-                            <ui:Label text="3x Streak Active" class="badge__text" />
-                        </ui:VisualElement>
+                        <ui:Label name="mapCaption" enable-rich-text="false" class="map__caption is-hidden" />
+                        <ui:ScrollView name="mapScroll" mode="VerticalAndHorizontal" class="map__scroll">
+                            <ui:VisualElement name="mapCanvas" class="map__canvas" />
+                            <ui:Label name="mapEmpty" text="This question has no map yet." class="map__empty is-hidden" />
+                        </ui:ScrollView>
+                        <ui:Label name="mapHint" text="[M] or [Esc] Close" class="map__hint" />
                     </ui:VisualElement>
-                    <ui:VisualElement class="hud__group">
-                        <ui:VisualElement name="fiftyFiftyButton" class="powerup powerup--button">
-                            <ui:VisualElement class="icon icon--fifty" />
-                            <ui:Label text="50/50 Eliminate [F]" class="powerup__text" />
-                            <ui:VisualElement class="chip chip--pink powerup__count">
-                                <ui:Label name="fiftyFiftyCount" text="2" class="chip__text" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:VisualElement name="criteriaOverlay" class="map criteria map--hidden">
+                <ui:VisualElement class="map__wrap brutal brutal--s4">
+                    <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
+                    <ui:VisualElement class="box map__panel">
+                        <ec:GradientElement class="map__strip" start-color="#FFDEAD" mid-color="#A83223" end-color="#FFDEAD" picking-mode="Ignore" />
+                        <ui:VisualElement class="map__header">
+                            <ui:Label name="criteriaTitle" text="Criteria" class="map__title" />
+                            <ui:VisualElement name="criteriaCloseButton" tooltip="Close [Esc]" class="icon-button icon-button--close">
+                                <ui:VisualElement class="icon icon--exit" picking-mode="Ignore" />
                             </ui:VisualElement>
                         </ui:VisualElement>
-                        <ui:VisualElement class="powerup">
-                            <ui:VisualElement class="icon icon--freeze" />
-                            <ui:Label text="Freeze +15s" class="powerup__text" />
-                            <ui:VisualElement class="chip chip--mint powerup__count">
-                                <ui:Label text="1" class="chip__text" />
+                        <ui:Label name="criteriaCaption" enable-rich-text="false" class="map__caption" />
+                        <ui:ScrollView name="criteriaScroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="map__scroll">
+                            <ui:VisualElement name="criteriaList" class="criteria__list" />
+                        </ui:ScrollView>
+                        <ui:Label text="[C] or [Esc] Close" class="map__hint" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:VisualElement name="answerInfoOverlay" class="map criteria answer-info map--hidden">
+                <ui:VisualElement class="map__wrap brutal brutal--s4">
+                    <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
+                    <ui:VisualElement class="box map__panel">
+                        <ec:GradientElement class="map__strip" start-color="#FFDEAD" mid-color="#A83223" end-color="#FFDEAD" picking-mode="Ignore" />
+                        <ui:VisualElement class="map__header">
+                            <ui:Label name="answerInfoTitle" text="Answer" enable-rich-text="false" class="map__title" />
+                            <ui:VisualElement name="answerInfoCloseButton" tooltip="Close [Esc]" class="icon-button icon-button--close">
+                                <ui:VisualElement class="icon icon--exit" picking-mode="Ignore" />
                             </ui:VisualElement>
                         </ui:VisualElement>
-                        <ui:VisualElement class="powerup">
-                            <ui:VisualElement class="icon icon--codex" />
-                            <ui:Label text="Codex Lore" class="powerup__text" />
-                            <ui:VisualElement class="chip chip--sand powerup__count">
-                                <ui:Label text="1" class="chip__text" />
+                        <ui:VisualElement name="answerInfoImpact" class="chip card__impact answer-info__impact is-hidden">
+                            <ui:Label name="answerInfoImpactLabel" enable-rich-text="false" class="chip__text" />
+                        </ui:VisualElement>
+                        <ui:ScrollView name="answerInfoScroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="map__scroll">
+                            <ui:VisualElement name="answerInfoBody" class="answer-info__body" />
+                        </ui:ScrollView>
+                        <ui:Label text="[Esc] Close" class="map__hint" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:VisualElement name="searchOverlay" class="search search--hidden">
+                <ui:VisualElement class="search__wrap brutal brutal--s4">
+                    <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
+                    <ui:VisualElement class="box search__panel">
+                        <ec:GradientElement class="search__strip" start-color="#FFDEAD" mid-color="#A83223" end-color="#FFDEAD" picking-mode="Ignore" />
+                        <ui:VisualElement class="search__header">
+                            <ui:Label text="Search Questions" class="search__title" />
+                            <ui:VisualElement name="searchCloseButton" tooltip="Close [Esc]" class="icon-button icon-button--close">
+                                <ui:VisualElement class="icon icon--exit" picking-mode="Ignore" />
                             </ui:VisualElement>
                         </ui:VisualElement>
-                        <ui:Button name="nextButton" text="Next Question" focusable="false" class="action-button action-button--primary is-hidden" />
-                        <ui:Button name="retryButton" text="Retry [Enter]" focusable="false" class="action-button action-button--primary is-hidden" />
+                        <ui:TextField name="searchInput" max-length="8000" multiline="true" vertical-scroller-visibility="Auto" placeholder-text="Type words from a question, an answer or a section, or paste a whole question…" class="search__input" />
+                        <ui:Label name="searchStatus" enable-rich-text="false" class="search__status" />
+                        <ui:ScrollView name="searchResults" mode="Vertical" horizontal-scroller-visibility="Hidden" class="search__results" />
+                        <ui:Label text="[↑] [↓] Choose   ·   [Enter] Play it now   ·   [Esc] Close" class="search__hint" />
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
-        </ui:VisualElement>
 
-        <ui:VisualElement name="resultsOverlay" class="results results--hidden">
-            <ui:VisualElement class="results__wrap brutal brutal--s4">
-                <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
-                <ui:VisualElement class="box results__panel">
-                    <ui:Label text="Exam Complete" class="results__title" />
-                    <ui:Label name="resultsScore" text="You scored 0 / 0" class="results__score" />
-                    <ui:VisualElement class="results__button-wrap brutal brutal--s3">
-                        <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
-                        <ui:Button name="playAgainButton" text="Play Again [Enter]" focusable="false" class="primary-button" />
-                    </ui:VisualElement>
-                </ui:VisualElement>
-            </ui:VisualElement>
-        </ui:VisualElement>
-
-        <ui:VisualElement name="mapOverlay" class="map map--hidden">
-            <ui:VisualElement class="map__wrap brutal brutal--s4">
-                <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
-                <ui:VisualElement class="box map__panel">
-                    <ec:GradientElement class="map__strip" start-color="#FFDEAD" mid-color="#A83223" end-color="#FFDEAD" picking-mode="Ignore" />
-                    <ui:VisualElement class="map__header">
-                        <ui:Label text="Map" class="map__title" />
-                        <ui:VisualElement name="mapTabs" class="map__tabs is-hidden">
-                            <ui:VisualElement name="mapQuestionTab" class="chip chip--raised map__tab">
-                                <ui:Label text="[←] QUESTION" class="chip__text" picking-mode="Ignore" />
+            <ui:VisualElement name="settingsMenu" class="settings settings--hidden">
+                <ui:VisualElement class="settings__wrap brutal brutal--s4">
+                    <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
+                    <ui:VisualElement class="box settings__panel">
+                        <ui:Label text="FONT SIZE" class="settings__title" />
+                        <ui:VisualElement class="settings__steps">
+                            <ui:VisualElement name="fontStepDefault" class="chip chip--raised settings__step">
+                                <ui:Label text="Normal" class="chip__text" picking-mode="Ignore" />
                             </ui:VisualElement>
-                            <ui:VisualElement name="mapResolutionTab" class="chip chip--raised map__tab">
-                                <ui:Label text="RESOLUTION [→]" class="chip__text" picking-mode="Ignore" />
+                            <ui:VisualElement name="fontStepLarge" class="chip chip--raised settings__step">
+                                <ui:Label text="Large" class="chip__text" picking-mode="Ignore" />
+                            </ui:VisualElement>
+                            <ui:VisualElement name="fontStepXlarge" class="chip chip--raised settings__step">
+                                <ui:Label text="Extra large" class="chip__text" picking-mode="Ignore" />
                             </ui:VisualElement>
                         </ui:VisualElement>
-                        <ui:VisualElement name="mapCloseButton" tooltip="Close [Esc]" class="icon-button icon-button--close">
-                            <ui:VisualElement class="icon icon--exit" picking-mode="Ignore" />
+                        <ui:VisualElement name="settingsServerRow" class="settings__row">
+                            <ui:Label text="API server…" class="settings__row-text" picking-mode="Ignore" />
                         </ui:VisualElement>
-                    </ui:VisualElement>
-                    <ui:Label name="mapCaption" enable-rich-text="false" class="map__caption is-hidden" />
-                    <ui:ScrollView name="mapScroll" mode="VerticalAndHorizontal" class="map__scroll">
-                        <ui:VisualElement name="mapCanvas" class="map__canvas" />
-                        <ui:Label name="mapEmpty" text="This question has no map yet." class="map__empty is-hidden" />
-                    </ui:ScrollView>
-                    <ui:Label name="mapHint" text="[M] or [Esc] Close" class="map__hint" />
-                </ui:VisualElement>
-            </ui:VisualElement>
-        </ui:VisualElement>
-
-        <ui:VisualElement name="criteriaOverlay" class="map criteria map--hidden">
-            <ui:VisualElement class="map__wrap brutal brutal--s4">
-                <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
-                <ui:VisualElement class="box map__panel">
-                    <ec:GradientElement class="map__strip" start-color="#FFDEAD" mid-color="#A83223" end-color="#FFDEAD" picking-mode="Ignore" />
-                    <ui:VisualElement class="map__header">
-                        <ui:Label name="criteriaTitle" text="Criteria" class="map__title" />
-                        <ui:VisualElement name="criteriaCloseButton" tooltip="Close [Esc]" class="icon-button icon-button--close">
-                            <ui:VisualElement class="icon icon--exit" picking-mode="Ignore" />
-                        </ui:VisualElement>
-                    </ui:VisualElement>
-                    <ui:Label name="criteriaCaption" enable-rich-text="false" class="map__caption" />
-                    <ui:ScrollView name="criteriaScroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="map__scroll">
-                        <ui:VisualElement name="criteriaList" class="criteria__list" />
-                    </ui:ScrollView>
-                    <ui:Label text="[C] or [Esc] Close" class="map__hint" />
-                </ui:VisualElement>
-            </ui:VisualElement>
-        </ui:VisualElement>
-
-        <ui:VisualElement name="answerInfoOverlay" class="map criteria answer-info map--hidden">
-            <ui:VisualElement class="map__wrap brutal brutal--s4">
-                <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
-                <ui:VisualElement class="box map__panel">
-                    <ec:GradientElement class="map__strip" start-color="#FFDEAD" mid-color="#A83223" end-color="#FFDEAD" picking-mode="Ignore" />
-                    <ui:VisualElement class="map__header">
-                        <ui:Label name="answerInfoTitle" text="Answer" enable-rich-text="false" class="map__title" />
-                        <ui:VisualElement name="answerInfoCloseButton" tooltip="Close [Esc]" class="icon-button icon-button--close">
-                            <ui:VisualElement class="icon icon--exit" picking-mode="Ignore" />
-                        </ui:VisualElement>
-                    </ui:VisualElement>
-                    <ui:VisualElement name="answerInfoImpact" class="chip card__impact answer-info__impact is-hidden">
-                        <ui:Label name="answerInfoImpactLabel" enable-rich-text="false" class="chip__text" />
-                    </ui:VisualElement>
-                    <ui:ScrollView name="answerInfoScroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="map__scroll">
-                        <ui:VisualElement name="answerInfoBody" class="answer-info__body" />
-                    </ui:ScrollView>
-                    <ui:Label text="[Esc] Close" class="map__hint" />
-                </ui:VisualElement>
-            </ui:VisualElement>
-        </ui:VisualElement>
-
-        <ui:VisualElement name="searchOverlay" class="search search--hidden">
-            <ui:VisualElement class="search__wrap brutal brutal--s4">
-                <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
-                <ui:VisualElement class="box search__panel">
-                    <ec:GradientElement class="search__strip" start-color="#FFDEAD" mid-color="#A83223" end-color="#FFDEAD" picking-mode="Ignore" />
-                    <ui:VisualElement class="search__header">
-                        <ui:Label text="Search Questions" class="search__title" />
-                        <ui:VisualElement name="searchCloseButton" tooltip="Close [Esc]" class="icon-button icon-button--close">
-                            <ui:VisualElement class="icon icon--exit" picking-mode="Ignore" />
-                        </ui:VisualElement>
-                    </ui:VisualElement>
-                    <ui:TextField name="searchInput" max-length="8000" multiline="true" vertical-scroller-visibility="Auto" placeholder-text="Type words from a question, an answer or a section, or paste a whole question…" class="search__input" />
-                    <ui:Label name="searchStatus" enable-rich-text="false" class="search__status" />
-                    <ui:ScrollView name="searchResults" mode="Vertical" horizontal-scroller-visibility="Hidden" class="search__results" />
-                    <ui:Label text="[↑] [↓] Choose   ·   [Enter] Play it now   ·   [Esc] Close" class="search__hint" />
-                </ui:VisualElement>
-            </ui:VisualElement>
-        </ui:VisualElement>
-
-        <ui:VisualElement name="settingsMenu" class="settings settings--hidden">
-            <ui:VisualElement class="settings__wrap brutal brutal--s4">
-                <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
-                <ui:VisualElement class="box settings__panel">
-                    <ui:Label text="FONT SIZE" class="settings__title" />
-                    <ui:VisualElement class="settings__steps">
-                        <ui:VisualElement name="fontStepDefault" class="chip chip--raised settings__step">
-                            <ui:Label text="Normal" class="chip__text" picking-mode="Ignore" />
-                        </ui:VisualElement>
-                        <ui:VisualElement name="fontStepLarge" class="chip chip--raised settings__step">
-                            <ui:Label text="Large" class="chip__text" picking-mode="Ignore" />
-                        </ui:VisualElement>
-                        <ui:VisualElement name="fontStepXlarge" class="chip chip--raised settings__step">
-                            <ui:Label text="Extra large" class="chip__text" picking-mode="Ignore" />
-                        </ui:VisualElement>
-                    </ui:VisualElement>
-                    <ui:VisualElement name="settingsServerRow" class="settings__row">
-                        <ui:Label text="API server…" class="settings__row-text" picking-mode="Ignore" />
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
-        </ui:VisualElement>
 
-        <ui:VisualElement name="serverOverlay" class="search search--hidden">
-            <ui:VisualElement class="search__wrap brutal brutal--s4">
-                <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
-                <ui:VisualElement class="box search__panel">
-                    <ec:GradientElement class="search__strip" start-color="#FFDEAD" mid-color="#A83223" end-color="#FFDEAD" picking-mode="Ignore" />
-                    <ui:VisualElement class="search__header">
-                        <ui:Label text="Server" class="search__title" />
-                        <ui:VisualElement name="serverCloseButton" tooltip="Close [Esc]" class="icon-button icon-button--close">
-                            <ui:VisualElement class="icon icon--exit" picking-mode="Ignore" />
+            <ui:VisualElement name="serverOverlay" class="search search--hidden">
+                <ui:VisualElement class="search__wrap brutal brutal--s4">
+                    <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
+                    <ui:VisualElement class="box search__panel">
+                        <ec:GradientElement class="search__strip" start-color="#FFDEAD" mid-color="#A83223" end-color="#FFDEAD" picking-mode="Ignore" />
+                        <ui:VisualElement class="search__header">
+                            <ui:Label text="Server" class="search__title" />
+                            <ui:VisualElement name="serverCloseButton" tooltip="Close [Esc]" class="icon-button icon-button--close">
+                                <ui:VisualElement class="icon icon--exit" picking-mode="Ignore" />
+                            </ui:VisualElement>
                         </ui:VisualElement>
-                    </ui:VisualElement>
-                    <ui:TextField name="serverInput" max-length="300" placeholder-text="http://192.168.1.20:8000" class="search__input" />
-                    <ui:Label name="serverStatus" enable-rich-text="false" class="search__status" />
-                    <ui:VisualElement class="server__actions">
-                        <ui:Button name="serverTestButton" text="Test connection" focusable="false" class="server__button" />
-                        <ui:Button name="serverSaveButton" text="Save" focusable="false" class="server__button" />
-                        <ui:Button name="serverResetButton" text="Use default" focusable="false" class="server__button" />
+                        <ui:TextField name="serverInput" max-length="300" placeholder-text="http://192.168.1.20:8000" class="search__input" />
+                        <ui:Label name="serverStatus" enable-rich-text="false" class="search__status" />
+                        <ui:VisualElement class="server__actions">
+                            <ui:Button name="serverTestButton" text="Test connection" focusable="false" class="server__button" />
+                            <ui:Button name="serverSaveButton" text="Save" focusable="false" class="server__button" />
+                            <ui:Button name="serverResetButton" text="Use default" focusable="false" class="server__button" />
+                        </ui:VisualElement>
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>

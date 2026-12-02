@@ -170,6 +170,20 @@
     background-color: var(--page);
 }
 
+/* Everything on the screen. SafeAreaView moves its edges in past cutouts; the screen's background stays whole. */
+.safe-area {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+/* The board view: the camera's tile map shows through the screen, behind the board's frame. */
+.screen--board {
+    background-color: rgba(0, 0, 0, 0);
+}
+
 /* ---------- header ---------- */
 
 .header {
@@ -341,6 +355,148 @@
 .icon-button--settings:hover,
 .icon-button--close:hover {
     background-color: var(--gold);
+}
+
+.screen--practice .progress {
+    width: 276px;
+    margin-left: 12px;
+}
+
+.screen--practice .progress__label {
+    white-space: nowrap;
+}
+
+/* ---------- board ---------- */
+
+.board {
+    flex-grow: 1;
+    padding: 14px 32px;
+}
+
+.board__area {
+    flex-grow: 1;
+    border-width: 2px;
+    border-color: var(--ink);
+}
+
+.board__area--empty {
+    border-color: rgba(0, 0, 0, 0);
+}
+
+.board__area--empty > .board__shadow {
+    display: none;
+}
+
+.board__grid {
+    flex-grow: 1;
+}
+
+/* The frame's 4px hard shadow as two strips: a whole shadow element would cover the tiles. */
+.board__shadow {
+    position: absolute;
+    right: -6px;
+    bottom: -6px;
+    background-color: var(--ink);
+}
+
+.board__shadow--right {
+    top: 2px;
+    width: 4px;
+}
+
+.board__shadow--bottom {
+    left: 2px;
+    height: 4px;
+}
+
+.board__cell {
+    position: absolute;
+    align-items: center;
+    justify-content: center;
+}
+
+.board__name {
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.55px;
+    color: rgba(140, 113, 108, 0.4);
+}
+
+.board__dot {
+    position: absolute;
+    right: 5px;
+    bottom: 5px;
+    width: 4px;
+    height: 4px;
+    background-color: rgba(140, 113, 108, 0.3);
+}
+
+.board__badge {
+    padding: 2px 3px;
+    font-size: 10px;
+    -unity-font-style: bold;
+    white-space: nowrap;
+    border-width: 1px;
+    border-right-width: 2px;
+    border-bottom-width: 2px;
+    border-color: var(--ink);
+}
+
+.board__badge--right {
+    color: var(--mint-ink);
+    background-color: var(--mint);
+}
+
+.board__badge--wrong {
+    color: var(--pink-ink);
+    background-color: var(--pink);
+}
+
+.board__hover {
+    position: absolute;
+    border-width: 3px;
+    border-color: var(--brand);
+}
+
+.board__message {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.board__notice {
+    max-width: 640px;
+    align-items: center;
+    padding: 20px 28px;
+    background-color: var(--white);
+    border-width: 2px;
+    border-right-width: 4px;
+    border-bottom-width: 4px;
+    border-color: var(--ink);
+}
+
+.board__status {
+    font-size: var(--fs-15);
+    color: var(--heading);
+    white-space: normal;
+    -unity-text-align: middle-center;
+}
+
+.board__notice > .board__retry {
+    margin: 14px 0 0 0;
+}
+
+.hud__group > .board-back {
+    margin: 0 12px 0 0;
+}
+
+.screen--practice .badge--lives,
+.screen--practice .badge--streak {
+    display: none;
 }
 
 /* ---------- main ---------- */

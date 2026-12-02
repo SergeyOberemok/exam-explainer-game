@@ -195,6 +195,11 @@ namespace ExamCards.Exam
             return true;
         }
 
+        /// <summary>
+        /// Takes over the 50/50 charges left in a round that other sessions also use (see <see cref="BoardRun"/>).
+        /// </summary>
+        public void SyncFiftyFiftyCharges(int remaining) => FiftyFiftyRemaining = Math.Max(0, remaining);
+
         /// <summary>Advances to the next question. Returns false when the exam is over.</summary>
         /// <exception cref="InvalidOperationException">Unanswered, busy, or <see cref="NeedsMore"/> (load first).</exception>
         public bool MoveNext()

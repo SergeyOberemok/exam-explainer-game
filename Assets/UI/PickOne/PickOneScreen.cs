@@ -12,21 +12,23 @@ using UnityEngine.UIElements;
 namespace ExamCards.UI
 {
     /// <summary>
-    /// Drives the PickOne screen: starts a round from the question service, shows its questions one by one
-    /// (the story beat, the briefing item by item, then the ask), and handles card picks (click or keys 1-4),
-    /// 50/50 (click or F), Next, Play Again and Retry (click, Enter or Space) and the final score. When the loaded questions are answered, Next loads
-    /// more for the same round (none it has had), so play goes on until the lives or the questions run out.
+    /// Drives the PickOne screen: starts a round from the question service and puts its questions on the board
+    /// (see PickOneScreen.Board.cs). An opened crate shows its question (the story beat, the briefing item by item,
+    /// then the ask), and the screen handles card picks (click or keys 1-4), 50/50 (click or F), Next, Play Again
+    /// and Retry (click, Enter or Space) and the final score. The linear exam (lives, loading more as it goes) is
+    /// still here for a session that isn't from the board, but nothing starts one now.
     /// Answers and 50/50 are checked by the round,
     /// so they run asynchronously; a failed request leaves the question as it was and shows a message.
-    /// The search modal (header button or /) finds questions by text; choosing one adds it to the round and
-    /// plays it right away. The map modal (MAP chip or M) draws the question's flow with its answers, and after
+    /// The search modal (header button or /) finds questions by text; choosing one plays it right away, adding it
+    /// to the round if it isn't on the board. The map modal (MAP chip or M) draws the question's flow with its answers, and after
     /// answering the resolution's flow (←/→ switch).
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
-    public sealed class PickOneScreen : MonoBehaviour
+    public sealed partial class PickOneScreen : MonoBehaviour
     {
         const string HiddenClass = "is-hidden";
         const string ActiveTabClass = "panel-tab--active";
+        const string PracticeClass = "screen--practice";
         /// <summary>Icons shown for the question; the rest would crowd out the text.</summary>
         const int MaxQuestionEntities = 8;
         const string ResultsHiddenClass = "results--hidden";
@@ -41,9 +43,7 @@ namespace ExamCards.UI
         const string SearchUnavailableText = "Search is unavailable.";
         const string AddingText = "Adding the question to this round…";
         const string AddFailedText = "Could not add that question. Choose it again to retry.";
-        const string AlreadyAnsweredText = "You have already answered that question in this round.";
         const string NoRoundText = "Wait for the round to load, then choose a question.";
-        const string ExamOverText = "No lives left, so no more questions can be added to this round.";
         const string LoadingMoreText = "Loading more questions…";
         const string LoadMoreFailedText = "Could not load more questions. Press Next to retry.";
         const string RateLimitedText = "Too many requests. Wait a moment, then try again.";
@@ -87,6 +87,7 @@ namespace ExamCards.UI
         SettingsMenuView _settings;
         VisualElement _settingsButton;
         VisualElement _screen;
+        SafeAreaView _safeArea;
         FontStep _fontStep;
 
         FlowMapView _map;
@@ -221,6 +222,7 @@ namespace ExamCards.UI
             _search.Chosen += OnSearchResultChosen;
             _search.CloseRequested += CloseSearch;
             _screen = root.Q("screen");
+            _safeArea = new SafeAreaView(root);
             _fontStep = FontScaleStore.Load();
             ApplyFontStep(_fontStep);
             _settingsButton = root.Q("settingsButton");
@@ -250,6 +252,8 @@ namespace ExamCards.UI
             _playAgainButton.clicked += LoadRound;
             _cardsRow.Clear();
             _cards.Clear();
+            _screen.AddToClassList(PracticeClass);
+            EnableBoard(root);
 
             LoadRound();
 
@@ -264,6 +268,7 @@ namespace ExamCards.UI
             CancelRound();
             CancelSearch();
             CancelServerTest();
+            DisableBoard();
             _settingsButton?.UnregisterCallback<ClickEvent>(OnSettingsClicked);
             if (_settings != null)
             {
@@ -335,6 +340,9 @@ namespace ExamCards.UI
 
         void Update()
         {
+            // Before the keyboard check: a phone may have none.
+            _safeArea.Refresh();
+
             var keyboard = Keyboard.current;
             if (keyboard == null)
                 return;
@@ -377,8 +385,23 @@ namespace ExamCards.UI
             if (_criteria.IsOpen)
             {
                 if (keyboard[Key.Escape].wasPressedThisFrame || keyboard[Key.C].wasPressedThisFrame)
+                {
                     CloseCriteria();
                     CloseAnswerInfo();
+                }
+                return;
+            }
+
+            if (_view == ScreenView.Board)
+            {
+                HandleBoardKeys(keyboard);
+                return;
+            }
+
+            // After the modals, so Esc (Back on Android) closes them first.
+            if (keyboard[Key.Escape].wasPressedThisFrame)
+            {
+                BackToBoard();
                 return;
             }
 
@@ -497,12 +520,15 @@ namespace ExamCards.UI
             _panelView = null;
             ShowStatus(null);
             _questionText.text = LoadingText;
+            _session = null;
+            _resultsOverlay.AddToClassList(ResultsHiddenClass);
+            ResetBoard();
 
             CancelRound();
             _roundCancellation = new CancellationTokenSource();
             var token = _roundCancellation.Token;
 
-            IExamRound round;
+            BoardRun run;
             try
             {
                 // Created here rather than in OnEnable, so bad settings end in the Retry message too.
@@ -515,7 +541,8 @@ namespace ExamCards.UI
 #endif
                     _questionService = QuestionServices.Create();
                 }
-                round = await _questionService.StartRoundAsync(token);
+                var round = await _questionService.StartRoundAsync(token);
+                run = await BoardRun.LoadAsync(round, ExamApiSettings.Load().BoardQuestionCount, token);
             }
             catch (OperationCanceledException)
             {
@@ -541,15 +568,7 @@ namespace ExamCards.UI
             if (token.IsCancellationRequested)
                 return;
 
-            if (round.Questions.Count == 0)
-            {
-                Debug.LogWarning("The question service returned no questions.", this);
-                ShowLoadFailure(NoQuestionsText);
-                return;
-            }
-
-            _session = new ExamSession(round);
-            ShowCurrentQuestion();
+            StartBoard(run);
         }
 
         void ShowLoadFailure(string message)
@@ -557,7 +576,7 @@ namespace ExamCards.UI
             _loadFailed = true;
             _typing.Stop();
             _questionText.text = message + ServerHintText;
-            _retryButton.RemoveFromClassList(HiddenClass);
+            _boardView.ShowMessage(message + ServerHintText, canRetry: true);
         }
 
         void ShowStatus(string message)
@@ -570,7 +589,6 @@ namespace ExamCards.UI
         {
             var question = _session.Current;
             _categoryLabel.text = question.Section?.ToUpperInvariant();
-            _progressLabel.text = $"Question {_session.CurrentIndex + 1} of {_session.Total}";
 
             ShowStatus(null);
             CloseMap();
@@ -648,9 +666,8 @@ namespace ExamCards.UI
             var review = _session.CurrentReview?.Review;
             var answered = _session.IsCurrentAnswered;
 
-            var percent = Mathf.RoundToInt(100f * _session.AnsweredCount / _session.Total);
-            _progressPercent.text = $"{percent}%";
-            _progressFill.style.width = Length.Percent(percent);
+            RenderProgress();
+            _boardBackButton.SetEnabled(!_session.IsBusy);
 
             // A decomposed question shows its briefing, fact by fact, and then its ask; otherwise the stem (the
             // chapter stands for the scenario paragraph). The chapter chip brings back the whole text.
@@ -730,7 +747,7 @@ namespace ExamCards.UI
             _fiftyFiftyCount.text = _session.FiftyFiftyRemaining.ToString();
             _fiftyFiftyButton.SetEnabled(_session.CanEliminate);
 
-            _nextButton.text = _session.IsLastQuestion ? "See Results" : "Next Question";
+            _nextButton.text = _run != null ? "Back to Board" : _session.IsLastQuestion ? "See Results" : "Next Question";
             _nextButton.EnableInClassList(HiddenClass, !answered);
 
             _mapButton.EnableInClassList(HiddenClass, !HasMap(FlowMapKind.Question) && !HasMap(FlowMapKind.Resolution));
@@ -900,6 +917,12 @@ namespace ExamCards.UI
             if (_session == null || _session.IsFinished || !_session.IsCurrentAnswered || _session.IsBusy)
                 return;
 
+            if (_run != null)
+            {
+                BackToBoard();
+                return;
+            }
+
             if (_session.NeedsMore)
             {
                 LoadMoreAndAdvance(_session);
@@ -1060,8 +1083,8 @@ namespace ExamCards.UI
 
         // ---------- search ----------
 
-        /// <summary>Not over the results screen: a finished exam can't take new questions.</summary>
-        bool CanOpenSearch => _session == null || !_session.IsFinished;
+        /// <summary>Not over the results screen: a finished board or exam can't take new questions.</summary>
+        bool CanOpenSearch => !_boardFinished && (_session == null || !_session.IsFinished);
 
         void OnSearchClicked(ClickEvent evt)
         {
@@ -1155,71 +1178,6 @@ namespace ExamCards.UI
         {
             _searchResults = results;
             _search.ShowResults(results, GetSearchResultState);
-        }
-
-        SearchResultState GetSearchResultState(Question question)
-        {
-            var index = _session?.IndexOf(question.Id) ?? -1;
-            if (index < 0)
-                return SearchResultState.New;
-            if (index < _session.CurrentIndex || (index == _session.CurrentIndex && _session.IsCurrentAnswered))
-                return SearchResultState.Answered;
-            return index == _session.CurrentIndex ? SearchResultState.Current : SearchResultState.InRound;
-        }
-
-        /// <summary>
-        /// Plays the chosen question now: the session adds it to the round if needed and makes it current. A
-        /// failure keeps the exam as it was and the modal open, so the player can choose again.
-        /// </summary>
-        async void OnSearchResultChosen(Question question)
-        {
-            var session = _session;
-            if (session == null)
-            {
-                _search.ShowMessage(NoRoundText);
-                return;
-            }
-            if (session.IsBusy)
-                return;
-            if (!session.CanPlayNow)
-            {
-                _search.ShowMessage(ExamOverText);
-                return;
-            }
-
-            if (_roundCancellation == null)
-                return;
-            var token = _roundCancellation.Token;
-            _search.ShowMessage(AddingText);
-
-            PlayNowOutcome outcome;
-            try
-            {
-                outcome = await session.PlayNowAsync(question.Id, token);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-            catch (Exception e)
-            {
-                if (token.IsCancellationRequested || session != _session)
-                    return;
-                Debug.LogException(e, this);
-                _search.ShowMessage(IsRateLimited(e) ? RateLimitedText : AddFailedText);
-                return;
-            }
-
-            if (session != _session)
-                return;
-            if (outcome == PlayNowOutcome.AlreadyAnswered)
-            {
-                _search.ShowMessage(AlreadyAnsweredText);
-                return;
-            }
-
-            CloseSearch();
-            ShowCurrentQuestion();
         }
 
         // ---------- map ----------
