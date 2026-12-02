@@ -6,6 +6,19 @@
       "env": {
         "SWAGGER_URL": "http://127.0.0.1:8000/openapi.json"
       }
+    },
+    "claude-exam-vault": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "../exam-explainer-api",
+        "--extra",
+        "rag",
+        "python",
+        "-m",
+        "claude_exam.mcp_server"
+      ]
     }
   }
 }

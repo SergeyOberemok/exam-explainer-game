@@ -185,6 +185,21 @@ ExamCards is a Unity 6 (`6000.6.3f1`, URP 2D) quiz game. The player meets exam q
 - An EditMode test runs on the main thread: blocking on a task (`GetAwaiter().GetResult()`) that awaits a delay deadlocks the Editor, so use `new MockQuestionService(latencyMs: 0)` there.
 - The active input handler is the Input System only (`Keyboard.current`), not legacy `Input`.
 
+## Looking things up in the study vault (MCP)
+
+`.mcp.json` starts the backend's `claude-exam-vault` MCP server, which reads the study vault `../claude-exam-questions` (built from the backend's database) through its search index. It is read-only here, and it needs `../exam-explainer-api` checked out next to this repo with `uv`. Run Ollama for meaning search; without it, searches use keywords only.
+
+- **What to use it for:**
+  - Real question content for mock data, fixtures and checking the UI on long or unusual questions.
+  - What a question's briefing, map, strategies and resolution look like.
+  - The story catalog (company, chapters in play order, stages) and the learning objectives (`catalog`).
+  - Misconceptions that recur across questions (`groups`).
+- **How:**
+  - `search` first. It returns one hit per note, with filters `kind`, `chapter`, `objective` and `wrong_only`.
+  - Then `get_note(path, sections=["Play-through"])` reads a note or just part of it. `similar` finds questions like one.
+- **Caution:** question notes contain the answer key: the correct answer, the explanation, why each answer is wrong, the win/fail lines. Never put those into pre-answer data such as `Question` fixtures; the client must not hold the key. The game's own contract is still the backend's `/v2/game` JSON (`Assets/Tests/EditMode/Contract/`), not the vault's Markdown.
+- If a response's `index.pending` is not empty, the index is behind the vault. Update it from the vault's session, or run `uv run --extra rag python -m claude_exam.rag index` in `../exam-explainer-api`.
+
 ## Conventions for editing
 
 - Every file and folder under `Assets/` has a paired `.meta` file holding its GUID. Never delete or recreate a file without its `.meta`. Move or rename files so the `.meta` goes with them, ideally inside the Editor.
