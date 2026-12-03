@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using ExamCards.Exam;
@@ -37,6 +38,11 @@ namespace ExamCards.UI
         BoardView _boardView;
         NewBoardView _newBoard;
         BoardRun _run;
+
+        /// <summary>The header's time: from the board showing up until its last crate is answered.</summary>
+        readonly BoardClock _clock = new BoardClock();
+
+        int _shownSeconds = -1;
 
         /// <summary>Which questions the board gets; the player's last choice.</summary>
         BoardRequest _boardRequest;
@@ -113,6 +119,8 @@ namespace ExamCards.UI
                 _board.SetVisible(false);
             _run = null;
             _layout = null;
+            _clock.Reset();
+            _shownSeconds = -1;
         }
 
         /// <summary>Clears the board for a new round and shows it loading.</summary>
@@ -121,6 +129,8 @@ namespace ExamCards.UI
             _run = null;
             _layout = null;
             _boardFinished = false;
+            _clock.Reset();
+            RenderTimer();
             if (_board != null)
                 _board.SetVisible(false);
             _boardView.ShowMessage(BoardLoadingText);
@@ -139,6 +149,7 @@ namespace ExamCards.UI
                 _boardView.ShowMessage(BoardMissingText);
                 return;
             }
+            _clock.Start(Time.realtimeSinceStartupAsDouble);
             RenderProgress();
             UpdateBoard();
         }
@@ -232,15 +243,31 @@ namespace ExamCards.UI
             _resultsOverlay.RemoveFromClassList(ResultsHiddenClass);
         }
 
-        /// <summary>The header's progress: how much of the board is answered, and the score.</summary>
+        /// <summary>The header's progress: how much of the board is answered, the score, and the gold.</summary>
         void RenderProgress()
         {
+            if (_run is { IsComplete: true })
+            {
+                _clock.Stop(Time.realtimeSinceStartupAsDouble);
+                RenderTimer();
+            }
             var answered = _run?.AnsweredCount ?? 0;
             var count = _run?.Count ?? 0;
             _progressLabel.text = _run == null ? string.Empty : $"Answered {answered}/{count} · Score {_run.Score}";
             var percent = count == 0 ? 0 : Mathf.RoundToInt(100f * answered / count);
             _progressPercent.text = $"{percent}%";
             _progressFill.style.width = Length.Percent(percent);
+            _goldLabel.text = (_run?.Gold ?? 0).ToString("N0", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>Called every frame; the label changes once a second.</summary>
+        void RenderTimer()
+        {
+            var seconds = _clock.Seconds(Time.realtimeSinceStartupAsDouble);
+            if (seconds == _shownSeconds)
+                return;
+            _shownSeconds = seconds;
+            _timerLabel.text = BoardClock.Format(seconds);
         }
 
         void HandleBoardKeys(Keyboard keyboard)

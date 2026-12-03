@@ -133,7 +133,6 @@
 .icon--logo { width: 21.7px; height: 20.66px; background-image: url("project://database/Assets/UI/PickOne/Icons/logo.svg"); }
 .icon--coin { width: 15px; height: 15px; background-image: url("project://database/Assets/UI/PickOne/Icons/coin.svg"); }
 .icon--timer { width: 13.5px; height: 15.75px; background-image: url("project://database/Assets/UI/PickOne/Icons/timer.svg"); }
-.icon--pause { width: 10.5px; height: 10.5px; background-image: url("project://database/Assets/UI/PickOne/Icons/pause.svg"); }
 .icon--profile { width: 12px; height: 12px; background-image: url("project://database/Assets/UI/PickOne/Icons/profile.svg"); }
 .icon--exit { width: 12px; height: 12px; background-image: url("project://database/Assets/UI/PickOne/Icons/exit.svg"); }
 .icon--settings { width: 16px; height: 16px; background-image: url("project://database/Assets/Resources/EntityIcons/settings.svg"); -unity-background-image-tint-color: var(--ink); }

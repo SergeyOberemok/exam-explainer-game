@@ -143,6 +143,8 @@ namespace ExamCards.UI
         Label _progressLabel;
         Label _progressPercent;
         VisualElement _progressFill;
+        Label _goldLabel;
+        Label _timerLabel;
         VisualElement _cardsRow;
         VisualElement _fiftyFiftyButton;
         Label _fiftyFiftyCount;
@@ -201,6 +203,8 @@ namespace ExamCards.UI
             _progressLabel = root.Q<Label>("progressLabel");
             _progressPercent = root.Q<Label>("progressPercent");
             _progressFill = root.Q("progressFill");
+            _goldLabel = root.Q<Label>("goldLabel");
+            _timerLabel = root.Q<Label>("timerLabel");
             _cardsRow = root.Q("cardsRow");
             _fiftyFiftyButton = root.Q("fiftyFiftyButton");
             _fiftyFiftyCount = root.Q<Label>("fiftyFiftyCount");
@@ -342,6 +346,7 @@ namespace ExamCards.UI
         {
             // Before the keyboard check: a phone may have none.
             _safeArea.Refresh();
+            RenderTimer();
 
             var keyboard = Keyboard.current;
             if (keyboard == null)

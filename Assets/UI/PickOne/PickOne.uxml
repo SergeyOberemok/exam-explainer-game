@@ -33,11 +33,11 @@
                     </ui:VisualElement>
                     <ui:VisualElement class="stat stat--gold">
                         <ui:VisualElement class="icon icon--coin" />
-                        <ui:Label text="1,420" class="stat__text" />
+                        <ui:Label name="goldLabel" text="0" class="stat__text" />
                     </ui:VisualElement>
                     <ui:VisualElement class="stat">
                         <ui:VisualElement class="icon icon--timer" />
-                        <ui:Label text="0:28" class="stat__text" />
+                        <ui:Label name="timerLabel" text="0:00" class="stat__text" />
                     </ui:VisualElement>
                     <ui:VisualElement class="header__tools">
                         <ui:VisualElement name="searchButton" tooltip="Search questions [/]" class="icon-button icon-button--search">
@@ -48,9 +48,6 @@
                         </ui:VisualElement>
                         <ui:VisualElement name="legendButton" tooltip="Board legend" class="icon-button icon-button--spaced icon-button--info">
                             <ui:Label text="i" class="icon-button__letter" picking-mode="Ignore" />
-                        </ui:VisualElement>
-                        <ui:VisualElement class="icon-button icon-button--spaced">
-                            <ui:VisualElement class="icon icon--pause" />
                         </ui:VisualElement>
                     </ui:VisualElement>
                     <ui:VisualElement class="icon-button icon-button--brand">

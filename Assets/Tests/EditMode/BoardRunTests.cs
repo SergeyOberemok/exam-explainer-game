@@ -119,6 +119,35 @@ namespace ExamCards.Exam.Tests
             Assert.IsTrue(run.IsComplete);
         }
 
+        [TestCase(0, 10)]
+        [TestCase(1, 10)]
+        [TestCase(2, 20)]
+        [TestCase(3, 30)]
+        [TestCase(4, 30)]
+        public void GoldReward_GrowsWithDifficulty(int difficulty, int gold)
+        {
+            Assert.AreEqual(gold, GoldReward.For(new Question { Difficulty = difficulty }));
+        }
+
+        [Test]
+        public void Gold_IsEarnedByRightAnswersOnly_AndOnce()
+        {
+            var keyed = Keyed(3);
+            keyed[0].Question.Difficulty = 3;
+            keyed[1].Question.Difficulty = 2;
+            var run = Load(new LocalExamRound(keyed), 3);
+            Assert.AreEqual(0, run.Gold);
+
+            Run(run.Open(0).AnswerAsync(1));
+            Assert.AreEqual(30, run.Gold);
+            Run(run.Open(1).AnswerAsync(0));
+            Assert.AreEqual(30, run.Gold);
+            run.Open(0);
+            Assert.AreEqual(30, run.Gold);
+            Run(run.Open(2).AnswerAsync(1));
+            Assert.AreEqual(40, run.Gold);
+        }
+
         [Test]
         public void Open_Again_ShowsTheSameSession()
         {
@@ -179,6 +208,7 @@ namespace ExamCards.Exam.Tests
             Assert.IsTrue(run.IsAnswered(found.Question.Id));
             Assert.AreEqual(2, run.Count);
             Assert.AreEqual(0, run.Score);
+            Assert.AreEqual(0, run.Gold);
             Assert.AreEqual(0, run.AnsweredCount);
         }
 

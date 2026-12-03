@@ -57,6 +57,11 @@ namespace ExamCards.Exam
         /// <summary>How many of the board's questions have been answered correctly.</summary>
         public int Score => Enumerable.Range(0, Count).Count(i => StateOf(i) == CrateState.Right);
 
+        /// <summary>The gold earned on this board: the <see cref="GoldReward"/> of each question answered correctly.</summary>
+        public int Gold => Enumerable.Range(0, Count)
+            .Where(i => StateOf(i) == CrateState.Right)
+            .Sum(i => GoldReward.For(_questions[i]));
+
         public bool IsComplete => AnsweredCount == Count;
 
         /// <summary>
