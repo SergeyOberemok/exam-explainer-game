@@ -175,6 +175,7 @@
                     <ui:VisualElement class="board__shadow board__shadow--right" picking-mode="Ignore" />
                     <ui:VisualElement class="board__shadow board__shadow--bottom" picking-mode="Ignore" />
                 </ui:VisualElement>
+                <ui:Label name="boardBanner" picking-mode="Ignore" enable-rich-text="false" class="board__banner is-hidden" />
                 <ui:VisualElement name="boardMessage" class="board__message" picking-mode="Ignore">
                     <ui:VisualElement class="board__notice">
                         <ui:Label name="boardStatus" text="Loading questions…" enable-rich-text="false" class="board__status" />

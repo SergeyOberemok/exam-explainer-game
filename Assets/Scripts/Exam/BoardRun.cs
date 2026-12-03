@@ -29,6 +29,9 @@ namespace ExamCards.Exam
         readonly List<Question> _questions;
         readonly Dictionary<string, ExamSession> _sessions = new Dictionary<string, ExamSession>();
 
+        // Questions a resumed round holds off the board and that nothing has happened to: opening one needs no request.
+        readonly Dictionary<string, Question> _offBoard = new Dictionary<string, Question>();
+
         BoardRun(IExamRound round, List<Question> questions, Exception loadError)
         {
             _round = round;
@@ -41,6 +44,9 @@ namespace ExamCards.Exam
         public IReadOnlyList<Question> Questions => _questions;
 
         public int Count => _questions.Count;
+
+        /// <summary>The id the run's round can be resumed by; null when it can't be.</summary>
+        public string RoundId => (_round as IResumableRound)?.RoundId;
 
         /// <summary>Why the board has fewer questions than asked for, when loading more failed; otherwise null.</summary>
         public Exception LoadError { get; }
@@ -109,6 +115,48 @@ namespace ExamCards.Exam
             return new BoardRun(round, questions, loadError);
         }
 
+        /// <summary>
+        /// The board of a resumed round: the crates <paramref name="boardIds"/> names, in that order, with what was
+        /// answered or removed by 50/50 restored, off the board too. Ids the round no longer serves have no crate.
+        /// </summary>
+        /// <exception cref="RoundNotFoundException">The round has none of the board's questions any more.</exception>
+        /// <exception cref="FormatException">A question, review or 50/50 is inconsistent.</exception>
+        public static BoardRun Restore(ResumedRound resumed, IReadOnlyList<string> boardIds)
+        {
+            if (resumed == null)
+                throw new ArgumentNullException(nameof(resumed));
+            if (boardIds == null)
+                throw new ArgumentNullException(nameof(boardIds));
+
+            var byId = new Dictionary<string, Question>();
+            foreach (var question in resumed.Round.Questions)
+            {
+                QuestionValidator.ValidateQuestion(question);
+                byId[question.Id] = question;
+            }
+            var board = new List<Question>();
+            var onBoard = new HashSet<string>();
+            foreach (var id in boardIds.Take(MaxQuestions))
+            {
+                if (byId.TryGetValue(id, out var question) && onBoard.Add(id))
+                    board.Add(question);
+            }
+            if (board.Count == 0)
+                throw new RoundNotFoundException("None of the saved board's questions are left in its round.");
+
+            var run = new BoardRun(resumed.Round, board, null) { CorrectStreak = resumed.CorrectStreak };
+            foreach (var question in byId.Values)
+            {
+                resumed.Reviews.TryGetValue(question.Id, out var review);
+                resumed.Eliminated.TryGetValue(question.Id, out var eliminated);
+                if (review != null || eliminated != null)
+                    run.SessionFor(question).Restore(review, eliminated);
+                else if (!onBoard.Contains(question.Id))
+                    run._offBoard[question.Id] = question;
+            }
+            return run;
+        }
+
         /// <summary>Adds a batch's new questions; a batch with an inconsistent question adds none of them.</summary>
         static int Add(IReadOnlyList<Question> batch, List<Question> questions, HashSet<string> ids)
         {
@@ -158,11 +206,8 @@ namespace ExamCards.Exam
         {
             if (string.IsNullOrEmpty(questionId))
                 throw new ArgumentException("No question id.", nameof(questionId));
-            var index = IndexOf(questionId);
-            if (index >= 0)
-                return Open(index);
-            if (_sessions.TryGetValue(questionId, out var existing))
-                return SessionFor(existing.Current);
+            if (TryOpen(questionId, out var known))
+                return known;
             if (IsBusy)
                 throw new InvalidOperationException("A request is still running.");
 
@@ -180,6 +225,25 @@ namespace ExamCards.Exam
             if (question.Id != questionId)
                 throw new FormatException($"Question {questionId}: the round added question {question.Id} instead.");
             return SessionFor(question);
+        }
+
+        /// <summary>
+        /// Opens a question the run already has, on the board or off it, without a request.
+        /// </summary>
+        /// <returns>False when the run doesn't have it: see <see cref="OpenQuestionAsync"/>.</returns>
+        public bool TryOpen(string questionId, out ExamSession session)
+        {
+            session = null;
+            if (string.IsNullOrEmpty(questionId))
+                return false;
+            var index = IndexOf(questionId);
+            if (index >= 0)
+                session = Open(index);
+            else if (_sessions.TryGetValue(questionId, out var existing))
+                session = SessionFor(existing.Current);
+            else if (_offBoard.TryGetValue(questionId, out var question))
+                session = SessionFor(question);
+            return session != null;
         }
 
         ExamSession SessionFor(Question question)

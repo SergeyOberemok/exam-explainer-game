@@ -1,0 +1,68 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace ExamCards.Exam
+{
+    /// <summary>A round held somewhere that outlives the game, so it can be taken up again by its id.</summary>
+    public interface IResumableRound : IExamRound
+    {
+        string RoundId { get; }
+    }
+
+    /// <summary>A question service whose rounds can be resumed after the game was closed.</summary>
+    public interface IRoundResumer
+    {
+        /// <summary>Where the rounds are held (the server's address).</summary>
+        string Server { get; }
+
+        /// <summary>Reads a round back, with what has been answered in it.</summary>
+        /// <exception cref="RoundNotFoundException">There is no such round (any more).</exception>
+        /// <exception cref="RoundUnreadableException">The round read back is inconsistent.</exception>
+        Task<ResumedRound> ResumeRoundAsync(string roundId, CancellationToken cancellationToken = default);
+    }
+
+    /// <summary>
+    /// A round read back. <see cref="IExamRound.Questions"/> are all the questions it has, in the order they were
+    /// added, and its charges are the ones left. Only answered questions come with a review, so still no key of an
+    /// open question.
+    /// </summary>
+    public sealed class ResumedRound
+    {
+        public ResumedRound(IResumableRound round, IReadOnlyDictionary<string, AnswerReview> reviews,
+            IReadOnlyDictionary<string, IReadOnlyList<int>> eliminated, int correctStreak)
+        {
+            Round = round ?? throw new ArgumentNullException(nameof(round));
+            Reviews = reviews ?? new Dictionary<string, AnswerReview>();
+            Eliminated = eliminated ?? new Dictionary<string, IReadOnlyList<int>>();
+            CorrectStreak = Math.Max(0, correctStreak);
+        }
+
+        public IResumableRound Round { get; }
+
+        /// <summary>The review of each answered question, by its id.</summary>
+        public IReadOnlyDictionary<string, AnswerReview> Reviews { get; }
+
+        /// <summary>The answers 50/50 removed, by question id.</summary>
+        public IReadOnlyDictionary<string, IReadOnlyList<int>> Eliminated { get; }
+
+        public int CorrectStreak { get; }
+    }
+
+    /// <summary>The round was read back but what came doesn't hold together, so asking again would not help.</summary>
+    public sealed class RoundUnreadableException : Exception
+    {
+        public RoundUnreadableException(string message, Exception inner = null) : base(message, inner)
+        {
+        }
+    }
+
+    /// <summary>The round to resume doesn't exist: it expired, or its server never had it.</summary>
+    public sealed class RoundNotFoundException : Exception
+    {
+        public RoundNotFoundException(string message, Exception inner = null) : base(message, inner)
+        {
+        }
+    }
+}

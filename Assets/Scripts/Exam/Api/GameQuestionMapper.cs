@@ -36,6 +36,41 @@ namespace ExamCards.Exam.Api
             return ToQuestions(batch.items, "returned");
         }
 
+        /// <returns>A read-back round's questions, the reviews of the answered ones and what 50/50 removed.</returns>
+        /// <exception cref="FormatException">The state is for another round, or inconsistent.</exception>
+        public static (IReadOnlyList<Question> Questions, IReadOnlyDictionary<string, AnswerReview> Reviews,
+            IReadOnlyDictionary<string, IReadOnlyList<int>> Eliminated) BuildRoundState(GameRoundStateDto state,
+            string roundId)
+        {
+            if (state == null || state.round_id != roundId)
+                throw new FormatException($"Round {roundId}: the response is for round {state?.round_id}.");
+            // Every round has its first batch; JsonUtility would read a response without the field as 0.
+            if (state.batch_count < 1)
+                throw new FormatException($"Round {roundId}: the response has no batches.");
+
+            var questions = ToQuestions(state.items, "returned");
+            var ids = new HashSet<string>(questions.Select(question => question.Id));
+
+            var reviews = new Dictionary<string, AnswerReview>();
+            foreach (var answer in state.answers ?? Array.Empty<GameCardAnswerResultDto>())
+            {
+                var id = answer?.question_id;
+                if (id == null || !ids.Contains(id) || reviews.ContainsKey(id))
+                    throw new FormatException($"Round {roundId}: an answer for question {id} doesn't fit the round.");
+                reviews.Add(id, ToReview(answer, id, null));
+            }
+
+            var eliminated = new Dictionary<string, IReadOnlyList<int>>();
+            foreach (var removed in state.eliminated ?? Array.Empty<GameRoundEliminatedDto>())
+            {
+                var id = removed?.question_id;
+                if (id == null || !ids.Contains(id) || eliminated.ContainsKey(id))
+                    throw new FormatException($"Round {roundId}: a 50/50 for question {id} doesn't fit the round.");
+                eliminated.Add(id, removed.eliminated_indices ?? Array.Empty<int>());
+            }
+            return (questions, reviews, eliminated);
+        }
+
         /// <returns>The search results in their order.</returns>
         /// <exception cref="FormatException">A result is inconsistent, or listed twice.</exception>
         public static IReadOnlyList<Question> ToSearchResults(GameCardListDto list)

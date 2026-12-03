@@ -2,6 +2,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using ExamCards.Exam;
 using ExamCards.Exam.Api;
 using UnityEngine;
@@ -17,6 +18,8 @@ namespace ExamCards.UI
     /// the legend of the crates (<see cref="LegendView"/>).
     /// A crate opens its question in the question view; once answered, Next goes back to the board, and Esc or the
     /// board button leave it at any time no request is running.
+    /// A board survives the app being closed: the device keeps which round it is and how it was on screen
+    /// (<see cref="BoardProgress"/>), and the next launch reads the round back from the server.
     /// </summary>
     public sealed partial class PickOneScreen
     {
@@ -26,6 +29,12 @@ namespace ExamCards.UI
         const string BoardClass = "screen--board";
         const string OptionsLoadingText = "Loading what boards can hold…";
         const string OptionsFailedText = "Couldn't load the problems, chapters and tags from the server.";
+        const string ResumingText = "Resuming your board…";
+        const string ResumeFailedText =
+            "Couldn't resume your saved board. It is kept: retry, or start another with New Game [N].";
+        const string OtherServerText = "Your saved board isn't on this server. Switch back to the server it was " +
+            "played on to resume it, or start another with New Game [N].";
+        const string ExpiredText = "Your saved board couldn't be resumed, so a new one was started.";
 
         enum ScreenView
         {
@@ -44,10 +53,38 @@ namespace ExamCards.UI
 
         int _shownSeconds = -1;
 
+        double _clockNow;
+
+        /// <summary>
+        /// The time the board's clock reads. It never goes back: while Play mode is being torn down Unity's time
+        /// is already back at 0, and the last save must not lose the seconds played.
+        /// </summary>
+        double ClockNow() => _clockNow = Math.Max(_clockNow, Time.realtimeSinceStartupAsDouble);
+
         /// <summary>Which questions the board gets; the player's last choice.</summary>
         BoardRequest _boardRequest;
 
         CancellationTokenSource _optionsCancellation;
+
+        /// <summary>Where the board being played is remembered between launches.</summary>
+        BoardProgressStore _progressStore;
+
+        /// <summary>Resumes the saved board or loads a new one.</summary>
+        BoardLoader _loader;
+
+        // The crates to save: the loaded run's, or a resumed save's, which also names those the server left out.
+        string[] _savedIds;
+
+        // The loaded run's request, server and layout shape, as saved with it.
+        BoardRequest _runRequest;
+        string _runServer;
+        float _areaAspect;
+
+        /// <summary>
+        /// The question that was on screen when the app was closed, still to be reopened: the new-board modal was
+        /// opened while the board was resuming. Null when none waits.
+        /// </summary>
+        string _questionToReopen;
 
         /// <summary>Where the run's crates are; made once the run is loaded and the board's area has a size.</summary>
         CrateBoardLayout _layout;
@@ -84,6 +121,8 @@ namespace ExamCards.UI
             _newBoard.RetryRequested += LoadBoardOptions;
             _boardRequest = BoardChoiceStore.Load()
                 ?? BoardRequest.All(Mathf.Clamp(ExamApiSettings.Load().BoardQuestionCount, 1, BoardRun.MaxQuestions));
+            _progressStore = BoardProgressStore.Default();
+            _loader = new BoardLoader(_progressStore);
         }
 
         void DisableBoard()
@@ -119,6 +158,7 @@ namespace ExamCards.UI
                 _board.SetVisible(false);
             _run = null;
             _layout = null;
+            _questionToReopen = null;
             _clock.Reset();
             _shownSeconds = -1;
         }
@@ -128,31 +168,116 @@ namespace ExamCards.UI
         {
             _run = null;
             _layout = null;
+            _questionToReopen = null;
             _boardFinished = false;
             _clock.Reset();
             RenderTimer();
             if (_board != null)
                 _board.SetVisible(false);
+            _boardView.ShowBanner(null);
             _boardView.ShowMessage(BoardLoadingText);
             SetView(ScreenView.Board);
             RenderProgress();
         }
 
-        void StartBoard(BoardRun run)
+        /// <summary>Shows a loaded run, new or, with what was <paramref name="saved"/> of it, resumed.</summary>
+        void StartBoard(BoardRun run, BoardProgress saved = null)
         {
             _run = run;
+            _runRequest = _boardRequest;
+            // A question missing today (its card couldn't be composed, or it is held) keeps its place for later.
+            _savedIds = saved?.questionIds ?? run.Questions.Select(question => question.Id).ToArray();
+            _runServer = (_questionService as IRoundResumer)?.Server;
+            _areaAspect = saved?.areaAspect ?? 0f;
+            _loader.BoardShown();
             if (run.LoadError != null)
                 Debug.LogWarning($"The board has {run.Count} questions; loading more failed: {run.LoadError.Message}", this);
+            if (saved != null && run.Count < saved.questionIds.Length)
+                Debug.LogWarning($"{saved.questionIds.Length - run.Count} of the saved board's questions are no longer served.", this);
             if (_board == null || !_board.IsReady)
             {
                 Debug.LogError(BoardMissingText, this);
                 _boardView.ShowMessage(BoardMissingText);
                 return;
             }
-            _clock.Start(Time.realtimeSinceStartupAsDouble);
+            if (saved == null)
+                _clock.Start(ClockNow());
+            else
+                _clock.Resume(ClockNow(), saved.elapsedSeconds);
             RenderProgress();
             UpdateBoard();
+            if (saved != null)
+                ShowWhereLeft(saved.openQuestionId);
+            SaveProgress();
         }
+
+        /// <summary>Back to the question that was on screen, as it was; else the board, with its results if done.</summary>
+        void ShowWhereLeft(string openQuestionId)
+        {
+            // The new-board modal, opened while resuming, belongs to the board: the question waits for it to close.
+            // The search modal works over either view, so the question opens underneath it.
+            if (_run.TryOpen(openQuestionId, out var session))
+            {
+                if (_newBoard.IsOpen)
+                    _questionToReopen = openQuestionId;
+                else
+                    PlayQuestion(session, type: false);
+            }
+            else if (_run.IsComplete)
+            {
+                if (_newBoard.IsOpen)
+                    _boardFinished = true;
+                else
+                    ShowBoardResults();
+            }
+        }
+
+        // ---------- saving ----------
+
+        /// <summary>
+        /// Remembers the board on screen. Does nothing while none is loaded, so a save still waiting to be resumed
+        /// is never overwritten.
+        /// </summary>
+        void SaveProgress()
+        {
+            if (_run == null || _progressStore == null || string.IsNullOrEmpty(_run.RoundId))
+                return;
+            _progressStore.Save(new BoardProgress
+            {
+                roundId = _run.RoundId,
+                server = _runServer,
+                request = _runRequest.Serialize(),
+                questionIds = _savedIds,
+                elapsedSeconds = _clock.Seconds(ClockNow()),
+                areaAspect = _areaAspect,
+                openQuestionId = (_view == ScreenView.Question ? _session?.Current.Id : _questionToReopen)
+                    ?? string.Empty,
+            });
+        }
+
+        // Android may kill a backgrounded app without calling anything else, so leaving it is the time to save.
+        void OnApplicationPause(bool paused)
+        {
+            if (paused)
+                SaveProgress();
+        }
+
+        void OnApplicationFocus(bool focused)
+        {
+            if (!focused)
+                SaveProgress();
+        }
+
+        /// <summary>The saved board resumed, or a new one for the current request.</summary>
+        Task<BoardLoad> LoadRunAsync(CancellationToken token) =>
+            _loader.LoadAsync(_questionService, _boardRequest,
+                resuming: request =>
+                {
+                    _boardRequest = request;
+                    _boardView.ShowMessage(ResumingText);
+                },
+                startingOver: () => _boardView.ShowMessage(BoardLoadingText),
+                cancellationToken: token);
 
         /// <summary>
         /// Draws the run's board into the area it has now. The first time, the area's shape sizes the grid; later
@@ -166,14 +291,20 @@ namespace ExamCards.UI
             if (area == Rect.zero)
                 return;
 
-            if (_layout == null)
+            var first = _layout == null;
+            if (first)
             {
-                _layout = CrateBoardLayout.Compute(_run.Questions, area.width / area.height);
+                // A resumed board keeps the shape it was laid out for, so its crates are where they were.
+                if (!(_areaAspect > 0f))
+                    _areaAspect = area.width / area.height;
+                _layout = CrateBoardLayout.Compute(_run.Questions, _areaAspect);
                 _board.Show(_layout);
                 BindBoard();
             }
             _board.Fit(area, _boardView.PanelSize);
             _board.SetVisible(true);
+            if (first)
+                SaveProgress();
         }
 
         /// <summary>Draws the crates, with which have been opened and how that went.</summary>
@@ -199,8 +330,11 @@ namespace ExamCards.UI
         }
 
         /// <summary>Shows a session's question, a crate's or one found by search, in the question view.</summary>
-        void PlayQuestion(ExamSession session)
+        /// <param name="type">False to show an unanswered question whole at once, such as one being returned to.</param>
+        void PlayQuestion(ExamSession session, bool type = true)
         {
+            _questionToReopen = null;
+            _boardView.ShowBanner(null);
             _typing.Stop();
             CloseCriteria();
             CloseAnswerInfo();
@@ -209,7 +343,8 @@ namespace ExamCards.UI
             _panelView = null;
             _session = session;
             SetView(ScreenView.Question);
-            ShowCurrentQuestion();
+            ShowCurrentQuestion(type);
+            SaveProgress();
         }
 
         /// <summary>Not while a request runs: its result belongs to the question on screen.</summary>
@@ -234,10 +369,13 @@ namespace ExamCards.UI
             UpdateBoard();
             if (_run.IsComplete)
                 ShowBoardResults();
+            SaveProgress();
         }
 
         void ShowBoardResults()
         {
+            // A finished board takes no new questions, and a result chosen here would open under the results.
+            CloseSearch();
             _boardFinished = true;
             _resultsScore.text = $"You scored {_run.Score} / {_run.Count}";
             _resultsOverlay.RemoveFromClassList(ResultsHiddenClass);
@@ -248,7 +386,7 @@ namespace ExamCards.UI
         {
             if (_run is { IsComplete: true })
             {
-                _clock.Stop(Time.realtimeSinceStartupAsDouble);
+                _clock.Stop(ClockNow());
                 RenderTimer();
             }
             var answered = _run?.AnsweredCount ?? 0;
@@ -263,7 +401,7 @@ namespace ExamCards.UI
         /// <summary>Called every frame; the label changes once a second.</summary>
         void RenderTimer()
         {
-            var seconds = _clock.Seconds(Time.realtimeSinceStartupAsDouble);
+            var seconds = _clock.Seconds(ClockNow());
             if (seconds == _shownSeconds)
                 return;
             _shownSeconds = seconds;
@@ -311,12 +449,20 @@ namespace ExamCards.UI
                 LoadBoardOptions();
         }
 
+        /// <summary>The player dismissed the modal: back to what it covered.</summary>
         void CloseNewBoard()
+        {
+            HideNewBoard();
+            if (_run != null && _run.TryOpen(_questionToReopen, out var session))
+                PlayQuestion(session, type: false);
+            else if (_boardFinished)
+                _resultsOverlay.RemoveFromClassList(ResultsHiddenClass);
+        }
+
+        void HideNewBoard()
         {
             CancelBoardOptions();
             _newBoard.Close();
-            if (_boardFinished)
-                _resultsOverlay.RemoveFromClassList(ResultsHiddenClass);
         }
 
         void HandleNewBoardKeys(Keyboard keyboard)
@@ -388,9 +534,12 @@ namespace ExamCards.UI
         {
             if (request == null)
                 return;
+            // The board on screen is saved before the request changes; the new one overwrites it once loaded.
+            SaveProgress();
             _boardRequest = request;
             BoardChoiceStore.Save(request);
-            CloseNewBoard();
+            _loader.ChooseNewBoard((_questionService as IRoundResumer)?.Server ?? CurrentServerUrl);
+            HideNewBoard();
             LoadRound();
         }
 
@@ -420,6 +569,13 @@ namespace ExamCards.UI
 
         // ---------- search ----------
 
+        static string AddFailureText(Exception e) => e switch
+        {
+            ApiException { IsRateLimited: true } => RateLimitedText,
+            ApiException { Code: ApiErrorCodes.QuestionChanged } => QuestionChangedText,
+            _ => AddFailedText,
+        };
+
         SearchResultState GetSearchResultState(Question question)
         {
             if (_run == null)
@@ -446,7 +602,7 @@ namespace ExamCards.UI
                 _search.ShowMessage(NoRoundText);
                 return;
             }
-            if (run.IsBusy || _session is { IsBusy: true })
+            if (_boardFinished || run.IsBusy || _session is { IsBusy: true })
                 return;
             if (_session?.Current.Id == question.Id)
             {
@@ -471,7 +627,7 @@ namespace ExamCards.UI
                 if (token.IsCancellationRequested || run != _run)
                     return;
                 Debug.LogException(e, this);
-                _search.ShowMessage(IsRateLimited(e) ? RateLimitedText : AddFailedText);
+                _search.ShowMessage(AddFailureText(e));
                 return;
             }
 

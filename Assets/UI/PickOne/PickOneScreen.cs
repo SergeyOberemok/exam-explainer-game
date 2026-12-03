@@ -43,6 +43,9 @@ namespace ExamCards.UI
         const string SearchUnavailableText = "Search is unavailable.";
         const string AddingText = "Adding the question to this round…";
         const string AddFailedText = "Could not add that question. Choose it again to retry.";
+        const string QuestionChangedText =
+            "That question was edited since this board started. Start a new board to play it.";
+        const string WithdrawnText = "That question was withdrawn, so it can't be played.";
         const string NoRoundText = "Wait for the round to load, then choose a question.";
         const string LoadingMoreText = "Loading more questions…";
         const string LoadMoreFailedText = "Could not load more questions. Press Next to retry.";
@@ -271,6 +274,8 @@ namespace ExamCards.UI
 
         void OnDisable()
         {
+            // Before anything is torn down: it needs the run and the question on screen.
+            SaveProgress();
             CancelRound();
             CancelSearch();
             CancelServerTest();
@@ -513,9 +518,14 @@ namespace ExamCards.UI
             _roundCancellation = null;
         }
 
-        /// <summary>Starts a new round. A round's answers are recorded where it is held, so it can't be replayed.</summary>
+        /// <summary>
+        /// Loads the board: the saved one, resumed, or a new round. A round's answers are recorded where it is
+        /// held, so it can't be replayed.
+        /// </summary>
         async void LoadRound()
         {
+            // A board about to be replaced (a changed server) is resumed from here.
+            SaveProgress();
             _session = null;
             _loadFailed = false;
             CloseSearch();
@@ -549,16 +559,23 @@ namespace ExamCards.UI
             _roundCancellation = new CancellationTokenSource();
             var token = _roundCancellation.Token;
 
-            BoardRun run;
+            BoardLoad loaded;
             try
             {
                 // Created here rather than in OnEnable, so bad settings end in the Retry message too.
                 EnsureQuestionService();
-                var round = await _questionService.StartRoundAsync(_boardRequest, token);
-                run = await BoardRun.LoadAsync(round, _boardRequest.Target, token);
+                loaded = await LoadRunAsync(token);
             }
             catch (OperationCanceledException)
             {
+                return;
+            }
+            catch (ResumeFailedException e)
+            {
+                if (token.IsCancellationRequested)
+                    return;
+                Debug.LogException(e.InnerException, this);
+                ShowLoadFailure(IsRateLimited(e.InnerException) ? RateLimitedText : ResumeFailedText);
                 return;
             }
             catch (NoQuestionsException e)
@@ -583,7 +600,14 @@ namespace ExamCards.UI
             if (token.IsCancellationRequested)
                 return;
 
-            StartBoard(run);
+            if (loaded.Run == null)
+            {
+                ShowLoadFailure(OtherServerText);
+                return;
+            }
+            StartBoard(loaded.Run, loaded.Saved);
+            if (loaded.Expired)
+                _boardView.ShowBanner(ExpiredText);
         }
 
         /// <summary>The question service, created on first use (a new server drops it).</summary>
@@ -613,7 +637,7 @@ namespace ExamCards.UI
             _statusText.EnableInClassList(HiddenClass, string.IsNullOrEmpty(message));
         }
 
-        void ShowCurrentQuestion()
+        void ShowCurrentQuestion(bool type = true)
         {
             var question = _session.Current;
             _categoryLabel.text = question.Section?.ToUpperInvariant();
@@ -623,7 +647,7 @@ namespace ExamCards.UI
             _showScenario = false;
             _showQuestionAfterAnswer = false;
             EnsureCardCount(question.Answers.Count);
-            RenderPrompt(animateQuestion: true);
+            RenderPrompt(animateQuestion: type);
         }
 
         /// <summary>
@@ -931,16 +955,22 @@ namespace ExamCards.UI
                 if (token.IsCancellationRequested || session != _session)
                     return;
                 Debug.LogException(e, this);
-                ShowStatus(IsRateLimited(e) ? RateLimitedText : failureText);
+                ShowStatus(IsRateLimited(e) ? RateLimitedText : IsWithdrawn(e) ? WithdrawnText : failureText);
                 RenderPrompt();
                 return;
             }
 
             if (session == _session)
+            {
                 RenderPrompt();
+                // The last answer stops the board's clock.
+                SaveProgress();
+            }
         }
 
         static bool IsRateLimited(Exception e) => e is ApiException { IsRateLimited: true };
+
+        static bool IsWithdrawn(Exception e) => e is ApiException { Code: ApiErrorCodes.QuestionNotPlayable };
 
         void OnNextPressed()
         {

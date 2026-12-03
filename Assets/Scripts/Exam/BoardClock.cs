@@ -23,6 +23,9 @@ namespace ExamCards.Exam
             IsRunning = true;
         }
 
+        /// <summary>Counts on from the seconds a saved board had reached.</summary>
+        public void Resume(double now, int seconds) => Start(now - Math.Max(0, seconds));
+
         /// <summary>Keeps the time reached; does nothing unless running.</summary>
         public void Stop(double now)
         {

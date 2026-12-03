@@ -17,6 +17,9 @@ namespace ExamCards.UI
     {
         const string HiddenClass = "is-hidden";
 
+        /// <summary>How long a banner stays: it lies over the top row of crates.</summary>
+        const long BannerMs = 8000;
+
         /// <summary>One empty cell in about this many has the design's small dot, at two places in the stretch.</summary>
         const int DotStride = 21;
         const int DotSecond = 11;
@@ -38,6 +41,8 @@ namespace ExamCards.UI
         readonly VisualElement _message;
         readonly Label _status;
         readonly Button _retry;
+        readonly Label _banner;
+        IVisualElementScheduledItem _bannerTimeout;
         readonly VisualElement _hover = new() { pickingMode = PickingMode.Ignore };
 
         CrateBoardLayout _layout;
@@ -53,6 +58,7 @@ namespace ExamCards.UI
             _message = root.Q("boardMessage");
             _status = root.Q<Label>("boardStatus");
             _retry = root.Q<Button>("boardRetryButton");
+            _banner = root.Q<Label>("boardBanner");
             _hover.AddToClassList("board__hover");
 
             // The safe area can move the whole UI without resizing it (a phone turned from one landscape side to
@@ -102,6 +108,17 @@ namespace ExamCards.UI
             _retry.EnableInClassList(HiddenClass, !canRetry);
         }
 
+        /// <summary>A line over the board for a few seconds, or none for null.</summary>
+        public void ShowBanner(string text)
+        {
+            _banner.text = text ?? string.Empty;
+            _banner.EnableInClassList(HiddenClass, string.IsNullOrEmpty(text));
+            _bannerTimeout?.Pause();
+            _bannerTimeout = string.IsNullOrEmpty(text)
+                ? null
+                : _banner.schedule.Execute(() => ShowBanner(null)).StartingIn(BannerMs);
+        }
+
         /// <summary>Puts the crates, the names of empty cells and the badges over a board's cells.</summary>
         public void Bind(CrateBoardLayout layout, IReadOnlyList<Question> questions, Func<int, CrateState> stateOf)
         {
@@ -143,6 +160,7 @@ namespace ExamCards.UI
 
         public void Dispose()
         {
+            ShowBanner(null);
             _safeArea?.UnregisterCallback<GeometryChangedEvent>(OnGeometryChanged);
             _grid.UnregisterCallback<GeometryChangedEvent>(OnGeometryChanged);
             _grid.UnregisterCallback<PointerMoveEvent>(OnPointerMove);

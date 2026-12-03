@@ -162,11 +162,18 @@ namespace ExamCards.Exam
 
             // Normally the pick; after a lost response, the answer the round recorded first.
             var answered = review.AnsweredIndex ?? optionIndex;
-            AnsweredIndex = answered;
-            CurrentReview = review;
             // The round counts the streak and gives charges back; its numbers win.
             if (review.FiftyFiftyRemaining is int charges)
                 FiftyFiftyRemaining = Math.Max(0, charges);
+            var isCorrect = Record(review, answered);
+            return new AnswerResult(isCorrect, review.CorrectIndex, answered);
+        }
+
+        /// <summary>Makes the current question answered; true if the answer that counts is the correct one.</summary>
+        bool Record(AnswerReview review, int answered)
+        {
+            AnsweredIndex = answered;
+            CurrentReview = review;
             if (review.CorrectStreak is int streak)
                 CorrectStreak = Math.Max(0, streak);
             var isCorrect = answered == review.CorrectIndex;
@@ -174,7 +181,34 @@ namespace ExamCards.Exam
                 Score++;
             else
                 Lives--;
-            return new AnswerResult(isCorrect, review.CorrectIndex, answered);
+            return isCorrect;
+        }
+
+        /// <summary>
+        /// Puts a session that nothing has happened in yet where its round already is: what 50/50 removed from the
+        /// current question and, if it was answered, the review. The round is not asked, and the charges stay as
+        /// they are (they are the round's, not this question's).
+        /// </summary>
+        /// <exception cref="InvalidOperationException">The session has been played.</exception>
+        /// <exception cref="FormatException">The review or the removed answers don't fit the question.</exception>
+        public void Restore(AnswerReview review, IReadOnlyList<int> eliminated)
+        {
+            if (IsBusy || IsCurrentAnswered || _eliminated.Count > 0 || CurrentIndex > 0)
+                throw new InvalidOperationException("Only a new session can be restored.");
+            var question = Current;
+            if (eliminated != null)
+                QuestionValidator.ValidateEliminated(question, eliminated);
+            if (review != null)
+            {
+                QuestionValidator.ValidateReview(question, review);
+                if (review.AnsweredIndex == null)
+                    throw new FormatException($"Question {question.Id}: the recorded review doesn't say what was answered.");
+            }
+
+            if (eliminated != null)
+                _eliminated[question.Id] = new HashSet<int>(eliminated);
+            if (review != null)
+                Record(review, review.AnsweredIndex.Value);
         }
 
         /// <summary>

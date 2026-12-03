@@ -13,7 +13,7 @@ namespace ExamCards.Exam.Api
     /// uses <c>POST /v2/search/game-questions</c>, which also leaves the key out.
     /// With the default transport, call it from the main thread (see <see cref="UnityWebRequestTransport"/>).
     /// </summary>
-    public sealed class ApiQuestionService : IQuestionService, IQuestionSearch
+    public sealed class ApiQuestionService : IQuestionService, IQuestionSearch, IRoundResumer
     {
         /// <summary>The API version the game speaks; a breaking backend change moves to a new prefix.</summary>
         public const string Prefix = "/v2";
@@ -34,8 +34,47 @@ namespace ExamCards.Exam.Api
 
             _questionCount = Mathf.Clamp(questionCount, 1, ExamApiSettings.MaxQuestionCount);
             _searchLimit = Mathf.Clamp(searchLimit, 1, ExamApiSettings.MaxSearchLimit);
-            _client = new GameApiClient(baseUrl.Trim().TrimEnd('/'), Mathf.Max(1, timeoutSeconds),
+            Server = baseUrl.Trim().TrimEnd('/');
+            _client = new GameApiClient(Server, Mathf.Max(1, timeoutSeconds),
                 transport ?? new UnityWebRequestTransport(), retryDelaySeconds);
+        }
+
+        /// <summary>The backend's base URL, without a trailing slash.</summary>
+        public string Server { get; }
+
+        internal static string RoundPath(string roundId) => Prefix + "/game/rounds/" + Uri.EscapeDataString(roundId);
+
+        /// <summary>
+        /// Reads a round back with <c>GET /v2/game/rounds/{round_id}</c>; later batches continue where it was.
+        /// </summary>
+        /// <exception cref="RoundNotFoundException">The server has no such round (it expired, or never had it).</exception>
+        /// <exception cref="ApiException">The request failed; an older backend without the route is a plain 404.</exception>
+        /// <exception cref="FormatException">The reply is not the expected JSON (it may be another time).</exception>
+        /// <exception cref="RoundUnreadableException">The round read back is inconsistent.</exception>
+        public async Task<ResumedRound> ResumeRoundAsync(string roundId, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrEmpty(roundId))
+                throw new ArgumentException("No round id.", nameof(roundId));
+            GameRoundStateDto state;
+            try
+            {
+                state = await _client.GetAsync<GameRoundStateDto>(RoundPath(roundId), cancellationToken);
+            }
+            catch (ApiException e) when (e.Code == ApiErrorCodes.RoundNotFound)
+            {
+                throw new RoundNotFoundException(e.Detail, e);
+            }
+            try
+            {
+                var (questions, reviews, eliminated) = GameQuestionMapper.BuildRoundState(state, roundId);
+                var round = new ApiExamRound(_client, roundId, questions, state.fifty_fifty_remaining, _questionCount,
+                    hasMore: state.remaining > 0, nextBatch: state.batch_count);
+                return new ResumedRound(round, reviews, eliminated, state.correct_streak);
+            }
+            catch (FormatException e)
+            {
+                throw new RoundUnreadableException(e.Message, e);
+            }
         }
 
         public ApiQuestionService(ExamApiSettings settings, IHttpTransport transport = null)

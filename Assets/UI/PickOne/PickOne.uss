@@ -524,6 +524,23 @@
     margin: 14px 0 0 0;
 }
 
+/* A line over the board, such as a saved board having expired. */
+.board__banner {
+    position: absolute;
+    top: 18px;
+    align-self: center;
+    max-width: 640px;
+    padding: 8px 16px;
+    font-size: var(--fs-15);
+    color: var(--heading);
+    white-space: normal;
+    background-color: var(--gold);
+    border-width: 2px;
+    border-right-width: 4px;
+    border-bottom-width: 4px;
+    border-color: var(--ink);
+}
+
 /* ---------- crates: drawn over the floor tiles, one per question ---------- */
 
 .crate {

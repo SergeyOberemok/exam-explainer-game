@@ -303,6 +303,37 @@ namespace ExamCards.Exam.Api
         public int remaining;
     }
 
+    /// <summary>Response of <c>GET /v2/game/rounds/{round_id}</c>: a round read back to be played on.</summary>
+    [Serializable]
+    public sealed class GameRoundStateDto
+    {
+        public string round_id;
+
+        /// <summary>The round's questions in the order added, without their keys.</summary>
+        public GameCardDto[] items;
+
+        /// <summary>The results of the answered questions only.</summary>
+        public GameCardAnswerResultDto[] answers;
+
+        public GameRoundEliminatedDto[] eliminated;
+        public int fifty_fifty_remaining;
+        public int correct_streak;
+
+        /// <summary>How many batches the round has: the next one to ask for.</summary>
+        public int batch_count;
+
+        /// <summary>Playable questions the round doesn't have yet.</summary>
+        public int remaining;
+    }
+
+    /// <summary>What the 50/50 removed from one question of a round.</summary>
+    [Serializable]
+    public sealed class GameRoundEliminatedDto
+    {
+        public string question_id;
+        public int[] eliminated_indices;
+    }
+
     /// <summary>Body of <c>POST /v2/game/rounds/{round_id}/answers</c>.</summary>
     [Serializable]
     public sealed class GameAnswerRequestDto

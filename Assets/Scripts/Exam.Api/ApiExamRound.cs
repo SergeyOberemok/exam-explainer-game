@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 namespace ExamCards.Exam.Api
 {
     /// <summary>A round held by the backend: answers and 50/50 are decided there, since only it has the key.</summary>
-    sealed class ApiExamRound : IExamRound
+    sealed class ApiExamRound : IResumableRound
     {
         readonly GameApiClient _client;
         readonly string _roundPath;
@@ -14,19 +14,23 @@ namespace ExamCards.Exam.Api
 
         // Batch 0 is the start. A failed request leaves the index alone, so a retry asks for the same batch again
         // and the backend returns it, rather than handing out (and so skipping) another one.
-        int _nextBatch = 1;
+        int _nextBatch;
 
+        /// <param name="nextBatch">The first batch to ask for: 1 for a new round, more for a resumed one.</param>
         public ApiExamRound(GameApiClient client, string roundId, IReadOnlyList<Question> questions,
-            int fiftyFiftyCharges, int batchSize, bool hasMore)
+            int fiftyFiftyCharges, int batchSize, bool hasMore, int nextBatch = 1)
         {
             _client = client;
-            _roundPath = ApiQuestionService.Prefix + "/game/rounds/" + Uri.EscapeDataString(roundId);
+            _nextBatch = nextBatch;
+            RoundId = roundId;
+            _roundPath = ApiQuestionService.RoundPath(roundId);
             Questions = questions;
             FiftyFiftyCharges = fiftyFiftyCharges;
             _batchSize = batchSize;
             HasMore = hasMore;
         }
 
+        public string RoundId { get; }
         public IReadOnlyList<Question> Questions { get; }
         public int FiftyFiftyCharges { get; }
         public bool HasMore { get; private set; }
@@ -70,16 +74,28 @@ namespace ExamCards.Exam.Api
 
         public async Task<IReadOnlyList<Question>> FetchMoreAsync(CancellationToken cancellationToken = default)
         {
+            while (true)
+            {
+                var (questions, remaining) = await FetchBatchAsync(cancellationToken);
+                // An empty batch with nothing remaining isn't stored on the server, so the index stays. With
+                // questions remaining it is a stored one whose questions were all withdrawn: the next one follows.
+                if (questions.Count > 0 || remaining > 0)
+                    _nextBatch++;
+                HasMore = remaining > 0;
+                if (questions.Count > 0 || remaining <= 0)
+                    return questions;
+            }
+        }
+
+        async Task<(IReadOnlyList<Question> Questions, int Remaining)> FetchBatchAsync(
+            CancellationToken cancellationToken)
+        {
             var batchIndex = _nextBatch;
             var request = new GameRoundBatchRequestDto { batch_index = batchIndex, count = _batchSize };
             var result = await _client.PostAsync<GameCardBatchDto>(_roundPath + "/batches", request, true,
                 cancellationToken);
             var questions = GameQuestionMapper.BuildBatch(result, batchIndex);
-            // An empty batch isn't stored on the server, so only a full one moves to the next index.
-            if (questions.Count > 0)
-                _nextBatch++;
-            HasMore = questions.Count > 0 && result.remaining > 0;
-            return questions;
+            return (questions, result.remaining);
         }
     }
 }
