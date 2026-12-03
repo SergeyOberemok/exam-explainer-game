@@ -10,6 +10,8 @@
     --mint-ink: #002018;
     --mint-soft: #e9faf3;
     --sand: #ffdead;
+    /* Selected text in a field: the highlight is painted over the text, so it has to be see-through. */
+    --selection: rgba(168, 50, 35, 0.25);
     --sand-ink: #281900;
     --gold: #fdbe50;
     --muted: #58413d;
@@ -752,14 +754,6 @@
 /* ---------- new-board modal (uses the search modal's frame) ---------- */
 
 /* Only the option list gives up height when the modal is short. */
-.new-board__panel > * {
-    flex-shrink: 0;
-}
-
-.new-board__panel > .search__results {
-    flex-shrink: 1;
-}
-
 .new-board__filters {
     flex-direction: row;
     flex-wrap: wrap;
@@ -1897,6 +1891,43 @@
     color: var(--ink);
 }
 
+/* One line that scrolls sideways: it must not take the search field's wrapping styles. */
+.server__input {
+    margin: 0;
+    white-space: nowrap;
+}
+
+.server__input > .unity-base-text-field__input {
+    height: 46px;
+    padding: 0 12px;
+    border-radius: 0;
+    border-width: 2px;
+    border-right-width: 3px;
+    border-bottom-width: 3px;
+    border-color: var(--ink);
+    background-color: var(--page);
+    font-size: var(--fs-15);
+    color: var(--ink);
+    --unity-cursor-color: var(--ink);
+    --unity-selection-color: var(--selection);
+}
+
+.server__input .unity-text-element {
+    color: var(--ink);
+    -unity-text-align: middle-left;
+    white-space: nowrap;
+}
+
+.server__input:focus > .unity-base-text-field__input {
+    border-color: var(--brand);
+    background-color: var(--white);
+}
+
+/* Keeps its room while the hint comes and goes during typing, so the buttons stay put. */
+.server__status {
+    min-height: 40px;
+}
+
 .server__actions {
     flex-direction: row;
     flex-wrap: wrap;
@@ -1948,6 +1979,15 @@
     overflow: hidden;
 }
 
+/* Only the results give up room in a full panel; anything else that shrank would be drawn over. */
+.search__panel > * {
+    flex-shrink: 0;
+}
+
+.search__panel > .search__results {
+    flex-shrink: 1;
+}
+
 .search__strip {
     position: absolute;
     left: 0;
@@ -1989,7 +2029,7 @@
     font-size: var(--fs-15);
     color: var(--ink);
     --unity-cursor-color: var(--ink);
-    --unity-selection-color: var(--sand);
+    --unity-selection-color: var(--selection);
 }
 
 .search__input .unity-text-element {

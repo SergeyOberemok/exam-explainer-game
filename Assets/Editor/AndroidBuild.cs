@@ -28,6 +28,8 @@ namespace ExamCards.Editor
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
             PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
             PlayerSettings.Android.forceInternetPermission = true;
+            // Not GameActivity (Unity's default): typing in a text field made the caret jump and overwrite the address.
+            PlayerSettings.Android.applicationEntry = AndroidApplicationEntry.Activity;
             // The layout is made for a wide screen.
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.allowedAutorotateToPortrait = false;

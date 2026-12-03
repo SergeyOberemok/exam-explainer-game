@@ -1,5 +1,6 @@
 using System;
 using ExamCards.Exam.Api;
+using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace ExamCards.UI
@@ -29,6 +30,13 @@ namespace ExamCards.UI
             _saveButton = root.Q<Button>("serverSaveButton");
             _resetButton = root.Q<Button>("serverResetButton");
             _closeButton = root.Q("serverCloseButton");
+
+            // The field opens holding an address to edit: a tap places the caret instead of selecting it all.
+            _input.textSelection.selectAllOnFocus = false;
+            _input.textSelection.selectAllOnMouseUp = false;
+            // Autocorrect would rewrite parts of an address while it is typed.
+            _input.textEdition.keyboardType = TouchScreenKeyboardType.URL;
+            _input.textEdition.autoCorrection = false;
 
             _overlay.RegisterCallback<ClickEvent>(OnOverlayClicked);
             _closeButton.RegisterCallback<ClickEvent>(OnCloseClicked);

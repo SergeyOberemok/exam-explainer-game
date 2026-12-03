@@ -366,8 +366,8 @@
                                 <ui:VisualElement class="icon icon--exit" picking-mode="Ignore" />
                             </ui:VisualElement>
                         </ui:VisualElement>
-                        <ui:TextField name="serverInput" max-length="300" placeholder-text="http://192.168.1.20:8000" class="search__input" />
-                        <ui:Label name="serverStatus" enable-rich-text="false" class="search__status" />
+                        <ui:TextField name="serverInput" max-length="300" placeholder-text="http://192.168.1.20:8000" class="server__input" />
+                        <ui:Label name="serverStatus" enable-rich-text="false" class="search__status server__status" />
                         <ui:VisualElement class="server__actions">
                             <ui:Button name="serverTestButton" text="Test connection" focusable="false" class="server__button" />
                             <ui:Button name="serverSaveButton" text="Save" focusable="false" class="server__button" />
