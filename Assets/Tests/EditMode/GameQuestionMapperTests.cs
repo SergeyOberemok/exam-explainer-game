@@ -402,6 +402,16 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
+        public void ToReview_WithoutChargesFromTheBackend_SaysNothingAboutThem()
+        {
+            // JsonUtility must keep the DTO's -1 for a missing field; 0 would take the player's charges away.
+            var review = GameQuestionMapper.ToReview(ParseAnswer(), "q1", 0);
+
+            Assert.IsNull(review.FiftyFiftyRemaining);
+            Assert.IsNull(review.CorrectStreak);
+        }
+
+        [Test]
         public void ToReview_MapsTheReviewAndStoryLine()
         {
             var review = GameQuestionMapper.ToReview(ParseAnswer(), "q1", 0);

@@ -137,7 +137,7 @@
                             </ui:VisualElement>
                             <ui:VisualElement class="badge badge--mint badge--streak">
                                 <ui:VisualElement class="icon icon--streak" />
-                                <ui:Label text="3x Streak Active" class="badge__text" />
+                                <ui:Label name="streakText" text="Streak 0/3" class="badge__text" />
                             </ui:VisualElement>
                         </ui:VisualElement>
                         <ui:VisualElement class="hud__group">
@@ -145,7 +145,7 @@
                                 <ui:VisualElement class="icon icon--fifty" />
                                 <ui:Label text="50/50 Eliminate [F]" class="powerup__text" />
                                 <ui:VisualElement class="chip chip--pink powerup__count">
-                                    <ui:Label name="fiftyFiftyCount" text="2" class="chip__text" />
+                                    <ui:Label name="fiftyFiftyCount" text="3" class="chip__text" />
                                 </ui:VisualElement>
                             </ui:VisualElement>
                             <ui:VisualElement class="powerup">

@@ -182,6 +182,28 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
+        public void Streak_RunsOverTheCrates_AndGivesAChargeBackToAll()
+        {
+            var run = Load(new LocalExamRound(Keyed(4), new Random(1), 1), 4);
+            var untouched = run.Open(3);
+            Run(run.Open(3).EliminateAsync());
+            Assert.AreEqual(0, run.FiftyFiftyRemaining);
+
+            // Keyed questions have answer 1 as the correct one; the crates are answered out of order.
+            Run(run.Open(2).AnswerAsync(1));
+            Run(run.Open(0).AnswerAsync(1));
+            Assert.AreEqual(2, run.CorrectStreak);
+            var third = run.Open(1);
+            Run(third.AnswerAsync(1));
+
+            Assert.AreEqual(0, run.CorrectStreak);
+            Assert.AreEqual(1, run.FiftyFiftyRemaining);
+            Assert.AreEqual(1, third.FiftyFiftyRemaining);
+            Assert.AreSame(untouched, run.Open(3));
+            Assert.AreEqual(1, untouched.FiftyFiftyRemaining);
+        }
+
+        [Test]
         public void OpenQuestion_OnTheBoard_IsItsCrate()
         {
             var keyed = Keyed(2);

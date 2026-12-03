@@ -153,6 +153,16 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
+        public void Answers_CarryTheRoundsChargesAndStreak()
+        {
+            var right = GameQuestionMapper.ToReview(Parse<GameCardAnswerResultDto>("v2_answer.json"), Q1, 1);
+            var wrong = GameQuestionMapper.ToReview(Parse<GameCardAnswerResultDto>("v2_answer_wrong.json"), Q1, 2);
+
+            Assert.AreEqual((2, 1), (right.FiftyFiftyRemaining.Value, right.CorrectStreak.Value));
+            Assert.AreEqual((3, 0), (wrong.FiftyFiftyRemaining.Value, wrong.CorrectStreak.Value));
+        }
+
+        [Test]
         public void WrongAnswer_HasItsMisconceptionAndTheFailLine()
         {
             var question = RoundQuestion();
@@ -176,7 +186,7 @@ namespace ExamCards.Exam.Tests
         {
             var result = GameQuestionMapper.ToFiftyFifty(Parse<GameFiftyFiftyResultDto>("fifty_fifty.json"), Q1);
 
-            Assert.AreEqual(1, result.Remaining);
+            Assert.AreEqual(2, result.Remaining);
             Assert.IsFalse(result.Eliminated.Contains(1));
         }
 

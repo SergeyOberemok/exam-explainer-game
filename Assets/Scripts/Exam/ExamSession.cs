@@ -45,8 +45,11 @@ namespace ExamCards.Exam
         /// <summary>How many wrong answers a 50/50 removes.</summary>
         public const int EliminatedPerUse = 2;
 
-        /// <summary>How many 50/50 uses a round starts with.</summary>
-        public const int DefaultFiftyFiftyCharges = 2;
+        /// <summary>How many 50/50 uses a round starts with, and the most it holds.</summary>
+        public const int DefaultFiftyFiftyCharges = 3;
+
+        /// <summary>How many correct answers in a row give one spent 50/50 charge back.</summary>
+        public const int StreakForCharge = 3;
 
         /// <summary>How many lives an exam starts with. Each wrong answer costs one.</summary>
         public const int MaxLives = 3;
@@ -75,6 +78,9 @@ namespace ExamCards.Exam
 
         /// <summary>How many 50/50 uses are left in this exam.</summary>
         public int FiftyFiftyRemaining { get; private set; }
+
+        /// <summary>Correct answers in a row towards the next 50/50 charge, as the round counts them.</summary>
+        public int CorrectStreak { get; private set; }
 
         /// <summary>True while the round may have questions this exam hasn't loaded yet.</summary>
         public bool HasMoreQuestions => !_exhausted && _round.HasMore;
@@ -158,6 +164,11 @@ namespace ExamCards.Exam
             var answered = review.AnsweredIndex ?? optionIndex;
             AnsweredIndex = answered;
             CurrentReview = review;
+            // The round counts the streak and gives charges back; its numbers win.
+            if (review.FiftyFiftyRemaining is int charges)
+                FiftyFiftyRemaining = Math.Max(0, charges);
+            if (review.CorrectStreak is int streak)
+                CorrectStreak = Math.Max(0, streak);
             var isCorrect = answered == review.CorrectIndex;
             if (isCorrect)
                 Score++;

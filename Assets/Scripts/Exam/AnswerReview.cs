@@ -14,6 +14,12 @@ namespace ExamCards.Exam
 
         public int CorrectIndex { get; set; }
 
+        /// <summary>The round's 50/50 charges after this answer; null when the round doesn't say.</summary>
+        public int? FiftyFiftyRemaining { get; set; }
+
+        /// <summary>The round's correct answers in a row towards the next charge; null when it doesn't say.</summary>
+        public int? CorrectStreak { get; set; }
+
         /// <summary>Feedback per answer and the explanation.</summary>
         public PromptReview Review { get; set; }
 
@@ -38,6 +44,8 @@ namespace ExamCards.Exam
         {
             AnsweredIndex = answeredIndex,
             CorrectIndex = CorrectIndex,
+            FiftyFiftyRemaining = FiftyFiftyRemaining,
+            CorrectStreak = CorrectStreak,
             Review = Review,
             Resolution = Resolution,
             StoryLine = storyLine ?? string.Empty,

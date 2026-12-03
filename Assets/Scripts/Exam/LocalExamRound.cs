@@ -8,8 +8,10 @@ namespace ExamCards.Exam
 {
     /// <summary>
     /// A round that holds its own answer key, for the mock and tests. It follows the backend's round rules:
-    /// one answer per question (asking again returns the recorded answer), and 50/50 once per unanswered
-    /// question within the round's charges. Questions from <c>catalog</c> can be added to the round, and
+    /// one answer per question (asking again returns the recorded answer), 50/50 once per unanswered
+    /// question within the round's charges, and a charge back for <see cref="ExamSession.StreakForCharge"/> correct
+    /// answers in a row, up to <see cref="ExamSession.DefaultFiftyFiftyCharges"/> (or the starting count, if more).
+    /// Questions from <c>catalog</c> can be added to the round, and
     /// <c>more</c> supplies later batches, without anything the round already has.
     /// </summary>
     public sealed class LocalExamRound : IExamRound
@@ -21,7 +23,9 @@ namespace ExamCards.Exam
         readonly List<KeyedQuestion> _more;
         readonly int _batchSize;
         readonly Random _random;
+        readonly int _maxCharges;
         int _chargesLeft;
+        int _streak;
 
         /// <param name="catalog">Questions that <see cref="AddQuestionAsync"/> may add; none if null.</param>
         /// <param name="more">Questions <see cref="FetchMoreAsync"/> hands out, in order; none if null.</param>
@@ -65,6 +69,7 @@ namespace ExamCards.Exam
             Questions = questions.Select(keyed => keyed.Question).ToList();
             FiftyFiftyCharges = fiftyFiftyCharges;
             _chargesLeft = fiftyFiftyCharges;
+            _maxCharges = Math.Max(fiftyFiftyCharges, ExamSession.DefaultFiftyFiftyCharges);
             _random = random ?? new Random();
         }
 
@@ -79,7 +84,7 @@ namespace ExamCards.Exam
             if (_answers.TryGetValue(questionId, out var previous))
             {
                 // Like the backend: the recorded answer counts, also when another one is sent later.
-                return Task.FromResult(keyed.ReviewFor(previous));
+                return Task.FromResult(Review(keyed, previous));
             }
             if (answerIndex < 0 || answerIndex >= keyed.Question.Answers.Count)
                 throw new ArgumentOutOfRangeException(nameof(answerIndex));
@@ -87,7 +92,28 @@ namespace ExamCards.Exam
                 throw new InvalidOperationException("That answer was eliminated by 50/50.");
 
             _answers[questionId] = answerIndex;
-            return Task.FromResult(keyed.ReviewFor(answerIndex));
+            Count(answerIndex == keyed.Review.CorrectIndex);
+            return Task.FromResult(Review(keyed, answerIndex));
+        }
+
+        /// <summary>Counts a newly recorded answer into the streak, which a wrong one restarts.</summary>
+        void Count(bool correct)
+        {
+            _streak = correct ? _streak + 1 : 0;
+            if (_streak < ExamSession.StreakForCharge)
+                return;
+            // With the charges full the streak starts over all the same: nothing is saved up.
+            _streak = 0;
+            _chargesLeft = Math.Min(_maxCharges, _chargesLeft + 1);
+        }
+
+        /// <summary>The answer's review with the round's charges and streak as they are now.</summary>
+        AnswerReview Review(KeyedQuestion keyed, int answerIndex)
+        {
+            var review = keyed.ReviewFor(answerIndex);
+            review.FiftyFiftyRemaining = _chargesLeft;
+            review.CorrectStreak = _streak;
+            return review;
         }
 
         public Task<FiftyFiftyResult> EliminateAsync(string questionId, CancellationToken cancellationToken = default)

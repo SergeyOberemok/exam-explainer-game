@@ -807,8 +807,7 @@
     margin: 0 12px 0 0;
 }
 
-.screen--practice .badge--lives,
-.screen--practice .badge--streak {
+.screen--practice .badge--lives {
     display: none;
 }
 

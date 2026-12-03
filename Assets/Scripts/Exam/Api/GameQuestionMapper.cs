@@ -378,6 +378,8 @@ namespace ExamCards.Exam.Api
             {
                 AnsweredIndex = result.answer_index,
                 CorrectIndex = result.correct_index,
+                FiftyFiftyRemaining = result.fifty_fifty_remaining >= 0 ? result.fifty_fifty_remaining : (int?)null,
+                CorrectStreak = result.correct_streak >= 0 ? result.correct_streak : (int?)null,
                 Review = new PromptReview
                 {
                     Explanation = result.review.explanation ?? string.Empty,

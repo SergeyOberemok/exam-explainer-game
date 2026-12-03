@@ -85,6 +85,55 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
+        public void SubmitAnswer_ThreeCorrectInARow_GiveAChargeBack_Once()
+        {
+            var questions = Enumerable.Range(0, 4).Select(_ => MakeQuestion()).ToArray();
+            var round = new LocalExamRound(questions, new Random(3));
+            round.EliminateAsync(questions[3].Question.Id).Wait();
+
+            var first = Correct(round, questions[0]);
+            Correct(round, questions[1]);
+            var third = Correct(round, questions[2]);
+            var again = Correct(round, questions[2]);
+
+            Assert.AreEqual((2, 1), (first.FiftyFiftyRemaining.Value, first.CorrectStreak.Value));
+            Assert.AreEqual((3, 0), (third.FiftyFiftyRemaining.Value, third.CorrectStreak.Value));
+            Assert.AreEqual((3, 0), (again.FiftyFiftyRemaining.Value, again.CorrectStreak.Value));
+        }
+
+        [Test]
+        public void SubmitAnswer_WrongOne_RestartsTheStreak()
+        {
+            var questions = Enumerable.Range(0, 3).Select(_ => MakeQuestion()).ToArray();
+            var round = new LocalExamRound(questions);
+            Correct(round, questions[0]);
+            Correct(round, questions[1]);
+
+            var wrongIndex = (questions[2].Review.CorrectIndex + 1) % 4;
+            var wrong = round.SubmitAnswerAsync(questions[2].Question.Id, wrongIndex).Result;
+
+            Assert.AreEqual((3, 0), (wrong.FiftyFiftyRemaining.Value, wrong.CorrectStreak.Value));
+        }
+
+        [Test]
+        public void SubmitAnswer_WithFullCharges_SavesNothingUp()
+        {
+            var questions = Enumerable.Range(0, 4).Select(_ => MakeQuestion()).ToArray();
+            var round = new LocalExamRound(questions, new Random(3));
+            foreach (var keyed in questions.Take(3))
+                Correct(round, keyed);
+
+            var eliminated = round.EliminateAsync(questions[3].Question.Id).Result;
+            var next = Correct(round, questions[3]);
+
+            Assert.AreEqual(2, eliminated.Remaining);
+            Assert.AreEqual((2, 1), (next.FiftyFiftyRemaining.Value, next.CorrectStreak.Value));
+        }
+
+        static AnswerReview Correct(LocalExamRound round, KeyedQuestion keyed) =>
+            round.SubmitAnswerAsync(keyed.Question.Id, keyed.Review.CorrectIndex).Result;
+
+        [Test]
         public void Constructor_InconsistentReview_Throws()
         {
             var question = MakeQuestion();

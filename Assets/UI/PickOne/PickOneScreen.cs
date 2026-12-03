@@ -148,6 +148,7 @@ namespace ExamCards.UI
         VisualElement _cardsRow;
         VisualElement _fiftyFiftyButton;
         Label _fiftyFiftyCount;
+        Label _streakText;
         Label _statusText;
         Button _nextButton;
         Button _retryButton;
@@ -208,6 +209,7 @@ namespace ExamCards.UI
             _cardsRow = root.Q("cardsRow");
             _fiftyFiftyButton = root.Q("fiftyFiftyButton");
             _fiftyFiftyCount = root.Q<Label>("fiftyFiftyCount");
+            _streakText = root.Q<Label>("streakText");
             _statusText = root.Q<Label>("statusText");
             _nextButton = root.Q<Button>("nextButton");
             _retryButton = root.Q<Button>("retryButton");
@@ -771,6 +773,8 @@ namespace ExamCards.UI
                 _hearts[i].EnableInClassList("icon--heart-used", i >= _session.Lives);
 
             _fiftyFiftyCount.text = _session.FiftyFiftyRemaining.ToString();
+            // A board's streak runs over all its crates, not just the open one.
+            _streakText.text = $"Streak {_run?.CorrectStreak ?? _session.CorrectStreak}/{ExamSession.StreakForCharge}";
             _fiftyFiftyButton.SetEnabled(_session.CanEliminate);
 
             _nextButton.text = _run != null ? "Back to Board" : _session.IsLastQuestion ? "See Results" : "Next Question";

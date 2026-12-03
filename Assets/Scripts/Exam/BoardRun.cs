@@ -17,8 +17,8 @@ namespace ExamCards.Exam
     /// <summary>
     /// Free practice over a board of questions from one round: any question can be opened in any order, there
     /// are no lives, and only the score is kept. Each question is played in its own <see cref="ExamSession"/>,
-    /// kept for the run, so reopening it shows its review or what 50/50 removed. The 50/50 charges are the
-    /// round's, shared by all of them. A session from here is never moved on.
+    /// kept for the run, so reopening it shows its review or what 50/50 removed. The 50/50 charges and the
+    /// streak that earns them back are the round's, shared by all of them. A session from here is never moved on.
     /// </summary>
     public sealed class BoardRun
     {
@@ -47,6 +47,9 @@ namespace ExamCards.Exam
 
         /// <summary>How many 50/50 uses are left in this run.</summary>
         public int FiftyFiftyRemaining { get; private set; }
+
+        /// <summary>Correct answers in a row, over all questions of the run, towards the next 50/50 charge.</summary>
+        public int CorrectStreak { get; private set; }
 
         /// <summary>True while a question is being added to the round.</summary>
         public bool IsBusy { get; private set; }
@@ -208,9 +211,16 @@ namespace ExamCards.Exam
             public int FiftyFiftyCharges => _run.FiftyFiftyRemaining;
             public bool HasMore => false;
 
-            public Task<AnswerReview> SubmitAnswerAsync(string questionId, int answerIndex,
-                CancellationToken cancellationToken = default) =>
-                _run._round.SubmitAnswerAsync(Own(questionId), answerIndex, cancellationToken);
+            public async Task<AnswerReview> SubmitAnswerAsync(string questionId, int answerIndex,
+                CancellationToken cancellationToken = default)
+            {
+                var review = await _run._round.SubmitAnswerAsync(Own(questionId), answerIndex, cancellationToken);
+                if (review?.FiftyFiftyRemaining is int charges)
+                    _run.FiftyFiftyRemaining = Math.Max(0, charges);
+                if (review?.CorrectStreak is int streak)
+                    _run.CorrectStreak = Math.Max(0, streak);
+                return review;
+            }
 
             public async Task<FiftyFiftyResult> EliminateAsync(string questionId,
                 CancellationToken cancellationToken = default)

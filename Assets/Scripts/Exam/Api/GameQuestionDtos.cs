@@ -320,6 +320,12 @@ namespace ExamCards.Exam.Api
         public bool is_correct;
         public int correct_index;
 
+        /// <summary>The round's 50/50 charges after this answer; -1 from a backend that doesn't send them.</summary>
+        public int fifty_fifty_remaining = -1;
+
+        /// <summary>Correct answers in a row towards the next charge; -1 from a backend that doesn't send it.</summary>
+        public int correct_streak = -1;
+
         /// <summary>What <see cref="answer_index"/> leads to.</summary>
         public GameOutcomeDto outcome;
 

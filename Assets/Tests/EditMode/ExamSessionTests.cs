@@ -282,12 +282,12 @@ namespace ExamCards.Exam.Tests
         public void Eliminate_UsesACharge_AndWorksOncePerQuestion()
         {
             var session = MakeSession(MakeQuestion(0), MakeQuestion(0));
-            Assert.AreEqual(2, session.FiftyFiftyRemaining);
+            Assert.AreEqual(3, session.FiftyFiftyRemaining);
 
             Assert.IsTrue(Eliminate(session));
-            Assert.AreEqual(1, session.FiftyFiftyRemaining);
+            Assert.AreEqual(2, session.FiftyFiftyRemaining);
             Assert.IsFalse(Eliminate(session));
-            Assert.AreEqual(1, session.FiftyFiftyRemaining);
+            Assert.AreEqual(2, session.FiftyFiftyRemaining);
         }
 
         [Test]
@@ -310,7 +310,43 @@ namespace ExamCards.Exam.Tests
             Answer(session, 0);
 
             Assert.IsFalse(Eliminate(session));
+            Assert.AreEqual(3, session.FiftyFiftyRemaining);
+        }
+
+        [Test]
+        public void Answers_ThreeCorrectInARow_GiveACharge_Back()
+        {
+            var session = MakeSession(null, 1, MakeQuestion(0), MakeQuestion(0), MakeQuestion(0), MakeQuestion(0));
+            Eliminate(session);
+            Assert.AreEqual(0, session.FiftyFiftyRemaining);
+
+            for (var i = 1; i <= 2; i++)
+            {
+                Answer(session, 0);
+                Assert.AreEqual(i, session.CorrectStreak);
+                Assert.AreEqual(0, session.FiftyFiftyRemaining);
+                session.MoveNext();
+            }
+            Answer(session, 0);
+
+            Assert.AreEqual(0, session.CorrectStreak);
+            Assert.AreEqual(1, session.FiftyFiftyRemaining);
+            session.MoveNext();
+            Assert.IsTrue(session.CanEliminate);
+        }
+
+        [Test]
+        public void Answer_ReviewWithoutCharges_KeepsTheSessionsCount()
+        {
+            var round = new PendingRound(MakeQuestion(0));
+            var session = new ExamSession(round);
+
+            var pending = session.AnswerAsync(0);
+            round.Complete();
+            Run(pending);
+
             Assert.AreEqual(2, session.FiftyFiftyRemaining);
+            Assert.AreEqual(0, session.CorrectStreak);
         }
 
         [Test]
