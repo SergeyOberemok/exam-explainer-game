@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using ExamCards.Exam;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -6,9 +7,11 @@ using UnityEngine.UIElements;
 namespace ExamCards.UI
 {
     /// <summary>
-    /// The screen's side of the board: the frame around the tile map's area, and over the tiles the cell names,
-    /// the right/wrong badges of opened crates and the hover frame. It turns the pointer into crates, and shows
-    /// the loading and failure messages. The tiles themselves are <see cref="CrateBoard"/>'s.
+    /// The screen's side of the board: the frame around the tile map's area, and over the floor tiles the crates,
+    /// the cell names of empty cells, the right/wrong badges and the hover frame. It turns the pointer into crates,
+    /// and shows the loading and failure messages. The floor is <see cref="CrateBoard"/>'s.
+    /// The grid is built once per layout (<see cref="Bind"/>); answering a question only updates its crate
+    /// (<see cref="Refresh"/>), since a board can hold hundreds of cells.
     /// </summary>
     sealed class BoardView : IDisposable
     {
@@ -17,6 +20,16 @@ namespace ExamCards.UI
         /// <summary>One empty cell in about this many has the design's small dot, at two places in the stretch.</summary>
         const int DotStride = 21;
         const int DotSecond = 11;
+
+        /// <summary>Below this cell size (panel units) a crate shows its icon and colours only, without a title.</summary>
+        const float CompactWidth = 60f;
+        const float CompactHeight = 84f;
+        const float LargeWidth = 110f;
+        const float LargeHeight = 160f;
+
+        /// <summary>Below this a crate shows only its colours and corner.</summary>
+        const float TinyWidth = 36f;
+        const float TinyHeight = 50f;
 
         readonly VisualElement _view;
         readonly VisualElement _safeArea;
@@ -28,6 +41,9 @@ namespace ExamCards.UI
         readonly VisualElement _hover = new() { pickingMode = PickingMode.Ignore };
 
         CrateBoardLayout _layout;
+
+        /// <summary>Per crate index: its crate element and its right/wrong badge.</summary>
+        readonly List<(VisualElement Crate, Label Badge)> _crates = new();
 
         public BoardView(VisualElement root)
         {
@@ -78,6 +94,7 @@ namespace ExamCards.UI
         public void ShowMessage(string message, bool canRetry = false)
         {
             _layout = null;
+            _crates.Clear();
             _grid.Clear();
             _area.AddToClassList("board__area--empty");
             _message.RemoveFromClassList(HiddenClass);
@@ -85,12 +102,15 @@ namespace ExamCards.UI
             _retry.EnableInClassList(HiddenClass, !canRetry);
         }
 
-        /// <summary>Puts the names, dots and badges over a board's cells.</summary>
-        public void Bind(CrateBoardLayout layout, Func<int, CrateState> stateOf)
+        /// <summary>Puts the crates, the names of empty cells and the badges over a board's cells.</summary>
+        public void Bind(CrateBoardLayout layout, IReadOnlyList<Question> questions, Func<int, CrateState> stateOf)
         {
             _layout = layout;
             _message.AddToClassList(HiddenClass);
             _area.RemoveFromClassList("board__area--empty");
+            _crates.Clear();
+            for (var i = 0; i < layout.Crates.Count; i++)
+                _crates.Add(default);
             _grid.Clear();
             for (var row = 0; row < layout.Rows; row++)
             {
@@ -99,12 +119,24 @@ namespace ExamCards.UI
                     var crate = layout.CrateAt(column, row);
                     if (crate < 0)
                         AddEmptyCell(column, row);
-                    else if (stateOf(crate) != CrateState.Unopened)
-                        AddBadge(column, row, stateOf(crate) == CrateState.Right);
+                    else
+                        _crates[crate] = AddCrate(column, row, questions[crate], stateOf(crate));
                 }
             }
             _grid.Add(_hover);
             ClearHover();
+            UpdateDensity();
+        }
+
+        /// <summary>Shows which crates have been opened and how that went, on the grid <see cref="Bind"/> built.</summary>
+        /// <returns>False when the view doesn't show <paramref name="layout"/>'s board: bind it instead.</returns>
+        public bool Refresh(CrateBoardLayout layout, Func<int, CrateState> stateOf)
+        {
+            if (layout == null || layout != _layout)
+                return false;
+            for (var i = 0; i < _crates.Count; i++)
+                SetState(_crates[i].Crate, _crates[i].Badge, stateOf(i));
+            return true;
         }
 
         public void ClearHover() => _hover.AddToClassList(HiddenClass);
@@ -117,8 +149,11 @@ namespace ExamCards.UI
             _grid.UnregisterCallback<PointerLeaveEvent>(OnPointerLeave);
             _grid.UnregisterCallback<ClickEvent>(OnClick);
             _retry.clicked -= OnRetry;
+            _crates.Clear();
             _grid.Clear();
         }
+
+        // ---------- cells ----------
 
         void AddEmptyCell(int column, int row)
         {
@@ -135,12 +170,75 @@ namespace ExamCards.UI
             }
         }
 
-        void AddBadge(int column, int row, bool right)
+        /// <summary>
+        /// A crate: its problem's colour, its domain's corner, the question's icon, its lead as the title and a
+        /// difficulty bar. None of it depends on the answer.
+        /// </summary>
+        (VisualElement Crate, Label Badge) AddCrate(int column, int row, Question question, CrateState state)
         {
-            var badge = new Label(right ? "✓ RIGHT" : "✗ WRONG") { pickingMode = PickingMode.Ignore };
+            var cell = MakeCell(column, row);
+
+            var crate = Element("crate", "brutal", "brutal--s3");
+            crate.Add(Element("brutal__shadow"));
+
+            var body = Element("crate__body");
+            var hue = BoardPalette.HueOf(question.MainProblem);
+            body.AddToClassList(hue < 0 ? "crate__body--none" : $"crate__body--hue-{hue}");
+            if (BoardPalette.ToneOf(question.MainProblem) == 1)
+                body.AddToClassList("crate__body--tone-2");
+            crate.Add(body);
+
+            var domain = BoardPalette.DomainOf(question);
+            if (domain > 0)
+            {
+                var corner = new CornerTriangle();
+                corner.AddToClassList("crate__corner");
+                corner.AddToClassList($"crate__corner--d{domain}");
+                body.Add(corner);
+            }
+
+            var icon = Element("crate__icon");
+            EntityIcons.Show(icon, question.Icon);
+            body.Add(icon);
+
+            var title = new Label(QuestionLead.TitleFor(question)) { pickingMode = PickingMode.Ignore, enableRichText = false };
+            title.AddToClassList("crate__title");
+            body.Add(title);
+
+            var bar = Element("crate__bar");
+            var filled = BoardPalette.DifficultyBars(question);
+            for (var i = 0; i < 3; i++)
+            {
+                var segment = Element("crate__bar-seg");
+                segment.EnableInClassList("crate__bar-seg--on", i < filled);
+                bar.Add(segment);
+            }
+            body.Add(bar);
+            cell.Add(crate);
+
+            var badge = new Label { pickingMode = PickingMode.Ignore };
             badge.AddToClassList("board__badge");
-            badge.AddToClassList(right ? "board__badge--right" : "board__badge--wrong");
-            MakeCell(column, row).Add(badge);
+            cell.Add(badge);
+            SetState(crate, badge, state);
+            return (crate, badge);
+        }
+
+        /// <summary>An opened crate fades, with a badge saying how it went.</summary>
+        static void SetState(VisualElement crate, Label badge, CrateState state)
+        {
+            crate.EnableInClassList("crate--opened", state != CrateState.Unopened);
+            badge.EnableInClassList(HiddenClass, state == CrateState.Unopened);
+            badge.EnableInClassList("board__badge--right", state == CrateState.Right);
+            badge.EnableInClassList("board__badge--wrong", state == CrateState.Wrong);
+            badge.text = state == CrateState.Right ? "✓ RIGHT" : state == CrateState.Wrong ? "✗ WRONG" : string.Empty;
+        }
+
+        static VisualElement Element(params string[] classes)
+        {
+            var element = new VisualElement { pickingMode = PickingMode.Ignore };
+            foreach (var name in classes)
+                element.AddToClassList(name);
+            return element;
         }
 
         VisualElement MakeCell(int column, int row)
@@ -160,6 +258,23 @@ namespace ExamCards.UI
             element.style.width = Length.Percent(100f / _layout.Columns);
             element.style.height = Length.Percent(100f / _layout.Rows);
         }
+
+        /// <summary>Small cells leave the title out, and very small ones the icon and bar too.</summary>
+        void UpdateDensity()
+        {
+            if (_layout == null)
+                return;
+            var width = _grid.layout.width / _layout.Columns;
+            var height = _grid.layout.height / _layout.Rows;
+            if (!(width > 0 && height > 0))
+                return;
+            var tiny = width < TinyWidth || height < TinyHeight;
+            _grid.EnableInClassList("board__grid--tiny", tiny);
+            _grid.EnableInClassList("board__grid--compact", !tiny && (width < CompactWidth || height < CompactHeight));
+            _grid.EnableInClassList("board__grid--large", width >= LargeWidth && height >= LargeHeight);
+        }
+
+        // ---------- input ----------
 
         bool TryGetCrate(Vector2 position, out int crate, out int column, out int row)
         {
@@ -192,7 +307,11 @@ namespace ExamCards.UI
                 CrateChosen?.Invoke(crate);
         }
 
-        void OnGeometryChanged(GeometryChangedEvent evt) => AreaChanged?.Invoke();
+        void OnGeometryChanged(GeometryChangedEvent evt)
+        {
+            UpdateDensity();
+            AreaChanged?.Invoke();
+        }
 
         void OnRetry() => RetryRequested?.Invoke();
     }

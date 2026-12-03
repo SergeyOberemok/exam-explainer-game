@@ -21,6 +21,28 @@
     --gold-soft: #fff4dc;
     --white: #ffffff;
 
+    /* Crate colours: one hue per problem of the vault (its order mod 10), a deeper tone for problems 10 to 19. */
+    --hue-0: #cfe3ff;
+    --hue-1: #ffe7a8;
+    --hue-2: #c9f0dc;
+    --hue-3: #ffd6cc;
+    --hue-4: #e6d6ff;
+    --hue-5: #ffd2e8;
+    --hue-6: #ddf2b0;
+    --hue-7: #ffdcb8;
+    --hue-8: #c8ecf0;
+    --hue-9: #eadfcf;
+    --hue-0b: #9cc3f5;
+    --hue-1b: #f2c85a;
+    --hue-2b: #8fdcb5;
+    --hue-3b: #f4a896;
+    --hue-4b: #c3a6f2;
+    --hue-5b: #f2a3c9;
+    --hue-6b: #b5dc6b;
+    --hue-7b: #f5b884;
+    --hue-8b: #8fd3db;
+    --hue-9b: #cdb999;
+
     --fs-11: 11px;
     --fs-12: 12px;
     --fs-13: 13px;
@@ -111,7 +133,6 @@
 .icon--logo { width: 21.7px; height: 20.66px; background-image: url("project://database/Assets/UI/PickOne/Icons/logo.svg"); }
 .icon--coin { width: 15px; height: 15px; background-image: url("project://database/Assets/UI/PickOne/Icons/coin.svg"); }
 .icon--timer { width: 13.5px; height: 15.75px; background-image: url("project://database/Assets/UI/PickOne/Icons/timer.svg"); }
-.icon--sound { width: 13.5px; height: 13.125px; background-image: url("project://database/Assets/UI/PickOne/Icons/sound.svg"); }
 .icon--pause { width: 10.5px; height: 10.5px; background-image: url("project://database/Assets/UI/PickOne/Icons/pause.svg"); }
 .icon--profile { width: 12px; height: 12px; background-image: url("project://database/Assets/UI/PickOne/Icons/profile.svg"); }
 .icon--exit { width: 12px; height: 12px; background-image: url("project://database/Assets/UI/PickOne/Icons/exit.svg"); }
@@ -242,6 +263,10 @@
     border-color: var(--ink);
 }
 
+.nav-link--button:hover {
+    background-color: var(--heading);
+}
+
 .nav-link__text {
     font-size: 13px;
     -unity-font-style: bold;
@@ -342,6 +367,15 @@
     margin-left: 6px;
 }
 
+.icon-button__letter {
+    margin: 0;
+    padding: 0;
+    font-size: 20px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    color: var(--ink);
+}
+
 .icon-button--brand {
     background-color: var(--brand);
 }
@@ -353,6 +387,7 @@
 .icon-button--exit:hover,
 .icon-button--search:hover,
 .icon-button--settings:hover,
+.icon-button--info:hover,
 .icon-button--close:hover {
     background-color: var(--gold);
 }
@@ -370,7 +405,7 @@
 
 .board {
     flex-grow: 1;
-    padding: 14px 32px;
+    padding: 10px 32px 14px 32px;
 }
 
 .board__area {
@@ -488,6 +523,285 @@
 
 .board__notice > .board__retry {
     margin: 14px 0 0 0;
+}
+
+/* ---------- crates: drawn over the floor tiles, one per question ---------- */
+
+.crate {
+    position: absolute;
+    left: 4%;
+    top: 4%;
+    right: 8%;
+    bottom: 7%;
+}
+
+.crate > .brutal__shadow {
+    translate: 3px 3px;
+}
+
+.crate--opened {
+    opacity: 0.4;
+}
+
+.crate__body {
+    flex-grow: 1;
+    align-items: center;
+    justify-content: space-between;
+    padding: 5px 2px 4px 2px;
+    overflow: hidden;
+    border-width: 2px;
+    border-color: var(--ink);
+    background-color: var(--white);
+}
+
+.crate__body--none { background-color: var(--white); }
+.crate__body--hue-0 { background-color: var(--hue-0); }
+.crate__body--hue-1 { background-color: var(--hue-1); }
+.crate__body--hue-2 { background-color: var(--hue-2); }
+.crate__body--hue-3 { background-color: var(--hue-3); }
+.crate__body--hue-4 { background-color: var(--hue-4); }
+.crate__body--hue-5 { background-color: var(--hue-5); }
+.crate__body--hue-6 { background-color: var(--hue-6); }
+.crate__body--hue-7 { background-color: var(--hue-7); }
+.crate__body--hue-8 { background-color: var(--hue-8); }
+.crate__body--hue-9 { background-color: var(--hue-9); }
+.crate__body--hue-0.crate__body--tone-2 { background-color: var(--hue-0b); }
+.crate__body--hue-1.crate__body--tone-2 { background-color: var(--hue-1b); }
+.crate__body--hue-2.crate__body--tone-2 { background-color: var(--hue-2b); }
+.crate__body--hue-3.crate__body--tone-2 { background-color: var(--hue-3b); }
+.crate__body--hue-4.crate__body--tone-2 { background-color: var(--hue-4b); }
+.crate__body--hue-5.crate__body--tone-2 { background-color: var(--hue-5b); }
+.crate__body--hue-6.crate__body--tone-2 { background-color: var(--hue-6b); }
+.crate__body--hue-7.crate__body--tone-2 { background-color: var(--hue-7b); }
+.crate__body--hue-8.crate__body--tone-2 { background-color: var(--hue-8b); }
+.crate__body--hue-9.crate__body--tone-2 { background-color: var(--hue-9b); }
+
+.crate__corner {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 16px;
+    height: 16px;
+}
+
+/* A crate's corner: the exam domain of its question. Literal colours, as for --flow-edge-*, so the colour
+   CornerTriangle reads from the custom property doesn't depend on var() resolving inside it. */
+.crate__corner--d1 { --corner-color: #a83223; }
+.crate__corner--d2 { --corner-color: #2f6fd0; }
+.crate__corner--d3 { --corner-color: #2c8a5a; }
+.crate__corner--d4 { --corner-color: #c77d00; }
+.crate__corner--d5 { --corner-color: #6b3fb0; }
+
+.crate__icon {
+    width: 26px;
+    height: 26px;
+    margin-top: 4px;
+    flex-shrink: 0;
+    -unity-background-image-tint-color: var(--ink);
+}
+
+.crate__title {
+    max-width: 100%;
+    margin: 2px 0;
+    padding: 0;
+    font-size: 9px;
+    -unity-font-style: bold;
+    color: var(--ink);
+    /* One line, so a long name ends in "…" (UI Toolkit only adds it to unwrapped text). */
+    white-space: nowrap;
+    -unity-text-align: middle-center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex-shrink: 1;
+}
+
+.crate__bar {
+    flex-direction: row;
+    width: 80%;
+    height: 6px;
+    flex-shrink: 0;
+}
+
+.crate__bar-seg {
+    flex-grow: 1;
+    margin: 0 1px;
+    border-width: 1px;
+    border-color: var(--ink);
+    background-color: var(--white);
+}
+
+.crate__bar-seg--on {
+    background-color: var(--ink);
+}
+
+.board__grid--compact .crate__title {
+    display: none;
+}
+
+.board__grid--compact .crate__body {
+    justify-content: space-around;
+    padding: 4px 3px;
+}
+
+.board__grid--compact .crate__icon {
+    width: 18px;
+    height: 18px;
+    margin-top: 2px;
+}
+
+.board__grid--compact .crate__corner {
+    width: 11px;
+    height: 11px;
+}
+
+.board__grid--large .crate__body {
+    padding: 10px 6px 8px 6px;
+}
+
+.board__grid--large .crate__icon {
+    width: 44px;
+    height: 44px;
+}
+
+/* A large crate has room for a name on two lines; overflow then clips it. */
+.board__grid--large .crate__title {
+    font-size: 13px;
+    white-space: normal;
+    max-height: 36px;
+}
+
+.board__grid--large .crate__bar {
+    height: 9px;
+}
+
+.board__grid--large .crate__corner {
+    width: 24px;
+    height: 24px;
+}
+
+.board__grid--tiny .crate__icon,
+.board__grid--tiny .crate__title,
+.board__grid--tiny .crate__bar {
+    display: none;
+}
+
+.board__grid--tiny .crate__corner {
+    width: 8px;
+    height: 8px;
+}
+
+.board__grid--compact .board__badge,
+.board__grid--tiny .board__badge {
+    font-size: 8px;
+    padding: 1px 2px;
+}
+
+/* ---------- legend modal (uses the criteria modal's frame): what the colours and corners stand for ---------- */
+
+.legend__list {
+    padding: 12px 14px;
+}
+
+.legend__item {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.legend__swatch {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    margin-right: 10px;
+    border-width: 1px;
+    border-color: var(--ink);
+}
+
+.legend__swatch--domain {
+    background-color: var(--white);
+}
+
+.legend__swatch--domain > .crate__corner {
+    width: 16px;
+    height: 16px;
+}
+
+.legend__text {
+    flex-shrink: 1;
+    font-size: var(--fs-14);
+    color: var(--heading);
+    white-space: normal;
+}
+
+/* ---------- new-board modal (uses the search modal's frame) ---------- */
+
+/* Only the option list gives up height when the modal is short. */
+.new-board__panel > * {
+    flex-shrink: 0;
+}
+
+.new-board__panel > .search__results {
+    flex-shrink: 1;
+}
+
+.new-board__filters {
+    flex-direction: row;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+}
+
+.new-board__filter,
+.new-board__count {
+    margin: 0 6px 6px 0;
+    padding: 4px 10px;
+}
+
+.new-board__filter:hover,
+.new-board__count:hover {
+    background-color: var(--gold);
+}
+
+.new-board__option {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.new-board__option-text {
+    flex-shrink: 1;
+    flex-grow: 1;
+    margin-right: 10px;
+}
+
+.new-board__option-detail {
+    margin-top: 2px;
+    font-size: var(--fs-12);
+    color: var(--muted);
+    white-space: normal;
+}
+
+.new-board__footer {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    margin-top: 8px;
+}
+
+.new-board__label {
+    margin-right: 10px;
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.5px;
+    color: var(--muted);
+}
+
+.new-board__counts {
+    flex-direction: row;
+    flex-grow: 1;
+}
+
+.new-board__counts > .new-board__count {
+    margin-bottom: 0;
 }
 
 .hud__group > .board-back {
@@ -808,6 +1122,11 @@
 .criteria .map__wrap {
     width: 640px;
     flex-grow: 0;
+}
+
+/* The legend: the criteria frame, wider so long problem titles fit on one line. After the rule above to win. */
+.legend .map__wrap {
+    width: 800px;
 }
 
 /* The answer explanation modal: the criteria frame, wider for its long text, with a chip under the title and text sections. */

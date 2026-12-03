@@ -5,35 +5,20 @@ using System.Text;
 
 namespace ExamCards.Exam
 {
-    /// <summary>How a crate looks. It says how hard its question is (or that it is a bonus crate), never what the answer is.</summary>
-    public enum CrateLook
-    {
-        /// <summary>An easy question.</summary>
-        Crate,
-
-        /// <summary>A medium question, or one without a difficulty.</summary>
-        Sealed,
-
-        /// <summary>A hard question.</summary>
-        Target,
-
-        /// <summary>A few special crates; only a look, with no effect on play.</summary>
-        Bonus,
-    }
-
-    /// <summary>One question's crate on the board. Row 0 is the top row.</summary>
+    /// <summary>
+    /// One question's crate on the board. Row 0 is the top row. How it looks comes from its question
+    /// (<see cref="BoardPalette"/>, <see cref="QuestionLead"/>), never from the answer.
+    /// </summary>
     public readonly struct BoardCrate
     {
-        public BoardCrate(int column, int row, CrateLook look)
+        public BoardCrate(int column, int row)
         {
             Column = column;
             Row = row;
-            Look = look;
         }
 
         public int Column { get; }
         public int Row { get; }
-        public CrateLook Look { get; }
     }
 
     /// <summary>
@@ -49,14 +34,17 @@ namespace ExamCards.Exam
         /// <summary>The design's board area, 16 × 8 cells; used when the area's shape isn't known.</summary>
         public const float DefaultAreaAspect = 16 * CellAspect / 8;
 
-        /// <summary>The design's board has 16 × 8 cells; a board never has fewer.</summary>
+        /// <summary>The design's board: 16 × 8 cells for <see cref="DesignCrates"/> crates.</summary>
         public const int MinCells = 128;
+
+        /// <summary>The crates the design's board holds; a smaller board shrinks its grid in proportion.</summary>
+        public const int DesignCrates = 24;
+
+        /// <summary>The fewest cells a board has, so even one crate sits on a floor.</summary>
+        public const int FloorCells = 12;
 
         /// <summary>Cells per crate on a board with more crates than the smallest one holds comfortably.</summary>
         public const int CellsPerCrate = 4;
-
-        /// <summary>One bonus crate for about this many crates.</summary>
-        const int CratesPerBonus = 8;
 
         readonly int[] _crateByCell;
 
@@ -109,7 +97,10 @@ namespace ExamCards.Exam
         {
             if (!(areaAspect > 0) || float.IsInfinity(areaAspect))
                 areaAspect = DefaultAreaAspect;
-            var cells = Math.Max(MinCells, crateCount * CellsPerCrate);
+            // As roomy as the design's board for up to its crates, 4 cells per crate beyond.
+            var cells = crateCount >= DesignCrates
+                ? Math.Max(MinCells, crateCount * CellsPerCrate)
+                : Math.Max(FloorCells, (crateCount * MinCells + DesignCrates - 1) / DesignCrates);
             var rows = Math.Max(1, (int)Math.Round(Math.Sqrt(cells * CellAspect / areaAspect)));
             var columns = Math.Max(1, (int)Math.Round(rows * areaAspect / CellAspect));
             // Rounding, or a very wide or tall area, must not leave crates without a cell.
@@ -129,7 +120,6 @@ namespace ExamCards.Exam
                 throw new ArgumentNullException(nameof(questions));
 
             var (columns, rows) = GridSize(questions.Count, areaAspect);
-            var looks = Looks(questions);
             var seed = questions.Aggregate(FnvOffset, (hash, question) => Hash(question.Id, hash));
             var random = new Sequence(seed);
             var taken = new bool[columns * rows];
@@ -157,7 +147,7 @@ namespace ExamCards.Exam
 
                     var chosen = free[random.Next(free.Count)];
                     taken[row * columns + chosen] = true;
-                    crates.Add(new BoardCrate(chosen, row, looks[first + n]));
+                    crates.Add(new BoardCrate(chosen, row));
                 }
             }
 
@@ -178,21 +168,6 @@ namespace ExamCards.Exam
             }
             return false;
         }
-
-        static CrateLook[] Looks(IReadOnlyList<Question> questions)
-        {
-            var looks = questions.Select(question => LookFor(question.Difficulty)).ToArray();
-            var bonus = Enumerable.Range(0, questions.Count)
-                .OrderBy(i => Hash(questions[i].Id + "#bonus", FnvOffset))
-                .ThenBy(i => i)
-                .Take((questions.Count + CratesPerBonus / 2) / CratesPerBonus);
-            foreach (var i in bonus)
-                looks[i] = CrateLook.Bonus;
-            return looks;
-        }
-
-        static CrateLook LookFor(int difficulty) =>
-            difficulty == 1 ? CrateLook.Crate : difficulty == 3 ? CrateLook.Target : CrateLook.Sealed;
 
         const uint FnvOffset = 2166136261;
 

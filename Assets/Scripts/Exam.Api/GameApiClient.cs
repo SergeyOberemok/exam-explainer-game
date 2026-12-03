@@ -36,11 +36,13 @@ namespace ExamCards.Exam.Api
             SendAsync<TResponse>("POST", path, JsonUtility.ToJson(body), idempotent, cancellationToken);
 
         /// <param name="pathAndQuery">The path with its query string, already escaped.</param>
+        /// <param name="retry">False to fail on the first transient failure instead of trying once more.</param>
         /// <exception cref="ApiException">No response, or a non-2xx status.</exception>
         /// <exception cref="FormatException">The reply is not the expected JSON.</exception>
-        public Task<TResponse> GetAsync<TResponse>(string pathAndQuery, CancellationToken cancellationToken)
+        public Task<TResponse> GetAsync<TResponse>(string pathAndQuery, CancellationToken cancellationToken,
+            bool retry = true)
             where TResponse : class =>
-            SendAsync<TResponse>("GET", pathAndQuery, null, true, cancellationToken);
+            SendAsync<TResponse>("GET", pathAndQuery, null, retry, cancellationToken);
 
         async Task<TResponse> SendAsync<TResponse>(string method, string path, string jsonBody, bool retry,
             CancellationToken cancellationToken)

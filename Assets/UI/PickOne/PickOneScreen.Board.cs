@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using ExamCards.Exam;
 using ExamCards.Exam.Api;
@@ -9,9 +10,12 @@ using UnityEngine.UIElements;
 namespace ExamCards.UI
 {
     /// <summary>
-    /// The board, the screen's first view: one crate per question on a tile map (<see cref="CrateBoard"/> draws
-    /// it, <see cref="BoardView"/> lies over it). A crate opens its question in the question view; once answered,
-    /// Next goes back to the board, and Esc or the board button leave it at any time no request is running.
+    /// The board, the screen's first view: one crate per question over a tile floor (<see cref="CrateBoard"/> draws
+    /// the floor, <see cref="BoardView"/> the crates over it). Which questions it holds is the player's choice
+    /// (<see cref="BoardRequest"/>, from the new-board modal), kept between launches. The header's info button opens
+    /// the legend of the crates (<see cref="LegendView"/>).
+    /// A crate opens its question in the question view; once answered, Next goes back to the board, and Esc or the
+    /// board button leave it at any time no request is running.
     /// </summary>
     public sealed partial class PickOneScreen
     {
@@ -19,6 +23,8 @@ namespace ExamCards.UI
         const string BoardMissingText =
             "The board is not set up. In the Editor, run Tools ▸ ExamCards ▸ Setup PickOne Scene.";
         const string BoardClass = "screen--board";
+        const string OptionsLoadingText = "Loading what boards can hold…";
+        const string OptionsFailedText = "Couldn't load the problems, chapters and tags from the server.";
 
         enum ScreenView
         {
@@ -29,7 +35,13 @@ namespace ExamCards.UI
         [SerializeField] CrateBoard _board;
 
         BoardView _boardView;
+        NewBoardView _newBoard;
         BoardRun _run;
+
+        /// <summary>Which questions the board gets; the player's last choice.</summary>
+        BoardRequest _boardRequest;
+
+        CancellationTokenSource _optionsCancellation;
 
         /// <summary>Where the run's crates are; made once the run is loaded and the board's area has a size.</summary>
         CrateBoardLayout _layout;
@@ -41,6 +53,9 @@ namespace ExamCards.UI
 
         VisualElement _main;
         Button _boardBackButton;
+        VisualElement _newGameButton;
+        VisualElement _legendButton;
+        LegendView _legend;
 
         void EnableBoard(VisualElement root)
         {
@@ -51,6 +66,18 @@ namespace ExamCards.UI
             _boardView.CrateChosen += OpenCrate;
             _boardView.RetryRequested += LoadRound;
             _boardView.AreaChanged += UpdateBoard;
+            _newGameButton = root.Q("newGameButton");
+            _newGameButton.RegisterCallback<ClickEvent>(OnNewGameClicked);
+            _legendButton = root.Q("legendButton");
+            _legendButton.RegisterCallback<ClickEvent>(OnLegendClicked);
+            _legend = new LegendView(root);
+            _legend.CloseRequested += CloseLegend;
+            _newBoard = new NewBoardView(root);
+            _newBoard.StartRequested += StartNewBoard;
+            _newBoard.CloseRequested += CloseNewBoard;
+            _newBoard.RetryRequested += LoadBoardOptions;
+            _boardRequest = BoardChoiceStore.Load()
+                ?? BoardRequest.All(Mathf.Clamp(ExamApiSettings.Load().BoardQuestionCount, 1, BoardRun.MaxQuestions));
         }
 
         void DisableBoard()
@@ -64,6 +91,23 @@ namespace ExamCards.UI
                 _boardView.AreaChanged -= UpdateBoard;
                 _boardView.Dispose();
                 _boardView = null;
+            }
+            _newGameButton?.UnregisterCallback<ClickEvent>(OnNewGameClicked);
+            _legendButton?.UnregisterCallback<ClickEvent>(OnLegendClicked);
+            if (_legend != null)
+            {
+                _legend.CloseRequested -= CloseLegend;
+                _legend.Dispose();
+                _legend = null;
+            }
+            CancelBoardOptions();
+            if (_newBoard != null)
+            {
+                _newBoard.StartRequested -= StartNewBoard;
+                _newBoard.CloseRequested -= CloseNewBoard;
+                _newBoard.RetryRequested -= LoadBoardOptions;
+                _newBoard.Dispose();
+                _newBoard = null;
             }
             if (_board != null)
                 _board.SetVisible(false);
@@ -121,13 +165,8 @@ namespace ExamCards.UI
             _board.SetVisible(true);
         }
 
-        /// <summary>Shows which crates have been opened, and how that went.</summary>
-        void BindBoard()
-        {
-            _boardView.Bind(_layout, _run.StateOf);
-            for (var i = 0; i < _run.Count; i++)
-                _board.SetOpened(i, _run.StateOf(i) != CrateState.Unopened);
-        }
+        /// <summary>Draws the crates, with which have been opened and how that went.</summary>
+        void BindBoard() => _boardView.Bind(_layout, _run.Questions, _run.StateOf);
 
         void SetView(ScreenView view)
         {
@@ -178,7 +217,8 @@ namespace ExamCards.UI
             RenderProgress();
             if (_run == null)
                 return;
-            if (_layout != null)
+            // The grid stays built; only the crate just played changes.
+            if (_layout != null && !_boardView.Refresh(_layout, _run.StateOf))
                 BindBoard();
             UpdateBoard();
             if (_run.IsComplete)
@@ -210,9 +250,146 @@ namespace ExamCards.UI
                 OpenSearch();
                 return;
             }
-            if ((_loadFailed || _boardFinished) && WasNextKeyPressed(keyboard))
+            if (keyboard[Key.N].wasPressedThisFrame || _boardFinished && WasNextKeyPressed(keyboard))
+            {
+                OpenNewBoard();
+                return;
+            }
+            if (_loadFailed && WasNextKeyPressed(keyboard))
                 LoadRound();
         }
+
+        // ---------- choosing a board ----------
+
+        /// <summary>
+        /// The header's New Game button, there in both views: it leaves an open question for the board first, so
+        /// not while a request runs.
+        /// </summary>
+        void OnNewGameClicked(ClickEvent evt)
+        {
+            BackToBoard();
+            OpenNewBoard();
+        }
+
+        void OpenNewBoard()
+        {
+            if (_view != ScreenView.Board || _newBoard.IsOpen)
+                return;
+            CloseSearch();
+            CloseSettings();
+            // The modal takes the finished board's results' place; closing it brings them back.
+            _resultsOverlay.AddToClassList(ResultsHiddenClass);
+            _newBoard.Open(_boardRequest);
+            if (!_newBoard.HasOptions)
+                LoadBoardOptions();
+        }
+
+        void CloseNewBoard()
+        {
+            CancelBoardOptions();
+            _newBoard.Close();
+            if (_boardFinished)
+                _resultsOverlay.RemoveFromClassList(ResultsHiddenClass);
+        }
+
+        void HandleNewBoardKeys(Keyboard keyboard)
+        {
+            if (keyboard[Key.Escape].wasPressedThisFrame || keyboard[Key.N].wasPressedThisFrame)
+            {
+                CloseNewBoard();
+                return;
+            }
+            _newBoard.HandleKeys(keyboard[Key.LeftArrow].wasPressedThisFrame, keyboard[Key.RightArrow].wasPressedThisFrame,
+                keyboard[Key.UpArrow].wasPressedThisFrame, keyboard[Key.DownArrow].wasPressedThisFrame,
+                WasNextKeyPressed(keyboard));
+        }
+
+        void CancelBoardOptions()
+        {
+            _optionsCancellation?.Cancel();
+            _optionsCancellation?.Dispose();
+            _optionsCancellation = null;
+        }
+
+        /// <summary>Loads the problems, chapters, objectives, sections and tags once per question service.</summary>
+        async void LoadBoardOptions()
+        {
+            CancelBoardOptions();
+            _optionsCancellation = new CancellationTokenSource();
+            var token = _optionsCancellation.Token;
+            _newBoard.ShowLoading(OptionsLoadingText);
+            BoardOptions options;
+            try
+            {
+                EnsureQuestionService();
+                options = await _questionService.GetBoardOptionsAsync(token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception e)
+            {
+                if (token.IsCancellationRequested || _newBoard == null)
+                    return;
+                Debug.LogException(e, this);
+                _newBoard.ShowFailure(OptionsFailedText);
+                return;
+            }
+            if (token.IsCancellationRequested || _newBoard == null)
+                return;
+            if (options.Unavailable.Count > 0)
+                Debug.LogWarning($"Couldn't load the board lists for: {string.Join(", ", options.Unavailable)}.", this);
+            WarnIfProblemColoursRepeat(options);
+            _newBoard.ShowOptions(options);
+        }
+
+        /// <summary>
+        /// Crates have <see cref="BoardPalette.DistinctProblemColours"/> colours; a vault with more problems than
+        /// that gives two problems the same colour, so the palette needs another tone.
+        /// </summary>
+        void WarnIfProblemColoursRepeat(BoardOptions options)
+        {
+            var past = options.For(BoardFilter.Problem).Count(option => option.Order >= BoardPalette.DistinctProblemColours);
+            if (past > 0)
+                Debug.LogWarning($"{past} problem(s) have an order past {BoardPalette.DistinctProblemColours - 1} and " +
+                    "share a crate colour with another problem. Add a tone to BoardPalette and PickOne.uss.", this);
+        }
+
+        /// <summary>Remembers the choice and starts its board.</summary>
+        void StartNewBoard(BoardRequest request)
+        {
+            if (request == null)
+                return;
+            _boardRequest = request;
+            BoardChoiceStore.Save(request);
+            CloseNewBoard();
+            LoadRound();
+        }
+
+        /// <summary>After a board, the player chooses the next one; after an exam, a new round starts.</summary>
+        void OnPlayAgain()
+        {
+            if (_run != null)
+                OpenNewBoard();
+            else
+                LoadRound();
+        }
+
+        // ---------- legend ----------
+
+        /// <summary>The header's info button, there in both views: what the board's crates stand for.</summary>
+        void OnLegendClicked(ClickEvent evt)
+        {
+            CloseSearch();
+            CloseSettings();
+            CloseMap();
+            CloseCriteria();
+            CloseAnswerInfo();
+            _legend.Open(_run?.Questions);
+        }
+
+        void CloseLegend() => _legend?.Close();
 
         // ---------- search ----------
 

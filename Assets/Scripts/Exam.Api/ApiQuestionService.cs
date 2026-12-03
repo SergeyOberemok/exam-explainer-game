@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -54,9 +55,36 @@ namespace ExamCards.Exam.Api
         /// <exception cref="NoQuestionsException">No playable question matches.</exception>
         /// <exception cref="ApiException">The request failed.</exception>
         /// <exception cref="FormatException">The round is inconsistent.</exception>
-        public async Task<IExamRound> StartRoundAsync(CancellationToken cancellationToken = default)
+        public Task<IExamRound> StartRoundAsync(CancellationToken cancellationToken = default) =>
+            StartRoundAsync(new GameRoundRequestDto { count = _questionCount }, _questionCount, cancellationToken);
+
+        /// <summary>
+        /// A round of the board's questions. The first request and each later batch ask for as many as the board
+        /// still needs, up to <see cref="ExamApiSettings.MaxQuestionCount"/>, since round routes are rate-limited.
+        /// </summary>
+        /// <exception cref="NoQuestionsException">No playable question matches.</exception>
+        /// <exception cref="ApiException">The request failed.</exception>
+        /// <exception cref="FormatException">The round is inconsistent.</exception>
+        public Task<IExamRound> StartRoundAsync(BoardRequest board, CancellationToken cancellationToken = default)
         {
-            var request = new GameRoundRequestDto { count = _questionCount };
+            if (board == null)
+                throw new ArgumentNullException(nameof(board));
+            var count = Mathf.Clamp(board.Target, 1, ExamApiSettings.MaxQuestionCount);
+            var request = new GameRoundRequestDto { count = count };
+            switch (board.Filter)
+            {
+                case BoardFilter.Problem: request.problem = board.Value; break;
+                case BoardFilter.Chapter: request.scenario = board.Value; break;
+                case BoardFilter.Objective: request.objective = board.Value; break;
+                case BoardFilter.Section: request.section = board.Value; break;
+                case BoardFilter.Tag: request.tag = board.Value; break;
+            }
+            return StartRoundAsync(request, count, cancellationToken);
+        }
+
+        async Task<IExamRound> StartRoundAsync(GameRoundRequestDto request, int batchSize,
+            CancellationToken cancellationToken)
+        {
             GameCardRoundDto round;
             try
             {
@@ -69,8 +97,55 @@ namespace ExamCards.Exam.Api
             }
             var questions = GameQuestionMapper.BuildQuestions(round);
             // `total` counts every playable match, so more than the round holds means later batches can follow.
-            return new ApiExamRound(_client, round.round_id, questions, round.fifty_fifty_charges, _questionCount,
+            return new ApiExamRound(_client, round.round_id, questions, round.fifty_fifty_charges, batchSize,
                 hasMore: round.total > questions.Count);
+        }
+
+        /// <summary>
+        /// The problems, chapters, objectives, sections and tags a board can be filtered by. The five lists are
+        /// requested at once and not retried, so an unreachable server fails within one timeout. A 404 (an older
+        /// backend without the route) leaves that list empty; any other failure leaves it empty and names its
+        /// filter in <see cref="BoardOptions.Unavailable"/>, so the screen can load the options again later.
+        /// </summary>
+        /// <exception cref="ApiException">Every request failed.</exception>
+        /// <exception cref="FormatException">Every request failed, one with a bad body.</exception>
+        public async Task<BoardOptions> GetBoardOptionsAsync(CancellationToken cancellationToken = default)
+        {
+            var problemsTask = Get<GameProblemListDto>("problems", cancellationToken);
+            var storyTask = Get<GameStoryDto>("story", cancellationToken);
+            var objectivesTask = Get<GameObjectiveListDto>("objectives", cancellationToken);
+            var sectionsTask = Get<GameSectionListDto>("sections", cancellationToken);
+            var tagsTask = Get<GameTagListDto>("tags", cancellationToken);
+            await Task.WhenAll(problemsTask, storyTask, objectivesTask, sectionsTask, tagsTask);
+
+            var results = new (BoardFilter Filter, Exception Error)[]
+            {
+                (BoardFilter.Problem, problemsTask.Result.Error),
+                (BoardFilter.Chapter, storyTask.Result.Error),
+                (BoardFilter.Objective, objectivesTask.Result.Error),
+                (BoardFilter.Section, sectionsTask.Result.Error),
+                (BoardFilter.Tag, tagsTask.Result.Error),
+            };
+            var errors = results.Where(r => r.Error != null).ToArray();
+            if (errors.Length == results.Length)
+                throw errors[0].Error;
+            var unavailable = errors.Where(r => !(r.Error is ApiException { StatusCode: 404 })).Select(r => r.Filter);
+            return GameQuestionMapper.ToBoardOptions(problemsTask.Result.Value, storyTask.Result.Value,
+                objectivesTask.Result.Value, sectionsTask.Result.Value, tagsTask.Result.Value, unavailable);
+        }
+
+        /// <summary>One list of <see cref="GetBoardOptionsAsync"/>: its value, or why it has none.</summary>
+        async Task<(T Value, Exception Error)> Get<T>(string path, CancellationToken cancellationToken)
+            where T : class
+        {
+            try
+            {
+                return (await _client.GetAsync<T>(Prefix + "/game/" + path, cancellationToken, retry: false), null);
+            }
+            catch (Exception e) when (!(e is OperationCanceledException))
+            {
+                return (null, e);
+            }
         }
 
         /// <exception cref="ArgumentException">The text is too short.</exception>

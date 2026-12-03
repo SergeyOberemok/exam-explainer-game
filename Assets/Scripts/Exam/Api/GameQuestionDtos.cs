@@ -12,6 +12,17 @@ namespace ExamCards.Exam.Api
     public sealed class GameRoundRequestDto
     {
         public int count;
+
+        // Filters; an empty string means any (JsonUtility writes "" for an unset string).
+        public string section = string.Empty;
+        public string objective = string.Empty;
+        public string scenario = string.Empty;
+
+        /// <summary>A problem key from <c>GET /v2/game/problems</c>.</summary>
+        public string problem = string.Empty;
+
+        /// <summary>A vault tag from <c>GET /v2/game/tags</c>.</summary>
+        public string tag = string.Empty;
     }
 
     /// <summary>Response of <c>POST /v2/game/rounds</c>: the cards without their answer key.</summary>
@@ -77,6 +88,95 @@ namespace ExamCards.Exam.Api
 
         /// <summary>The pre-answer flow; empty lists without one.</summary>
         public GameFlowDto map;
+
+        /// <summary>The problems listing the question, in the vault's order; empty when none does.</summary>
+        public GameProblemRefDto[] problems;
+
+        /// <summary>The question's vault tags.</summary>
+        public string[] tags;
+    }
+
+    /// <summary>A problem as a card names it: key, title and its place in the vault's list.</summary>
+    [Serializable]
+    public sealed class GameProblemRefDto
+    {
+        public string key;
+        public string title;
+        public int order;
+    }
+
+    /// <summary>One entry of <c>GET /v2/game/problems</c>.</summary>
+    [Serializable]
+    public sealed class GameProblemDto
+    {
+        public string key;
+        public string title;
+        public int order;
+
+        /// <summary>Playable questions the problem lists.</summary>
+        public int count;
+    }
+
+    [Serializable]
+    public sealed class GameProblemListDto
+    {
+        public GameProblemDto[] items;
+    }
+
+    /// <summary>One entry of <c>GET /v2/game/tags</c>.</summary>
+    [Serializable]
+    public sealed class GameTagDto
+    {
+        public string key;
+        public int count;
+    }
+
+    [Serializable]
+    public sealed class GameTagListDto
+    {
+        public GameTagDto[] items;
+    }
+
+    /// <summary>One entry of <c>GET /v2/game/objectives</c>.</summary>
+    [Serializable]
+    public sealed class GameObjectiveDto
+    {
+        public string key;
+        public string section;
+        public string title;
+        public string statement;
+        public int count;
+    }
+
+    [Serializable]
+    public sealed class GameObjectiveListDto
+    {
+        public GameObjectiveDto[] items;
+    }
+
+    /// <summary>A chapter of <c>GET /v2/game/story</c> (its stages and texts aren't needed for a board).</summary>
+    [Serializable]
+    public sealed class GameChapterDto
+    {
+        public string key;
+        public string title;
+        public string district;
+        public int count;
+    }
+
+    /// <summary>Response of <c>GET /v2/game/story</c>, as far as a board needs it.</summary>
+    [Serializable]
+    public sealed class GameStoryDto
+    {
+        public string company;
+        public GameChapterDto[] chapters;
+    }
+
+    /// <summary>Response of <c>GET /v2/game/sections</c>: the exact section names.</summary>
+    [Serializable]
+    public sealed class GameSectionListDto
+    {
+        public string[] items;
     }
 
     /// <summary>One briefing item; <c>role</c> is context, current_state, problem, consequence, goal or constraint.</summary>

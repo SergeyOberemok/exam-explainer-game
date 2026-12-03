@@ -249,7 +249,7 @@ namespace ExamCards.UI
             _fiftyFiftyButton.RegisterCallback<ClickEvent>(OnFiftyFiftyClicked);
             _nextButton.clicked += OnNextPressed;
             _retryButton.clicked += LoadRound;
-            _playAgainButton.clicked += LoadRound;
+            _playAgainButton.clicked += OnPlayAgain;
             _cardsRow.Clear();
             _cards.Clear();
             _screen.AddToClassList(PracticeClass);
@@ -334,7 +334,7 @@ namespace ExamCards.UI
             if (_retryButton != null)
             {
                 _retryButton.clicked -= LoadRound;
-                _playAgainButton.clicked -= LoadRound;
+                _playAgainButton.clicked -= OnPlayAgain;
             }
         }
 
@@ -358,6 +358,19 @@ namespace ExamCards.UI
             {
                 if (keyboard[Key.Escape].wasPressedThisFrame)
                     CloseServer();
+                return;
+            }
+
+            if (_newBoard.IsOpen)
+            {
+                HandleNewBoardKeys(keyboard);
+                return;
+            }
+
+            if (_legend.IsOpen)
+            {
+                if (keyboard[Key.Escape].wasPressedThisFrame)
+                    CloseLegend();
                 return;
             }
 
@@ -499,6 +512,7 @@ namespace ExamCards.UI
             _session = null;
             _loadFailed = false;
             CloseSearch();
+            CloseLegend();
             CloseMap();
             _map.Reset();
             _mapButton.AddToClassList(HiddenClass);
@@ -532,17 +546,9 @@ namespace ExamCards.UI
             try
             {
                 // Created here rather than in OnEnable, so bad settings end in the Retry message too.
-                if (_questionService == null)
-                {
-#if !UNITY_EDITOR
-                    // In a player the API assembly always registers itself; mock questions there mean a broken build.
-                    if (QuestionServices.Factory == null)
-                        Debug.LogError("No question service is registered; the game is showing mock questions.", this);
-#endif
-                    _questionService = QuestionServices.Create();
-                }
-                var round = await _questionService.StartRoundAsync(token);
-                run = await BoardRun.LoadAsync(round, ExamApiSettings.Load().BoardQuestionCount, token);
+                EnsureQuestionService();
+                var round = await _questionService.StartRoundAsync(_boardRequest, token);
+                run = await BoardRun.LoadAsync(round, _boardRequest.Target, token);
             }
             catch (OperationCanceledException)
             {
@@ -553,7 +559,9 @@ namespace ExamCards.UI
                 if (token.IsCancellationRequested)
                     return;
                 Debug.LogWarning(e.Message, this);
-                ShowLoadFailure(NoQuestionsText);
+                ShowLoadFailure(_boardRequest.Filter == BoardFilter.All
+                    ? NoQuestionsText
+                    : $"No playable questions match {_boardRequest.Describe()}. Choose another board with New Game [N].");
                 return;
             }
             catch (Exception e)
@@ -569,6 +577,19 @@ namespace ExamCards.UI
                 return;
 
             StartBoard(run);
+        }
+
+        /// <summary>The question service, created on first use (a new server drops it).</summary>
+        void EnsureQuestionService()
+        {
+            if (_questionService != null)
+                return;
+#if !UNITY_EDITOR
+            // In a player the API assembly always registers itself; mock questions there mean a broken build.
+            if (QuestionServices.Factory == null)
+                Debug.LogError("No question service is registered; the game is showing mock questions.", this);
+#endif
+            _questionService = QuestionServices.Create();
         }
 
         void ShowLoadFailure(string message)
@@ -1078,6 +1099,7 @@ namespace ExamCards.UI
         {
             CloseServer();
             _questionService = null;
+            _newBoard.ResetOptions();
             LoadRound();
         }
 

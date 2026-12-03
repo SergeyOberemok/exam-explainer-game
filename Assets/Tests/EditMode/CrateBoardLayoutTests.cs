@@ -17,13 +17,24 @@ namespace ExamCards.Exam.Tests
             .ToList();
 
         static string Describe(CrateBoardLayout layout) => string.Join(" ",
-            layout.Crates.Select(c => CrateBoardLayout.Coordinate(c.Column, c.Row) + ":" + c.Look));
+            layout.Crates.Select(c => CrateBoardLayout.Coordinate(c.Column, c.Row)));
 
         [Test]
         public void GridSize_ReferenceBoard_Is16By8()
         {
             Assert.AreEqual((16, 8), CrateBoardLayout.GridSize(24, 1212f / 926f));
             Assert.AreEqual((16, 8), CrateBoardLayout.GridSize(24, CrateBoardLayout.DefaultAreaAspect));
+        }
+
+        [TestCase(1, 12)]
+        [TestCase(5, 27)]
+        [TestCase(12, 64)]
+        public void GridSize_SmallBoard_ShrinksInProportion(int crates, int cells)
+        {
+            var (columns, rows) = CrateBoardLayout.GridSize(crates, CrateBoardLayout.DefaultAreaAspect);
+
+            Assert.That(columns * rows, Is.InRange(cells - columns, cells + columns));
+            Assert.That(columns * rows, Is.GreaterThanOrEqualTo(crates));
         }
 
         [Test]
@@ -99,9 +110,9 @@ namespace ExamCards.Exam.Tests
             var layout = CrateBoardLayout.Compute(Questions(24), CrateBoardLayout.DefaultAreaAspect);
 
             Assert.AreEqual(
-                "B1:Sealed G1:Sealed L1:Sealed D2:Bonus J2:Sealed O2:Sealed B3:Sealed F3:Sealed L3:Sealed "
-                + "D4:Sealed J4:Bonus P4:Sealed A5:Sealed H5:Sealed L5:Sealed E6:Sealed J6:Bonus N6:Sealed "
-                + "B7:Sealed G7:Sealed L7:Sealed D8:Sealed J8:Sealed P8:Sealed",
+                "B1 G1 L1 D2 J2 O2 B3 F3 L3 "
+                + "D4 J4 P4 A5 H5 L5 E6 J6 N6 "
+                + "B7 G7 L7 D8 J8 P8",
                 Describe(layout));
         }
 
@@ -114,26 +125,6 @@ namespace ExamCards.Exam.Tests
 
             Assert.AreNotEqual(Describe(CrateBoardLayout.Compute(Questions(24), 1.31f)),
                 Describe(CrateBoardLayout.Compute(other, 1.31f)));
-        }
-
-        [TestCase(0, CrateLook.Sealed)]
-        [TestCase(1, CrateLook.Crate)]
-        [TestCase(2, CrateLook.Sealed)]
-        [TestCase(3, CrateLook.Target)]
-        public void Compute_LookFollowsDifficulty_ExceptForBonusCrates(int difficulty, CrateLook look)
-        {
-            var layout = CrateBoardLayout.Compute(Questions(24, difficulty), 1.31f);
-
-            Assert.AreEqual(3, layout.Crates.Count(c => c.Look == CrateLook.Bonus));
-            Assert.AreEqual(21, layout.Crates.Count(c => c.Look == look));
-        }
-
-        [Test]
-        public void Compute_FewQuestions_HaveNoBonusCrate()
-        {
-            var layout = CrateBoardLayout.Compute(Questions(3, 1), 1.31f);
-
-            Assert.IsTrue(layout.Crates.All(c => c.Look == CrateLook.Crate));
         }
 
         [Test]

@@ -95,9 +95,96 @@ namespace ExamCards.Exam.Api
                 Cast = cast,
                 Actions = ToActions(card.actions, refs),
                 Flow = ToFlow(card.map, refs),
+                Problems = ToProblems(card.problems),
+                Tags = ToTags(card.tags),
             };
             QuestionValidator.ValidateQuestion(question);
             return question;
+        }
+
+        /// <summary>
+        /// Problems only group a question, so a ref without a key-shaped key or a title, or one that repeats, is
+        /// dropped instead of failing the round.
+        /// </summary>
+        static IReadOnlyList<ProblemRef> ToProblems(GameProblemRefDto[] dtos)
+        {
+            var keys = new HashSet<string>();
+            return (dtos ?? Array.Empty<GameProblemRefDto>())
+                .Where(dto => dto != null)
+                .Select(dto => new ProblemRef
+                {
+                    Key = EntityIconResolver.CleanKey(dto.key),
+                    Title = dto.title?.Trim() ?? string.Empty,
+                    Order = Math.Max(0, dto.order),
+                })
+                .Where(problem => problem.Key != null && problem.Title.Length > 0 && keys.Add(problem.Key))
+                .ToArray();
+        }
+
+        /// <summary>Tags as the vault writes them: kebab-case words, nested with '/'. Anything else is dropped.</summary>
+        static IReadOnlyList<string> ToTags(string[] tags) =>
+            (tags ?? Array.Empty<string>())
+                .Select(CleanTag)
+                .Where(tag => tag != null)
+                .Distinct()
+                .ToArray();
+
+        /// <returns>The tag trimmed, or null when it isn't lower-case words joined by '-' or '/'.</returns>
+        public static string CleanTag(string tag)
+        {
+            tag = tag?.Trim();
+            if (string.IsNullOrEmpty(tag) || tag.Length > 100)
+                return null;
+            var previousWasLetter = false;
+            foreach (var c in tag)
+            {
+                var letter = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+                if (!letter && (c != '-' && c != '/' || !previousWasLetter))
+                    return null;
+                previousWasLetter = letter;
+            }
+            return previousWasLetter ? tag : null;
+        }
+
+        /// <summary>
+        /// What a board can be filtered by, from the backend's lists. Any list may be missing (an older backend, or
+        /// a failed request); entries without a key are dropped. <paramref name="unavailable"/> names the lists that
+        /// failed, so the screen can tell them from empty ones.
+        /// </summary>
+        public static BoardOptions ToBoardOptions(GameProblemListDto problems, GameStoryDto story,
+            GameObjectiveListDto objectives, GameSectionListDto sections, GameTagListDto tags,
+            IEnumerable<BoardFilter> unavailable = null)
+        {
+            var options = new List<BoardOption>();
+            foreach (var problem in (problems?.items ?? Array.Empty<GameProblemDto>()).Where(p => p != null)
+                         .OrderBy(p => p.order))
+            {
+                var key = EntityIconResolver.CleanKey(problem.key);
+                if (key != null && problem.count > 0)
+                    options.Add(new BoardOption(BoardFilter.Problem, key, problem.title, problem.count, order: Math.Max(0, problem.order)));
+            }
+            foreach (var chapter in (story?.chapters ?? Array.Empty<GameChapterDto>()).Where(c => c != null))
+            {
+                var key = EntityIconResolver.CleanKey(chapter.key);
+                if (key != null && chapter.count > 0)
+                    options.Add(new BoardOption(BoardFilter.Chapter, key, chapter.title, chapter.count, chapter.district));
+            }
+            foreach (var objective in (objectives?.items ?? Array.Empty<GameObjectiveDto>()).Where(o => o != null))
+            {
+                var key = EntityIconResolver.CleanKey(objective.key);
+                if (key != null && objective.count > 0)
+                    options.Add(new BoardOption(BoardFilter.Objective, key, objective.title, objective.count, objective.section));
+            }
+            foreach (var section in (sections?.items ?? Array.Empty<string>()).Where(s => !string.IsNullOrWhiteSpace(s)))
+                options.Add(new BoardOption(BoardFilter.Section, section.Trim(), section.Trim(), -1));
+            foreach (var tag in (tags?.items ?? Array.Empty<GameTagDto>()).Where(t => t != null))
+            {
+                var key = CleanTag(tag.key);
+                if (key != null && tag.count > 0)
+                    options.Add(new BoardOption(BoardFilter.Tag, key, key, tag.count));
+            }
+            var total = story?.chapters == null ? -1 : story.chapters.Where(c => c != null).Sum(c => Math.Max(0, c.count));
+            return new BoardOptions(options, total > 0 ? total : -1, unavailable);
         }
 
         /// <summary>The answers in index order; indices must be 0..n-1 (the validator checks the count).</summary>

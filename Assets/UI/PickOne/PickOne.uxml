@@ -9,8 +9,8 @@
                         <ui:Label text="CardQuest" class="logo__text" />
                     </ui:VisualElement>
                     <ui:VisualElement class="nav">
-                        <ui:VisualElement class="nav-link nav-link--active">
-                            <ui:Label text="Arena" class="nav-link__text" />
+                        <ui:VisualElement name="newGameButton" tooltip="Choose the board's questions [N]" class="nav-link nav-link--active nav-link--button">
+                            <ui:Label text="New Game" class="nav-link__text" picking-mode="Ignore" />
                         </ui:VisualElement>
                         <ui:VisualElement class="nav-link">
                             <ui:Label text="My Deck" class="nav-link__text" />
@@ -46,8 +46,8 @@
                         <ui:VisualElement name="settingsButton" tooltip="Settings" class="icon-button icon-button--spaced icon-button--settings">
                             <ui:VisualElement class="icon icon--settings" picking-mode="Ignore" />
                         </ui:VisualElement>
-                        <ui:VisualElement class="icon-button icon-button--spaced">
-                            <ui:VisualElement class="icon icon--sound" />
+                        <ui:VisualElement name="legendButton" tooltip="Board legend" class="icon-button icon-button--spaced icon-button--info">
+                            <ui:Label text="i" class="icon-button__letter" picking-mode="Ignore" />
                         </ui:VisualElement>
                         <ui:VisualElement class="icon-button icon-button--spaced">
                             <ui:VisualElement class="icon icon--pause" />
@@ -271,6 +271,26 @@
                 </ui:VisualElement>
             </ui:VisualElement>
 
+            <ui:VisualElement name="legendOverlay" class="map criteria legend map--hidden">
+                <ui:VisualElement class="map__wrap brutal brutal--s4">
+                    <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
+                    <ui:VisualElement class="box map__panel">
+                        <ec:GradientElement class="map__strip" start-color="#FFDEAD" mid-color="#A83223" end-color="#FFDEAD" picking-mode="Ignore" />
+                        <ui:VisualElement class="map__header">
+                            <ui:Label text="Legend" class="map__title" />
+                            <ui:VisualElement name="legendCloseButton" tooltip="Close [Esc]" class="icon-button icon-button--close">
+                                <ui:VisualElement class="icon icon--exit" picking-mode="Ignore" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:Label name="legendCaption" enable-rich-text="false" class="map__caption" />
+                        <ui:ScrollView name="legendScroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="map__scroll">
+                            <ui:VisualElement name="legendList" class="legend__list" />
+                        </ui:ScrollView>
+                        <ui:Label text="[Esc] Close" class="map__hint" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+
             <ui:VisualElement name="searchOverlay" class="search search--hidden">
                 <ui:VisualElement class="search__wrap brutal brutal--s4">
                     <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
@@ -286,6 +306,30 @@
                         <ui:Label name="searchStatus" enable-rich-text="false" class="search__status" />
                         <ui:ScrollView name="searchResults" mode="Vertical" horizontal-scroller-visibility="Hidden" class="search__results" />
                         <ui:Label text="[↑] [↓] Choose   ·   [Enter] Play it now   ·   [Esc] Close" class="search__hint" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:VisualElement name="newBoardOverlay" class="search search--hidden">
+                <ui:VisualElement class="search__wrap brutal brutal--s4">
+                    <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
+                    <ui:VisualElement class="box search__panel new-board__panel">
+                        <ec:GradientElement class="search__strip" start-color="#FFDEAD" mid-color="#A83223" end-color="#FFDEAD" picking-mode="Ignore" />
+                        <ui:VisualElement class="search__header">
+                            <ui:Label text="New Board" class="search__title" />
+                            <ui:VisualElement name="newBoardCloseButton" tooltip="Close [Esc]" class="icon-button icon-button--close">
+                                <ui:VisualElement class="icon icon--exit" picking-mode="Ignore" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:VisualElement name="newBoardFilters" class="new-board__filters" />
+                        <ui:Label name="newBoardStatus" enable-rich-text="false" class="search__status" />
+                        <ui:ScrollView name="newBoardOptions" mode="Vertical" horizontal-scroller-visibility="Hidden" class="search__results" />
+                        <ui:VisualElement class="new-board__footer">
+                            <ui:Label text="CRATES" class="new-board__label" />
+                            <ui:VisualElement name="newBoardCounts" class="new-board__counts" />
+                            <ui:Button name="newBoardStartButton" text="Start [Enter]" focusable="false" class="action-button action-button--primary new-board__start" />
+                        </ui:VisualElement>
+                        <ui:Label text="[←] [→] Filter   ·   [↑] [↓] Choose   ·   [Enter] Start   ·   [Esc] Close" class="search__hint" />
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>

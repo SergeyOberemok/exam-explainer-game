@@ -70,6 +70,42 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
+        public void Card_HasItsProblemsAndTags_FromEveryRoute()
+        {
+            foreach (var question in new[] { RoundQuestion(), AddedQuestion(), SearchedQuestion() })
+            {
+                var problem = question.Problems.Single();
+                Assert.AreEqual("api-keys-leak", problem.Key);
+                Assert.AreEqual("API keys leak into requests", problem.Title);
+                Assert.AreEqual(0, problem.Order);
+                CollectionAssert.AreEqual(new[] { "tools-and-mcps", "domain-2" }, question.Tags);
+            }
+        }
+
+        [Test]
+        public void ProblemRound_HoldsOnlyItsQuestions()
+        {
+            var question = GameQuestionMapper.BuildQuestions(Parse<GameCardRoundDto>("v2_round_problem.json")).Single();
+
+            Assert.AreEqual(Q1, question.Id);
+            Assert.AreEqual("api-keys-leak", question.MainProblem.Key);
+        }
+
+        [Test]
+        public void BoardOptions_ReadTheBackendsLists()
+        {
+            var options = GameQuestionMapper.ToBoardOptions(Parse<GameProblemListDto>("v2_problems.json"),
+                Parse<GameStoryDto>("v2_story.json"), Parse<GameObjectiveListDto>("v2_objectives.json"),
+                null, Parse<GameTagListDto>("v2_tags.json"));
+
+            // A problem without a playable question is not offered.
+            Assert.AreEqual("API keys leak into requests", options.For(BoardFilter.Problem).Single().Title);
+            CollectionAssert.AreEquivalent(new[] { "domain-2", "tools-and-mcps" }, options.For(BoardFilter.Tag).Select(o => o.Value));
+            Assert.IsTrue(options.For(BoardFilter.Chapter).All(o => o.Count > 0));
+            Assert.IsTrue(options.For(BoardFilter.Objective).All(o => o.Count > 0 && o.Detail.Length > 0));
+        }
+
+        [Test]
         public void Card_HasTheBriefingAskCastAndActions()
         {
             var question = RoundQuestion();

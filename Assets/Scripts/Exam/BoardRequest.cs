@@ -1,0 +1,177 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace ExamCards.Exam
+{
+    /// <summary>What a board's questions have in common.</summary>
+    public enum BoardFilter
+    {
+        /// <summary>Any playable question.</summary>
+        All,
+
+        /// <summary>The questions a problem of the vault lists (a problem key).</summary>
+        Problem,
+
+        /// <summary>One story chapter (a scenario key).</summary>
+        Chapter,
+
+        /// <summary>One learning objective (an objective key).</summary>
+        Objective,
+
+        /// <summary>One exam section (its exact name).</summary>
+        Section,
+
+        /// <summary>One vault tag.</summary>
+        Tag,
+    }
+
+    /// <summary>Which questions a new board gets and how many.</summary>
+    [Serializable]
+    public sealed class BoardRequest
+    {
+        /// <summary>The crate counts the new-board panel offers; <see cref="AllQuestions"/> is "all of them".</summary>
+        public static readonly IReadOnlyList<int> CountChoices = new[] { 12, 24, 48, AllQuestions };
+
+        /// <summary>A <see cref="Count"/> that asks for every matching question (up to <see cref="BoardRun.MaxQuestions"/>).</summary>
+        public const int AllQuestions = 0;
+
+        public const int DefaultCount = 24;
+
+        public BoardRequest(BoardFilter filter, string value, int count, string title = null)
+        {
+            if (count < 0)
+                throw new ArgumentOutOfRangeException(nameof(count));
+            Filter = filter;
+            Value = filter == BoardFilter.All ? string.Empty : value?.Trim() ?? string.Empty;
+            if (filter != BoardFilter.All && Value.Length == 0)
+                throw new ArgumentException($"A {filter} board needs a value.", nameof(value));
+            Count = count;
+            Title = string.IsNullOrWhiteSpace(title) ? Value : title.Trim();
+        }
+
+        public BoardFilter Filter { get; }
+
+        /// <summary>The key (or section name) to filter by; empty for <see cref="BoardFilter.All"/>.</summary>
+        public string Value { get; }
+
+        /// <summary>How many crates; <see cref="AllQuestions"/> for every matching question.</summary>
+        public int Count { get; }
+
+        /// <summary>What to call the value on screen (a problem's title, a chapter's…).</summary>
+        public string Title { get; }
+
+        /// <summary>The questions a board is filled up to: <see cref="Count"/>, or the board's maximum for all.</summary>
+        public int Target => Count == AllQuestions ? BoardRun.MaxQuestions : Math.Min(Count, BoardRun.MaxQuestions);
+
+        public static BoardRequest All(int count = DefaultCount) => new BoardRequest(BoardFilter.All, null, count);
+
+        /// <summary>The same questions, another count.</summary>
+        public BoardRequest WithCount(int count) => new BoardRequest(Filter, Value, count, Title);
+
+        /// <summary>The board's name for the header: "All questions", "Problem: …".</summary>
+        public string Describe() => Filter == BoardFilter.All ? "All questions" : $"{Label(Filter)}: {Title}";
+
+        public static string Label(BoardFilter filter) => filter switch
+        {
+            BoardFilter.All => "All",
+            BoardFilter.Problem => "Problem",
+            BoardFilter.Chapter => "Chapter",
+            BoardFilter.Objective => "Objective",
+            BoardFilter.Section => "Section",
+            BoardFilter.Tag => "Tag",
+            _ => filter.ToString(),
+        };
+
+        /// <summary>"12", "24"… or "All" for <see cref="AllQuestions"/>.</summary>
+        public static string CountLabel(int count) => count == AllQuestions ? "All" : count.ToString();
+
+        /// <summary>A line to keep the request between launches; see <see cref="TryParse"/>.</summary>
+        public string Serialize() => string.Join("\u001f", (int)Filter, Count, Value, Title);
+
+        /// <returns>The request <paramref name="text"/> holds, or null when it doesn't hold a valid one.</returns>
+        public static BoardRequest TryParse(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+                return null;
+            var parts = text.Split('\u001f');
+            if (parts.Length != 4 || !int.TryParse(parts[0], out var filter) || !int.TryParse(parts[1], out var count)
+                || !Enum.IsDefined(typeof(BoardFilter), filter) || count < 0)
+                return null;
+            try
+            {
+                return new BoardRequest((BoardFilter)filter, parts[2], count, parts[3]);
+            }
+            catch (ArgumentException)
+            {
+                return null;
+            }
+        }
+    }
+
+    /// <summary>One value a board can be filtered by, with how many playable questions have it.</summary>
+    public sealed class BoardOption
+    {
+        /// <param name="order">A problem's place in the vault's list (its colour); -1 for other filters.</param>
+        public BoardOption(BoardFilter filter, string value, string title, int count, string detail = null,
+            int order = -1)
+        {
+            Filter = filter;
+            Value = value ?? string.Empty;
+            Title = string.IsNullOrWhiteSpace(title) ? Value : title.Trim();
+            Count = count;
+            Detail = detail ?? string.Empty;
+            Order = order;
+        }
+
+        public BoardFilter Filter { get; }
+        public string Value { get; }
+        public string Title { get; }
+
+        /// <summary>Playable questions with this value; -1 when the backend doesn't count them.</summary>
+        public int Count { get; }
+
+        /// <summary>A second line, such as an objective's section; empty when there is none.</summary>
+        public string Detail { get; }
+
+        /// <summary>A problem's place in the vault's list, which picks its colour; -1 for other filters.</summary>
+        public int Order { get; }
+
+        public BoardRequest ToRequest(int count) => new BoardRequest(Filter, Value, count, Title);
+    }
+
+    /// <summary>Everything a board can be filtered by, per filter, in the backend's order.</summary>
+    public sealed class BoardOptions
+    {
+        readonly Dictionary<BoardFilter, IReadOnlyList<BoardOption>> _byFilter;
+
+        /// <param name="unavailable">Filters whose list couldn't be loaded (not ones the backend has no list for).</param>
+        public BoardOptions(IEnumerable<BoardOption> options, int total = -1,
+            IEnumerable<BoardFilter> unavailable = null)
+        {
+            _byFilter = (options ?? Enumerable.Empty<BoardOption>())
+                .Where(option => option != null && option.Filter != BoardFilter.All && option.Value.Length > 0)
+                .GroupBy(option => option.Filter)
+                .ToDictionary(group => group.Key, group => (IReadOnlyList<BoardOption>)group.ToArray());
+            Total = total;
+            Unavailable = (unavailable ?? Enumerable.Empty<BoardFilter>()).Distinct().ToArray();
+        }
+
+        /// <summary>Every playable question; -1 when unknown.</summary>
+        public int Total { get; }
+
+        /// <summary>
+        /// Filters whose list failed to load (a timeout, a server error), so their empty list isn't the server's
+        /// answer. Options with any are worth loading again.
+        /// </summary>
+        public IReadOnlyList<BoardFilter> Unavailable { get; }
+
+        /// <summary>True when every list loaded (or the backend has none for it).</summary>
+        public bool IsComplete => Unavailable.Count == 0;
+
+        public bool IsUnavailable(BoardFilter filter) => Unavailable.Contains(filter);
+
+        public IReadOnlyList<BoardOption> For(BoardFilter filter) =>
+            _byFilter.TryGetValue(filter, out var options) ? options : Array.Empty<BoardOption>();
+    }
+}

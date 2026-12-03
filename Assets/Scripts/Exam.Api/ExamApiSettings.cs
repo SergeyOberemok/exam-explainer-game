@@ -13,7 +13,7 @@ namespace ExamCards.Exam.Api
         public const string ResourceName = "ExamApiSettings";
         public const int MaxQuestionCount = 50;
         public const int DefaultBoardQuestionCount = 24;
-        public const int MaxBoardQuestionCount = 96;
+        public const int MaxBoardQuestionCount = BoardRun.MaxQuestions;
         public const int DefaultSearchLimit = 8;
         public const int MaxSearchLimit = 50;
 
@@ -24,7 +24,7 @@ namespace ExamCards.Exam.Api
         [Range(1, MaxQuestionCount)]
         [SerializeField] int _questionCount = 10;
 
-        [Tooltip("Crates on the board. More than one round's questions are loaded in the round's next batches.")]
+        [Tooltip("Crates on the first board, before the player has chosen one. More than one request's questions are loaded in the round's next batches.")]
         [Range(1, MaxBoardQuestionCount)]
         [SerializeField] int _boardQuestionCount = DefaultBoardQuestionCount;
 

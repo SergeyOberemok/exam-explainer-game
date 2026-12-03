@@ -75,6 +75,36 @@ namespace ExamCards.Exam
         public string Icon { get; set; }
 
         /// <summary>
+        /// The problems the question poses, in the vault's order (usually one); empty when no problem lists it.
+        /// </summary>
+        public IReadOnlyList<ProblemRef> Problems { get; set; } = Array.Empty<ProblemRef>();
+
+        /// <summary>The question's vault tags (kebab-case, nested with '/'); empty when it has none.</summary>
+        public IReadOnlyList<string> Tags { get; set; } = Array.Empty<string>();
+
+        /// <summary>The problem the question is grouped under: the first of <see cref="Problems"/>, or null.</summary>
+        public ProblemRef MainProblem => Problems.Count > 0 ? Problems[0] : null;
+
+        /// <summary>
+        /// The exam domain, 1 to 5, from a section named "Domain N: …"; 0 for any other section.
+        /// </summary>
+        public int Domain => DomainOf(Section);
+
+        /// <returns>N for a section that starts with "Domain N" (N from 1 to 9); 0 otherwise.</returns>
+        public static int DomainOf(string section)
+        {
+            const string prefix = "Domain ";
+            if (section == null || !section.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                || section.Length <= prefix.Length)
+                return 0;
+            var digit = section[prefix.Length];
+            if (digit < '1' || digit > '9')
+                return 0;
+            // "Domain 12" is not a domain the exam has.
+            return section.Length > prefix.Length + 1 && char.IsDigit(section[prefix.Length + 1]) ? 0 : digit - '0';
+        }
+
+        /// <summary>
         /// The scenario's facts in the order to show them, item by item (context, current state, constraint…),
         /// without the ask. Empty for a question the backend hasn't decomposed.
         /// </summary>

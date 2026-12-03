@@ -32,6 +32,64 @@ namespace ExamCards.Exam
             return new LocalExamRound(BuildQuestions(), catalog: BuildCatalog());
         }
 
+        /// <summary>
+        /// A round of the catalog's questions the request matches, the first <see cref="BatchSize"/> to start with
+        /// and the rest in later batches, like the backend's.
+        /// </summary>
+        public async Task<IExamRound> StartRoundAsync(BoardRequest request, CancellationToken cancellationToken = default)
+        {
+            if (request == null)
+                throw new ArgumentNullException(nameof(request));
+            if (_latencyMs > 0)
+                await Task.Delay(_latencyMs, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var pool = BuildCatalog().Where(keyed => Matches(keyed.Question, request)).ToList();
+            if (pool.Count == 0)
+                throw new NoQuestionsException($"No sample question matches {request.Describe()}.");
+            var first = Math.Min(BatchSize, request.Target);
+            return new LocalExamRound(pool.Take(first).ToList(), catalog: BuildCatalog(), more: pool.Skip(first),
+                batchSize: BatchSize);
+        }
+
+        /// <summary>Questions per request of a board round: small, so the sample board shows its batches.</summary>
+        public const int BatchSize = 2;
+
+        static bool Matches(Question question, BoardRequest request) => request.Filter switch
+        {
+            BoardFilter.All => true,
+            BoardFilter.Problem => question.Problems.Any(problem => problem.Key == request.Value),
+            BoardFilter.Chapter => question.Scenario == request.Value,
+            BoardFilter.Objective => question.Objectives.Contains(request.Value),
+            BoardFilter.Section => question.Section == request.Value,
+            BoardFilter.Tag => question.Tags.Contains(request.Value),
+            _ => false,
+        };
+
+        /// <summary>What the sample questions can be filtered by, counted like the backend counts.</summary>
+        public async Task<BoardOptions> GetBoardOptionsAsync(CancellationToken cancellationToken = default)
+        {
+            if (_latencyMs > 0)
+                await Task.Delay(_latencyMs, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var questions = BuildCatalog().Select(keyed => keyed.Question).ToList();
+            var options = new List<BoardOption>();
+            options.AddRange(questions.SelectMany(q => q.Problems)
+                .GroupBy(problem => problem.Key)
+                .OrderBy(group => group.First().Order)
+                .Select(group => new BoardOption(BoardFilter.Problem, group.Key, group.First().Title, group.Count(),
+                    order: group.First().Order)));
+            options.Add(new BoardOption(BoardFilter.Chapter, SampleScenario, "The Sample Service", questions.Count, "Sample district"));
+            options.AddRange(questions.SelectMany(q => q.Objectives).GroupBy(key => key).OrderBy(group => group.Key)
+                .Select(group => new BoardOption(BoardFilter.Objective, group.Key, group.Key, group.Count())));
+            options.AddRange(questions.Select(q => q.Section).Distinct().OrderBy(section => section)
+                .Select(section => new BoardOption(BoardFilter.Section, section, section, -1)));
+            options.AddRange(questions.SelectMany(q => q.Tags).GroupBy(tag => tag).OrderBy(group => group.Key)
+                .Select(group => new BoardOption(BoardFilter.Tag, group.Key, group.Key, group.Count())));
+            return new BoardOptions(options, questions.Count);
+        }
+
         /// <summary>Case-insensitive match on the question, its answers or its section, like the backend's.</summary>
         public async Task<IReadOnlyList<Question>> SearchAsync(string text, CancellationToken cancellationToken = default)
         {
@@ -113,7 +171,16 @@ namespace ExamCards.Exam
             public string Rule = string.Empty;
             public string Win = "The sample service moves on.";
             public string Fail = "The sample service stumbles, and the team digs in again.";
+            public ProblemRef[] Problems = Array.Empty<ProblemRef>();
+            public string[] Tags = Array.Empty<string>();
         }
+
+        /// <summary>The sample problems, as the vault would group the sample questions.</summary>
+        public static readonly ProblemRef WrongAnswerProblem =
+            new ProblemRef { Key = "sample-misleading-responses", Title = "A response that says the wrong thing", Order = 0 };
+
+        public static readonly ProblemRef DataProblem =
+            new ProblemRef { Key = "sample-slow-or-lost-data", Title = "Data that is slow or goes missing", Order = 1 };
 
         static KeyedQuestion Make(Sample sample) => new KeyedQuestion
         {
@@ -135,6 +202,8 @@ namespace ExamCards.Exam
                 Ask = sample.Ask,
                 Cast = sample.Cast ?? Array.Empty<CastMember>(),
                 Flow = sample.Flow,
+                Problems = sample.Problems,
+                Tags = sample.Tags,
             },
             Review = new AnswerReview
             {
@@ -168,6 +237,8 @@ namespace ExamCards.Exam
                 Make(new Sample
                 {
                     Id = "q1",
+                    Problems = new[] { WrongAnswerProblem },
+                    Tags = new[] { "web", "sample/http" },
                     Section = "Sample: Web Fundamentals",
                     Objectives = new[] { "sample-http-status" },
                     Difficulty = 1,
@@ -268,6 +339,8 @@ namespace ExamCards.Exam
                 Make(new Sample
                 {
                     Id = "q2",
+                    Problems = new[] { DataProblem },
+                    Tags = new[] { "databases" },
                     Section = "Sample: Databases",
                     Objectives = new[] { "sample-query-performance" },
                     Difficulty = 1,
@@ -308,6 +381,7 @@ namespace ExamCards.Exam
                 Make(new Sample
                 {
                     Id = "q3",
+                    Tags = new[] { "git" },
                     Section = "Sample: Version Control",
                     Objectives = new[] { "sample-git-history" },
                     Difficulty = 2,
@@ -370,6 +444,8 @@ namespace ExamCards.Exam
             yield return Make(new Sample
             {
                 Id = "q4",
+                Problems = new[] { WrongAnswerProblem },
+                Tags = new[] { "web", "sample/security" },
                 Section = "Sample: Web Fundamentals",
                 Objectives = new[] { "sample-browser-security", "sample-http-status" },
                 Difficulty = 2,
@@ -409,6 +485,8 @@ namespace ExamCards.Exam
             yield return Make(new Sample
             {
                 Id = "q5",
+                Problems = new[] { DataProblem },
+                Tags = new[] { "databases" },
                 Section = "Sample: Databases",
                 Objectives = new[] { "sample-transactions" },
                 Difficulty = 3,

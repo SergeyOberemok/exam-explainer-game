@@ -22,6 +22,9 @@ namespace ExamCards.Exam
     /// </summary>
     public sealed class BoardRun
     {
+        /// <summary>The most crates a board holds; the layout is tested up to this many.</summary>
+        public const int MaxQuestions = 200;
+
         readonly IExamRound _round;
         readonly List<Question> _questions;
         readonly Dictionary<string, ExamSession> _sessions = new Dictionary<string, ExamSession>();
@@ -57,8 +60,8 @@ namespace ExamCards.Exam
         public bool IsComplete => AnsweredCount == Count;
 
         /// <summary>
-        /// Fills a board with up to <paramref name="target"/> questions: the round's first ones and then its next
-        /// batches. If a later batch fails, the board has what was loaded and <see cref="LoadError"/> says why.
+        /// Fills a board with up to <paramref name="target"/> questions (at most <see cref="MaxQuestions"/>): the
+        /// round's first ones and then its next batches. If a later batch fails, the board has what was loaded and <see cref="LoadError"/> says why.
         /// </summary>
         /// <exception cref="NoQuestionsException">The round has no questions.</exception>
         /// <exception cref="FormatException">One of the round's first questions is inconsistent.</exception>
@@ -69,6 +72,7 @@ namespace ExamCards.Exam
                 throw new ArgumentNullException(nameof(round));
             if (target < 1)
                 throw new ArgumentOutOfRangeException(nameof(target));
+            target = Math.Min(target, MaxQuestions);
 
             var questions = new List<Question>();
             var ids = new HashSet<string>();

@@ -15,6 +15,12 @@ namespace ExamCards.Exam.Tests
         // The fake transport completes immediately, so these never block.
         static T Run<T>(Task<T> task) => task.GetAwaiter().GetResult();
 
+        /// <summary>A round request as JsonUtility writes it: every filter, empty for "any".</summary>
+        static string RoundBody(int count, string section = "", string objective = "", string scenario = "",
+            string problem = "", string tag = "") =>
+            $"{{\"count\":{count},\"section\":\"{section}\",\"objective\":\"{objective}\",\"scenario\":\"{scenario}\","
+            + $"\"problem\":\"{problem}\",\"tag\":\"{tag}\"}}";
+
         static ApiQuestionService MakeService(FakeTransport transport, int count = 10) =>
             new ApiQuestionService(BaseUrl, count, timeoutSeconds: 7, transport, retryDelaySeconds: 0f);
 
@@ -28,7 +34,7 @@ namespace ExamCards.Exam.Tests
             var request = transport.Requests[0];
             Assert.AreEqual("POST", request.Method);
             Assert.AreEqual("http://api.test/v2/game/rounds", request.Url);
-            Assert.AreEqual("{\"count\":3}", request.Body);
+            Assert.AreEqual(RoundBody(3), request.Body);
             Assert.AreEqual(7, request.TimeoutSeconds);
             Assert.AreEqual(2, round.Questions.Count);
             Assert.AreEqual(2, round.FiftyFiftyCharges);
@@ -42,7 +48,96 @@ namespace ExamCards.Exam.Tests
 
             Run(MakeService(transport, count: 500).StartRoundAsync());
 
-            Assert.AreEqual($"{{\"count\":{ExamApiSettings.MaxQuestionCount}}}", transport.Requests[0].Body);
+            Assert.AreEqual(RoundBody(ExamApiSettings.MaxQuestionCount), transport.Requests[0].Body);
+        }
+
+        [TestCase(BoardFilter.Problem, "", "", "", "a-problem", "")]
+        [TestCase(BoardFilter.Chapter, "", "", "a-problem", "", "")]
+        [TestCase(BoardFilter.Objective, "", "a-problem", "", "", "")]
+        [TestCase(BoardFilter.Section, "a-problem", "", "", "", "")]
+        [TestCase(BoardFilter.Tag, "", "", "", "", "a-problem")]
+        public void StartBoardRound_SendsItsFilter(BoardFilter filter, string section, string objective,
+            string scenario, string problem, string tag)
+        {
+            var transport = new FakeTransport().Reply(201, GameQuestionMapperTests.RoundJson);
+
+            Run(MakeService(transport).StartRoundAsync(new BoardRequest(filter, "a-problem", 24)));
+
+            Assert.AreEqual(RoundBody(24, section, objective, scenario, problem, tag), transport.Requests[0].Body);
+        }
+
+        [Test]
+        public void StartBoardRound_AllQuestions_AsksForTheMostPerRequest_AndBatchesAsMany()
+        {
+            var transport = new FakeTransport()
+                .Reply(201, GameQuestionMapperTests.RoundJson)
+                .Reply(200, "{\"batch_index\":1,\"items\":[],\"remaining\":0}");
+
+            var round = Run(MakeService(transport, count: 3).StartRoundAsync(BoardRequest.All(BoardRequest.AllQuestions)));
+            Run(round.FetchMoreAsync());
+
+            Assert.AreEqual(RoundBody(ExamApiSettings.MaxQuestionCount), transport.Requests[0].Body);
+            StringAssert.Contains($"\"count\":{ExamApiSettings.MaxQuestionCount}", transport.Requests[1].Body);
+        }
+
+        [Test]
+        public void BoardOptions_ReadsEveryList_AndSurvivesAMissingOne()
+        {
+            var transport = new FakeTransport()
+                .Reply(200, "{\"items\":[{\"key\":\"p-two\",\"title\":\"Two\",\"order\":1,\"count\":2},"
+                    + "{\"key\":\"p-one\",\"title\":\"One\",\"order\":0,\"count\":3},"
+                    + "{\"key\":\"p-empty\",\"title\":\"Empty\",\"order\":2,\"count\":0}]}")
+                .Reply(200, "{\"company\":\"C\",\"chapters\":[{\"key\":\"support\",\"title\":\"Front Desk\",\"district\":\"D\",\"count\":5}]}")
+                .Reply(404, "{\"detail\":\"Not Found\"}")
+                .Reply(200, "{\"items\":[\"Domain 1: Agents\"]}")
+                .Reply(200, "{\"items\":[{\"key\":\"domain-1\",\"count\":4},{\"key\":\"Bad Tag\",\"count\":1}]}");
+
+            var options = Run(MakeService(transport).GetBoardOptionsAsync());
+
+            CollectionAssert.AreEqual(new[] { "http://api.test/v2/game/problems", "http://api.test/v2/game/story",
+                "http://api.test/v2/game/objectives", "http://api.test/v2/game/sections", "http://api.test/v2/game/tags" },
+                transport.Requests.Select(r => r.Url));
+            CollectionAssert.AreEqual(new[] { "p-one", "p-two" }, options.For(BoardFilter.Problem).Select(o => o.Value));
+            Assert.AreEqual("Front Desk", options.For(BoardFilter.Chapter).Single().Title);
+            Assert.IsEmpty(options.For(BoardFilter.Objective));
+            Assert.AreEqual("Domain 1: Agents", options.For(BoardFilter.Section).Single().Value);
+            CollectionAssert.AreEqual(new[] { "domain-1" }, options.For(BoardFilter.Tag).Select(o => o.Value));
+            Assert.AreEqual(5, options.Total);
+            // A missing route is the backend having no such list, not a failure to load it again.
+            Assert.IsTrue(options.IsComplete);
+            Assert.AreEqual(0, options.For(BoardFilter.Problem)[0].Order);
+        }
+
+        [Test]
+        public void BoardOptions_AFailedList_IsUnavailable_AndNotRetried()
+        {
+            var transport = new FakeTransport()
+                .Reply(503, "{\"detail\":\"Busy\"}")
+                .Reply(200, "{\"company\":\"C\",\"chapters\":[{\"key\":\"support\",\"title\":\"Front Desk\",\"count\":5}]}")
+                .Reply(200, "{\"items\":[]}")
+                .Reply(200, "{\"items\":[]}")
+                .Fail("Connection timed out");
+
+            var options = Run(MakeService(transport).GetBoardOptionsAsync());
+
+            Assert.AreEqual(5, transport.Requests.Count, "the lists are not retried");
+            Assert.IsFalse(options.IsComplete);
+            CollectionAssert.AreEquivalent(new[] { BoardFilter.Problem, BoardFilter.Tag }, options.Unavailable);
+            Assert.IsTrue(options.IsUnavailable(BoardFilter.Problem));
+            Assert.IsFalse(options.IsUnavailable(BoardFilter.Chapter));
+            Assert.AreEqual("Front Desk", options.For(BoardFilter.Chapter).Single().Title);
+        }
+
+        [Test]
+        public void BoardOptions_EveryListFailing_Throws()
+        {
+            var transport = new FakeTransport();
+            for (var i = 0; i < 5; i++)
+                transport.Reply(500, "{\"detail\":\"Down\"}");
+
+            var error = Assert.Throws<ApiException>(() => Run(MakeService(transport).GetBoardOptionsAsync()));
+            Assert.AreEqual(500, error.StatusCode);
+            Assert.AreEqual(5, transport.Requests.Count);
         }
 
         [Test]

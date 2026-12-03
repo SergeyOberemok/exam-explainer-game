@@ -9,8 +9,9 @@ using UnityEngine.Tilemaps;
 namespace ExamCards.Editor
 {
     /// <summary>
-    /// The scene side of the board, part of <see cref="PickOneSceneSetup"/>: the tile assets made from the board's
-    /// sprites, the <c>CrateBoard</c> object with its grid and tilemaps, and the camera behind the screen.
+    /// The scene side of the board, part of <see cref="PickOneSceneSetup"/>: the floor tile assets, the
+    /// <c>CrateBoard</c> object with its grid and floor tilemap, and the camera behind the screen. The crates are
+    /// UI Toolkit elements (<see cref="BoardView"/>), so an older scene's crate tilemap is removed.
     /// </summary>
     static class CrateBoardSetup
     {
@@ -34,10 +35,6 @@ namespace ExamCards.Editor
             var white = LoadSprite("white");
             var floorLight = GetOrCreateTile("floor-light", white, FloorLight);
             var floorDark = GetOrCreateTile("floor-dark", white, FloorDark);
-            var crate = GetOrCreateTile("crate", LoadSprite("crate-crate"), Color.white);
-            var sealedCrate = GetOrCreateTile("sealed", LoadSprite("crate-sealed"), Color.white);
-            var target = GetOrCreateTile("target", LoadSprite("crate-target"), Color.white);
-            var bonus = GetOrCreateTile("bonus", LoadSprite("crate-bonus"), Color.white);
             AssetDatabase.SaveAssets();
 
             var material = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
@@ -70,20 +67,17 @@ namespace ExamCards.Editor
             var gridObject = Child(root, "Grid");
             var grid = Get<Grid>(gridObject);
             var floor = Layer(gridObject, "Floor", material, 1);
-            var crates = Layer(gridObject, "Crates", material, 2);
+            var oldCrates = gridObject.transform.Find("Crates");
+            if (oldCrates != null)
+                UnityEngine.Object.DestroyImmediate(oldCrates.gameObject);
 
             var serialized = new SerializedObject(board);
             Assign(serialized, "_camera", camera);
             Assign(serialized, "_grid", grid);
             Assign(serialized, "_backing", backing);
             Assign(serialized, "_floor", floor);
-            Assign(serialized, "_crates", crates);
             Assign(serialized, "_floorLight", floorLight);
             Assign(serialized, "_floorDark", floorDark);
-            Assign(serialized, "_crateTile", crate);
-            Assign(serialized, "_sealedTile", sealedCrate);
-            Assign(serialized, "_targetTile", target);
-            Assign(serialized, "_bonusTile", bonus);
             serialized.ApplyModifiedPropertiesWithoutUndo();
             return board;
         }
