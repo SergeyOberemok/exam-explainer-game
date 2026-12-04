@@ -231,5 +231,142 @@ namespace ExamCards.Exam.Tests
             Assert.AreEqual(1, session.Score);
             Assert.AreEqual("The agent reaches the API.", session.CurrentReview.StoryLine);
         }
+
+        // ---------- multi-select ("Select TWO"): A and C are correct ----------
+
+        const string Q4 = "65f0000000000000000000a4";
+        const string RoundId = "65f000000000000000000001";
+
+        static ResumedRound ResumeMultiPicking() =>
+            Run(new ApiQuestionService("http://api.test", 10, 5,
+                    new FakeTransport().Reply(200, Contract("v2_round_state_multi_picking.json")), retryDelaySeconds: 0f)
+                .ResumeRoundAsync(RoundId));
+
+        static Question MultiQuestion() => ResumeMultiPicking().Round.Questions.Single();
+
+        static AnswerReview MultiReview(string name, int answer)
+        {
+            var review = GameQuestionMapper.ToReview(Parse<GameCardAnswerResultDto>(name), Q4, answer);
+            QuestionValidator.ValidateReview(MultiQuestion(), review);
+            return review;
+        }
+
+        [Test]
+        public void SingleAnswer_ListsItsOneCorrectAnswer_AndIsScored()
+        {
+            var review = GameQuestionMapper.ToReview(Parse<GameCardAnswerResultDto>("v2_answer.json"), Q1, 1);
+
+            Assert.AreEqual(1, RoundQuestion().PickCount);
+            Assert.IsTrue(review.IsScored);
+            CollectionAssert.AreEqual(new[] { 1 }, review.CorrectIndices);
+            CollectionAssert.AreEqual(new[] { 1 }, review.Picked);
+            Assert.IsTrue(review.IsCorrect);
+        }
+
+        [Test]
+        public void MultiSelect_FirstPick_IsPartial_WithTheHeldBackOutcomeOnly()
+        {
+            var review = MultiReview("v2_answer_multi_first_pick.json", 2);
+
+            Assert.AreEqual(2, MultiQuestion().PickCount);
+            Assert.IsFalse(review.IsScored);
+            Assert.AreEqual(-1, review.CorrectIndex);
+            Assert.IsEmpty(review.CorrectIndices);
+            CollectionAssert.AreEqual(new[] { 2 }, review.Picked);
+            Assert.IsTrue(review.IsCorrectAnswer(2));
+            Assert.IsEmpty(review.StoryLine);
+            var outcome = review.Resolution.Options.Single();
+            Assert.AreEqual(2, outcome.Index);
+            Assert.IsTrue(outcome.IsCorrect);
+            Assert.IsNotEmpty(outcome.Beats);
+            Assert.AreEqual("Reviews need to come before edits.", outcome.Finding);
+            Assert.IsEmpty(outcome.Consequence);
+        }
+
+        [Test]
+        public void MultiSelect_ScoringPick_BringsTheWholeKey_AndEveryOutcome()
+        {
+            var review = MultiReview("v2_answer_multi_scored.json", 1);
+
+            Assert.IsTrue(review.IsScored);
+            CollectionAssert.AreEqual(new[] { 0, 2 }, review.CorrectIndices);
+            CollectionAssert.AreEqual(new[] { 2, 1 }, review.CountedPicks);
+            Assert.IsFalse(review.IsCorrect, "C and B are not A and C");
+            Assert.AreEqual(4, review.Resolution.Options.Count, "the second correct verdict doesn't contradict the key");
+            Assert.IsEmpty(review.MisconceptionFor(0));
+            Assert.IsEmpty(review.MisconceptionFor(2));
+            Assert.IsNotEmpty(review.MisconceptionFor(1));
+            Assert.IsNotEmpty(review.StoryLine);
+            // A and C together meet every requirement.
+            Assert.IsTrue(review.Resolution.RequirementsMetBy(new[] { 0, 2 }).All(met => met));
+        }
+
+        [Test]
+        public void MultiSelect_LaterPick_KeepsTheScoredResult_AndSaysItIsSolved()
+        {
+            var review = MultiReview("v2_answer_multi_solved.json", 0);
+
+            CollectionAssert.AreEqual(new[] { 2, 1, 0 }, review.Picked);
+            CollectionAssert.AreEqual(new[] { 2, 1 }, review.CountedPicks);
+            Assert.IsFalse(review.IsCorrect, "later picks score nothing");
+            Assert.IsTrue(review.IsSolved);
+        }
+
+        [Test]
+        public void MultiSelect_ResumedWhilePicking_RestoresThePick()
+        {
+            var resumed = ResumeMultiPicking();
+
+            Assert.IsEmpty(resumed.Reviews);
+            Assert.IsFalse(resumed.Picks[Q4].IsScored);
+
+            var run = BoardRun.Restore(resumed, new[] { Q4 });
+            var session = run.Open(0);
+
+            Assert.AreEqual(CrateState.Picking, run.StateOf(0));
+            Assert.AreEqual(0, run.AnsweredCount);
+            CollectionAssert.AreEqual(new[] { 2 }, session.CurrentPicks);
+            Assert.AreEqual(1, session.PicksLeft);
+            Assert.IsFalse(session.CanEliminate, "no 50/50 once a card is picked");
+        }
+
+        [Test]
+        public void MultiSelect_FiftyFiftyAfterALostPick_CatchesUpWithThePick()
+        {
+            // The round recorded pick C, but its response was lost: the session doesn't know it.
+            var transport = new FakeTransport()
+                .Reply(200, Contract("v2_round_state_multi_picking.json"))
+                .Reply(409, Contract("error_already_answered.json"))
+                .Reply(200, Contract("v2_answer_multi_first_pick.json"));
+            var resumed = Run(new ApiQuestionService("http://api.test", 10, 5, transport, retryDelaySeconds: 0f)
+                .ResumeRoundAsync(RoundId));
+            var session = new ExamSession(resumed.Round);
+            Assert.IsTrue(session.CanEliminate);
+
+            Assert.IsFalse(Run(session.EliminateAsync()));
+
+            Assert.AreEqual("GET", transport.Requests[2].Method);
+            StringAssert.EndsWith("/answers/" + Q4, transport.Requests[2].Url);
+            CollectionAssert.AreEqual(new[] { 2 }, session.CurrentPicks);
+            Assert.IsFalse(session.IsCurrentAnswered);
+            Assert.IsFalse(session.CanEliminate);
+        }
+
+        [Test]
+        public void OldBackendAnswer_WithoutThePickFields_IsAScoredSingleAnswer()
+        {
+            // An answer from before multi-select: no correct_indices, picked, needed or scored.
+            const string json = "{\"question_id\":\"q1\",\"answer_index\":1,\"is_correct\":true,\"correct_index\":1,"
+                + "\"fifty_fifty_remaining\":2,\"correct_streak\":1,"
+                + "\"outcome\":{\"index\":1,\"verdict\":\"correct\",\"impact\":\"success\"},"
+                + "\"review\":{\"explanation\":\"\",\"feedbacks\":[\"a\",\"b\",\"c\"]}}";
+
+            var review = GameQuestionMapper.ToReview(JsonUtility.FromJson<GameCardAnswerResultDto>(json), "q1", 1);
+
+            Assert.IsTrue(review.IsScored);
+            Assert.AreEqual(1, review.Needed);
+            CollectionAssert.AreEqual(new[] { 1 }, review.CorrectIndices);
+            Assert.IsTrue(review.IsCorrect);
+        }
     }
 }

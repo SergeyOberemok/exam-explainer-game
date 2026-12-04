@@ -77,6 +77,9 @@
                             <ui:VisualElement name="difficultyChip" class="chip chip--peach-2 chip--raised is-hidden">
                                 <ui:Label name="difficultyLabel" enable-rich-text="false" class="chip__text" />
                             </ui:VisualElement>
+                            <ui:VisualElement name="pickChip" class="chip chip--gold chip--raised is-hidden">
+                                <ui:Label name="pickLabel" enable-rich-text="false" class="chip__text" />
+                            </ui:VisualElement>
                             <ui:VisualElement name="objectiveChip" class="chip chip--sand chip--raised is-hidden">
                                 <ui:Label name="objectiveLabel" enable-rich-text="false" class="chip__text" />
                             </ui:VisualElement>

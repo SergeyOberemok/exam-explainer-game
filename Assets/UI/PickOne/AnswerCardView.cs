@@ -13,6 +13,9 @@ namespace ExamCards.UI
         Wrong,
         Dimmed,
         Eliminated,
+
+        /// <summary>A correct answer of a multi-select question that the player didn't pick.</summary>
+        Missed,
     }
 
     /// <summary>
@@ -26,6 +29,7 @@ namespace ExamCards.UI
         const string WrongClass = "answer-card--wrong";
         const string DimmedClass = "answer-card--dimmed";
         const string EliminatedClass = "answer-card--eliminated";
+        const string MissedClass = "answer-card--missed";
         const string ImpactCardClass = "answer-card--impact-";
         const string ImpactChipClass = "card__impact--";
         const string HiddenClass = "is-hidden";
@@ -127,8 +131,10 @@ namespace ExamCards.UI
 
         /// <summary>
         /// Fills the card with what the answer leads to: the impact chip in the header and the story line on the
-        /// back. Without an outcome the back shows the source feedback. The rest (why, requirements, gaps) is in
-        /// the answer modal. A partial answer also tints the card. Doesn't touch the card's state.
+        /// back. Without an outcome the back shows the source feedback. A pick of a multi-select question that isn't
+        /// scored yet has a held-back outcome without its story line: the back then shows the strategy played out
+        /// (its beats, what it taught and where to look next). The rest (why, requirements, gaps) is in the answer
+        /// modal. A partial answer also tints the card. Doesn't touch the card's state.
         /// </summary>
         public void BindResolution(AnswerOutcome outcome)
         {
@@ -141,9 +147,33 @@ namespace ExamCards.UI
                 _impactChip.EnableInClassList(ImpactChipClass + name, on);
             }
             _impactLabel.text = outcome == null ? string.Empty : ImpactText(outcome.Impact);
-            _consequenceText.text = outcome?.Consequence ?? string.Empty;
+            _consequenceText.text = outcome == null ? string.Empty : BackText(outcome);
             UpdateReviewVisibility();
         }
+
+        /// <summary>The story line, or for a held-back outcome the play-out: beats, finding and next move.</summary>
+        static string BackText(AnswerOutcome outcome)
+        {
+            if (!string.IsNullOrEmpty(outcome.Consequence))
+                return outcome.Consequence;
+            var lines = new List<string>();
+            foreach (var beat in outcome.Beats)
+                lines.Add("• " + beat.Text);
+            if (!string.IsNullOrEmpty(outcome.Finding))
+                lines.Add(outcome.Finding);
+            if (!string.IsNullOrEmpty(outcome.NextMove))
+                lines.Add("Next: " + outcome.NextMove);
+            // Not played out yet: only the verdict, so the card never turns over to an empty face.
+            if (lines.Count == 0)
+                return outcome.IsCorrect ? HeldBackCorrectText : HeldBackWrongText;
+            return string.Join("\n", lines);
+        }
+
+        const string HeldBackCorrectText =
+            "One of the cards that answer it. The whole story comes once the question is scored.";
+
+        const string HeldBackWrongText =
+            "Not one of the cards that answer it. The whole story comes once the question is scored.";
 
         /// <summary>
         /// Sets the card's state. Once answered the card flips to its back after <paramref name="flipDelayMs"/>,
@@ -157,6 +187,7 @@ namespace ExamCards.UI
             _card.EnableInClassList(WrongClass, state == AnswerCardState.Wrong);
             _card.EnableInClassList(DimmedClass, state == AnswerCardState.Dimmed);
             _card.EnableInClassList(EliminatedClass, state == AnswerCardState.Eliminated);
+            _card.EnableInClassList(MissedClass, state == AnswerCardState.Missed);
             _state = state;
             UpdateReviewVisibility();
 
@@ -172,6 +203,7 @@ namespace ExamCards.UI
                 AnswerCardState.Correct => "Correct!",
                 AnswerCardState.Wrong => _outcome?.Impact == AnswerImpact.Partial ? "Partly works" : "Wrong",
                 AnswerCardState.Dimmed => "Not Selected",
+                AnswerCardState.Missed => "Missed",
                 _ => "Select Card",
             };
         }

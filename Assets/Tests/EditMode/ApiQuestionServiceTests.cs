@@ -19,7 +19,7 @@ namespace ExamCards.Exam.Tests
         static string RoundBody(int count, string section = "", string objective = "", string scenario = "",
             string problem = "", string tag = "") =>
             $"{{\"count\":{count},\"section\":\"{section}\",\"objective\":\"{objective}\",\"scenario\":\"{scenario}\","
-            + $"\"problem\":\"{problem}\",\"tag\":\"{tag}\"}}";
+            + $"\"problem\":\"{problem}\",\"tag\":\"{tag}\",\"assessment_type\":\"any\"}}";
 
         static ApiQuestionService MakeService(FakeTransport transport, int count = 10) =>
             new ApiQuestionService(BaseUrl, count, timeoutSeconds: 7, transport, retryDelaySeconds: 0f);
@@ -94,8 +94,9 @@ namespace ExamCards.Exam.Tests
 
             var options = Run(MakeService(transport).GetBoardOptionsAsync());
 
-            CollectionAssert.AreEqual(new[] { "http://api.test/v2/game/problems", "http://api.test/v2/game/story",
-                "http://api.test/v2/game/objectives", "http://api.test/v2/game/sections", "http://api.test/v2/game/tags" },
+            // The counts are of every kind of question, as the rounds serve them.
+            CollectionAssert.AreEqual(new[] { "problems", "story", "objectives", "sections", "tags" }
+                    .Select(list => $"http://api.test/v2/game/{list}?assessment_type=any"),
                 transport.Requests.Select(r => r.Url));
             CollectionAssert.AreEqual(new[] { "p-one", "p-two" }, options.For(BoardFilter.Problem).Select(o => o.Value));
             Assert.AreEqual("Front Desk", options.For(BoardFilter.Chapter).Single().Title);
@@ -273,7 +274,7 @@ namespace ExamCards.Exam.Tests
             var request = transport.Requests[0];
             Assert.AreEqual("POST", request.Method);
             Assert.AreEqual("http://api.test/v2/search/game-questions", request.Url);
-            Assert.AreEqual("{\"q\":\"a&b c/d \\\"x\\\"\",\"limit\":3}", request.Body);
+            Assert.AreEqual("{\"q\":\"a&b c/d \\\"x\\\"\",\"limit\":3,\"assessment_type\":\"any\"}", request.Body);
             Assert.AreEqual(new[] { "s1", "s2" }, new[] { results[0].Id, results[1].Id });
             CollectionAssert.AreEqual(new[] { "A", "B" }, results[0].Answers);
             // v2 search results are whole cards, cast included.
@@ -287,7 +288,7 @@ namespace ExamCards.Exam.Tests
             var service = new ApiQuestionService(BaseUrl, 10, 7, transport, searchLimit: 500);
 
             Assert.AreEqual(0, Run(service.SearchAsync("caching")).Count);
-            StringAssert.EndsWith($",\"limit\":{ExamApiSettings.MaxSearchLimit}}}", transport.Requests[0].Body);
+            StringAssert.Contains($",\"limit\":{ExamApiSettings.MaxSearchLimit},", transport.Requests[0].Body);
         }
 
         [Test]

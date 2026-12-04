@@ -59,8 +59,20 @@ namespace ExamCards.Exam.Api
         public async Task<FiftyFiftyResult> EliminateAsync(string questionId, CancellationToken cancellationToken = default)
         {
             var request = new GameFiftyFiftyRequestDto { question_id = questionId };
-            var result = await _client.PostAsync<GameFiftyFiftyResultDto>(_roundPath + "/fifty-fifty", request, true,
-                cancellationToken);
+            GameFiftyFiftyResultDto result;
+            try
+            {
+                result = await _client.PostAsync<GameFiftyFiftyResultDto>(_roundPath + "/fifty-fifty", request, true,
+                    cancellationToken);
+            }
+            catch (ApiException e) when (e.Code == ApiErrorCodes.AlreadyAnswered)
+            {
+                // An answer or pick reached the server but its response was lost, so 50/50 is refused: hand back what
+                // it recorded, so the question catches up instead of refusing every 50/50.
+                var recorded = await _client.GetAsync<GameCardAnswerResultDto>(
+                    _roundPath + "/answers/" + Uri.EscapeDataString(questionId), cancellationToken);
+                throw new AlreadyAnsweredException(questionId, GameQuestionMapper.ToReview(recorded, questionId, null), e);
+            }
             return GameQuestionMapper.ToFiftyFifty(result, questionId);
         }
 

@@ -488,6 +488,12 @@
     background-color: var(--pink);
 }
 
+/* A multi-select question with some cards picked: not answered yet, so the crate doesn't fade. */
+.board__badge--picking {
+    color: var(--sand-ink);
+    background-color: var(--gold);
+}
+
 .board__hover {
     position: absolute;
     border-width: 3px;
@@ -699,8 +705,23 @@
 
 .board__grid--tiny .crate__icon,
 .board__grid--tiny .crate__title,
-.board__grid--tiny .crate__bar {
+.board__grid--tiny .crate__bar,
+.board__grid--tiny .crate__picks {
     display: none;
+}
+
+/* "x2" in a crate's top-left corner (the top-right one is the domain's): the question takes that many cards. */
+.crate__picks {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    padding: 0 2px;
+    font-size: 8px;
+    -unity-font-style: bold;
+    color: var(--sand-ink);
+    background-color: var(--gold);
+    border-width: 1px;
+    border-color: var(--ink);
 }
 
 .board__grid--tiny .crate__corner {
@@ -1336,7 +1357,8 @@
     height: 20px;
 }
 
-.answer-card--correct .card__icon { background-color: var(--mint); }
+.answer-card--correct .card__icon,
+.answer-card--missed .card__icon { background-color: var(--mint); }
 .answer-card--correct .hero-icon__image { -unity-background-image-tint-color: var(--latin); }
 .answer-card--wrong .card__icon { background-color: var(--pink); }
 .answer-card--dimmed .hero-icon__image,
@@ -1598,11 +1620,26 @@
     opacity: 1;
 }
 
+/* A correct answer of a multi-select question the player didn't pick: correct, but not earned. */
+.answer-card--missed > .card__box {
+    border-color: var(--mint);
+}
+
+.answer-card--missed .select-button {
+    background-color: var(--mint-soft);
+}
+
+.answer-card--missed .select-button__text {
+    color: var(--mint-ink);
+}
+
 .answer-card--correct .icon--select,
 .answer-card--wrong .icon--select,
-.answer-card--dimmed .icon--select {
+.answer-card--dimmed .icon--select,
+.answer-card--missed .icon--select {
     display: none;
 }
+
 
 /* ---------- bottom HUD ---------- */
 

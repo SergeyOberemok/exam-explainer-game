@@ -219,6 +219,14 @@ namespace ExamCards.UI
             EntityIcons.Show(icon, question.Icon);
             body.Add(icon);
 
+            // A multi-select question says up front how many cards answer it.
+            if (question.IsMultiSelect)
+            {
+                var picks = new Label("\u00d7" + question.PickCount) { pickingMode = PickingMode.Ignore, enableRichText = false };
+                picks.AddToClassList("crate__picks");
+                body.Add(picks);
+            }
+
             var title = new Label(QuestionLead.TitleFor(question)) { pickingMode = PickingMode.Ignore, enableRichText = false };
             title.AddToClassList("crate__title");
             body.Add(title);
@@ -241,14 +249,24 @@ namespace ExamCards.UI
             return (crate, badge);
         }
 
-        /// <summary>An opened crate fades, with a badge saying how it went.</summary>
+        /// <summary>
+        /// An answered crate fades, with a badge saying how it went; one with cards picked but not scored keeps its
+        /// colour, with a PICKING badge.
+        /// </summary>
         static void SetState(VisualElement crate, Label badge, CrateState state)
         {
-            crate.EnableInClassList("crate--opened", state != CrateState.Unopened);
+            crate.EnableInClassList("crate--opened", state is CrateState.Right or CrateState.Wrong);
             badge.EnableInClassList(HiddenClass, state == CrateState.Unopened);
             badge.EnableInClassList("board__badge--right", state == CrateState.Right);
             badge.EnableInClassList("board__badge--wrong", state == CrateState.Wrong);
-            badge.text = state == CrateState.Right ? "✓ RIGHT" : state == CrateState.Wrong ? "✗ WRONG" : string.Empty;
+            badge.EnableInClassList("board__badge--picking", state == CrateState.Picking);
+            badge.text = state switch
+            {
+                CrateState.Right => "✓ RIGHT",
+                CrateState.Wrong => "✗ WRONG",
+                CrateState.Picking => "PICKING",
+                _ => string.Empty,
+            };
         }
 
         static VisualElement Element(params string[] classes)

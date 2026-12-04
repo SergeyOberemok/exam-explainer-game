@@ -36,11 +36,14 @@ namespace ExamCards.Exam.Api
             return ToQuestions(batch.items, "returned");
         }
 
-        /// <returns>A read-back round's questions, the reviews of the answered ones and what 50/50 removed.</returns>
+        /// <returns>
+        /// A read-back round's questions, the reviews of the answered ones, what 50/50 removed, and the partial
+        /// reviews of the multi-select questions picked but not scored yet.
+        /// </returns>
         /// <exception cref="FormatException">The state is for another round, or inconsistent.</exception>
         public static (IReadOnlyList<Question> Questions, IReadOnlyDictionary<string, AnswerReview> Reviews,
-            IReadOnlyDictionary<string, IReadOnlyList<int>> Eliminated) BuildRoundState(GameRoundStateDto state,
-            string roundId)
+            IReadOnlyDictionary<string, IReadOnlyList<int>> Eliminated, IReadOnlyDictionary<string, AnswerReview> Picks)
+            BuildRoundState(GameRoundStateDto state, string roundId)
         {
             if (state == null || state.round_id != roundId)
                 throw new FormatException($"Round {roundId}: the response is for round {state?.round_id}.");
@@ -57,7 +60,22 @@ namespace ExamCards.Exam.Api
                 var id = answer?.question_id;
                 if (id == null || !ids.Contains(id) || reviews.ContainsKey(id))
                     throw new FormatException($"Round {roundId}: an answer for question {id} doesn't fit the round.");
-                reviews.Add(id, ToReview(answer, id, null));
+                var review = ToReview(answer, id, null);
+                if (!review.IsScored)
+                    throw new FormatException($"Round {roundId}: the answer for question {id} isn't scored.");
+                reviews.Add(id, review);
+            }
+
+            var picks = new Dictionary<string, AnswerReview>();
+            foreach (var pick in state.picks ?? Array.Empty<GameCardAnswerResultDto>())
+            {
+                var id = pick?.question_id;
+                if (id == null || !ids.Contains(id) || reviews.ContainsKey(id) || picks.ContainsKey(id))
+                    throw new FormatException($"Round {roundId}: a pick for question {id} doesn't fit the round.");
+                var review = ToReview(pick, id, null);
+                if (review.IsScored)
+                    throw new FormatException($"Round {roundId}: the pick for question {id} is scored.");
+                picks.Add(id, review);
             }
 
             var eliminated = new Dictionary<string, IReadOnlyList<int>>();
@@ -68,7 +86,7 @@ namespace ExamCards.Exam.Api
                     throw new FormatException($"Round {roundId}: a 50/50 for question {id} doesn't fit the round.");
                 eliminated.Add(id, removed.eliminated_indices ?? Array.Empty<int>());
             }
-            return (questions, reviews, eliminated);
+            return (questions, reviews, eliminated, picks);
         }
 
         /// <returns>The search results in their order.</returns>
@@ -119,6 +137,8 @@ namespace ExamCards.Exam.Api
                 Objectives = ToObjectives(card.objectives),
                 Requirements = CleanList(card.requirements),
                 Difficulty = card.difficulty >= 1 && card.difficulty <= 3 ? card.difficulty : 0,
+                // Decides play, so the validator checks it; JsonUtility gives 1 (the field's default) when missing.
+                PickCount = card.pick_count,
                 // Like objectives, the story only describes a question: a bad key is dropped, never fatal.
                 Scenario = EntityIconResolver.CleanKey(card.scenario) ?? string.Empty,
                 Stage = EntityIconResolver.CleanKey(card.stage) ?? string.Empty,
@@ -386,6 +406,13 @@ namespace ExamCards.Exam.Api
         }
 
         /// <param name="answerIndex">The answer sent; null for a recorded answer, which may be any.</param>
+        /// <remarks>
+        /// A multi-select result (<c>needed</c> &gt; 1) is partial before its scoring pick: no key, only which picked
+        /// cards are correct and their held-back outcomes. <see cref="QuestionValidator.ValidateReview"/> checks
+        /// <c>needed</c> against the question's own <see cref="Question.PickCount"/>, so a response can't turn a
+        /// question into another kind; JsonUtility reads an older backend's result (no <c>needed</c>, no
+        /// <c>scored</c>) as a scored single answer, from the fields' defaults.
+        /// </remarks>
         /// <exception cref="FormatException">The response is for another answer, incomplete, or contradicts itself.</exception>
         public static AnswerReview ToReview(GameCardAnswerResultDto result, string questionId, int? answerIndex)
         {
@@ -393,8 +420,54 @@ namespace ExamCards.Exam.Api
                 throw new FormatException($"Question {questionId}: the answer response is empty.");
             if (result.question_id != questionId || (answerIndex.HasValue && result.answer_index != answerIndex.Value))
                 throw new FormatException($"Question {questionId}: the answer response is for question {result.question_id}, answer {result.answer_index}.");
-            if (result.is_correct != (result.correct_index == result.answer_index))
-                throw new FormatException($"Question {questionId}: the answer response contradicts itself about the correct answer.");
+
+            var needed = Math.Max(1, result.needed);
+            var picked = result.picked ?? Array.Empty<int>();
+            HashSet<int> correct;
+            if (needed == 1)
+            {
+                if (result.is_correct != (result.correct_index == result.answer_index))
+                    throw new FormatException($"Question {questionId}: the answer response contradicts itself about the correct answer.");
+                if (result.correct_indices is { Length: > 0 } listed
+                    && (listed.Length != 1 || listed[0] != result.correct_index))
+                    throw new FormatException($"Question {questionId}: the correct answers contradict the correct answer.");
+                correct = new HashSet<int> { result.correct_index };
+            }
+            else if (!result.scored)
+            {
+                var found = result.found ?? Array.Empty<int>();
+                if (result.correct_index != -1 || result.correct_indices is { Length: > 0 })
+                    throw new FormatException($"Question {questionId}: an unscored pick carries the key.");
+                if (!picked.Contains(result.answer_index) || found.Any(i => !picked.Contains(i))
+                    || result.is_correct != found.Contains(result.answer_index))
+                    throw new FormatException($"Question {questionId}: the pick response contradicts itself.");
+                // QuestionValidator.ValidateReview checks the picks against the question.
+                return new AnswerReview
+                {
+                    AnsweredIndex = result.answer_index,
+                    CorrectIndex = -1,
+                    IsScored = false,
+                    Needed = needed,
+                    Picked = picked,
+                    Found = found,
+                    FiftyFiftyRemaining = result.fifty_fifty_remaining >= 0 ? result.fifty_fifty_remaining : (int?)null,
+                    CorrectStreak = result.correct_streak >= 0 ? result.correct_streak : (int?)null,
+                    Review = new PromptReview { Explanation = string.Empty },
+                    Resolution = new Resolution { Options = ToOutcomes(result, new HashSet<int>(found)) },
+                };
+            }
+            else
+            {
+                var listed = result.correct_indices ?? Array.Empty<int>();
+                correct = new HashSet<int>(listed);
+                if (listed.Length != needed || correct.Count != needed || !correct.Contains(result.correct_index))
+                    throw new FormatException($"Question {questionId}: the correct answers don't fit a question that takes {needed}.");
+                var counted = picked.Take(needed).ToArray();
+                if (counted.Length != needed || !picked.Contains(result.answer_index))
+                    throw new FormatException($"Question {questionId}: a scored answer without its picks.");
+                if (result.is_correct != correct.SetEquals(counted))
+                    throw new FormatException($"Question {questionId}: the answer response contradicts itself about the correct answers.");
+            }
             // JsonUtility fills a missing field with its default (correct_index 0, empty review) instead of failing,
             // and every playable question has at least two answers, so an empty feedback list means a missing review.
             if (result.review?.feedbacks == null || result.review.feedbacks.Length == 0)
@@ -406,13 +479,16 @@ namespace ExamCards.Exam.Api
                 AnswerRequirements = CleanList(result.answer_requirements),
                 // The cast isn't in the answer; the question's own flow already had its refs cleaned.
                 Flow = ToFlow(result.resolution_flow, null),
-                Options = ToOutcomes(result),
+                Options = ToOutcomes(result, correct),
                 Rule = result.rule?.Trim() ?? string.Empty,
             };
             return new AnswerReview
             {
                 AnsweredIndex = result.answer_index,
                 CorrectIndex = result.correct_index,
+                CorrectIndices = correct.OrderBy(i => i).ToArray(),
+                Needed = needed,
+                Picked = picked,
                 FiftyFiftyRemaining = result.fifty_fifty_remaining >= 0 ? result.fifty_fifty_remaining : (int?)null,
                 CorrectStreak = result.correct_streak >= 0 ? result.correct_streak : (int?)null,
                 Review = new PromptReview
@@ -428,10 +504,11 @@ namespace ExamCards.Exam.Api
         /// <summary>
         /// Every answer's outcome, or only the answer's own from a backend that sends no list. Drops outcomes with
         /// a negative or repeated index or an unknown verdict, and all of them if a verdict contradicts
-        /// <c>correct_index</c>: reasons that disagree with the key would mislead. One for an answer the
-        /// question doesn't have is harmless, since the screen asks by index.
+        /// <paramref name="correct"/> (the correct answers; the correct picks of a partial result): reasons that
+        /// disagree with the key would mislead. One for an answer the question doesn't have is harmless, since the
+        /// screen asks by index.
         /// </summary>
-        static IReadOnlyList<AnswerOutcome> ToOutcomes(GameCardAnswerResultDto result)
+        static IReadOnlyList<AnswerOutcome> ToOutcomes(GameCardAnswerResultDto result, HashSet<int> correct)
         {
             var dtos = result.outcomes != null && result.outcomes.Length > 0
                 ? result.outcomes
@@ -452,7 +529,7 @@ namespace ExamCards.Exam.Api
                     isCorrect = false;
                 else
                     continue;
-                if (isCorrect != (dto.index == result.correct_index))
+                if (isCorrect != correct.Contains(dto.index))
                     return Array.Empty<AnswerOutcome>();
                 outcomes.Add(new AnswerOutcome
                 {

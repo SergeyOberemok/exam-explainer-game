@@ -191,7 +191,8 @@ namespace ExamCards.Exam.Tests
             var run = Run(BoardRun.LoadAsync(round, request.Target));
 
             Assert.AreEqual(MockQuestionService.BatchSize, round.Questions.Count);
-            Assert.AreEqual(5, run.Count);
+            // Five single-answer samples and one multi-select one.
+            Assert.AreEqual(6, run.Count);
         }
 
         [Test]
@@ -212,7 +213,7 @@ namespace ExamCards.Exam.Tests
                 options.For(BoardFilter.Problem).Select(o => o.Value));
             Assert.IsTrue(options.For(BoardFilter.Problem).All(o => o.Count == 2));
             Assert.AreEqual(2, options.For(BoardFilter.Tag).Single(o => o.Value == "web").Count);
-            Assert.AreEqual(5, options.Total);
+            Assert.AreEqual(6, options.Total);
         }
     }
 }

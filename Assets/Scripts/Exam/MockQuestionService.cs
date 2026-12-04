@@ -119,7 +119,8 @@ namespace ExamCards.Exam
             new AnswerTool { Index = index, Text = text, Label = label, Icon = icon, ComponentRefs = components };
 
         static AnswerOutcome Outcome(int index, bool correct, AnswerImpact impact, string consequence, string reason,
-            string misconception = "", string[] meets = null, string[] gaps = null) =>
+            string misconception = "", string[] meets = null, string[] gaps = null, PlayoutBeat[] beats = null,
+            string finding = "", string nextMove = "") =>
             new AnswerOutcome
             {
                 Index = index,
@@ -130,7 +131,12 @@ namespace ExamCards.Exam
                 Misconception = misconception,
                 SupportedRequirements = meets ?? Array.Empty<string>(),
                 Gaps = gaps ?? Array.Empty<string>(),
+                Beats = beats ?? Array.Empty<PlayoutBeat>(),
+                Finding = finding,
+                NextMove = nextMove,
             };
+
+        static PlayoutBeat Beat(PlayoutBeatKind kind, string text) => new PlayoutBeat { Kind = kind, Text = text };
 
         static FlowNode Node(string id, FlowNodeType type, string label, bool isQuestion = false, bool added = false,
             string[] refs = null) =>
@@ -163,6 +169,9 @@ namespace ExamCards.Exam
             public AnswerTool[] Tools;
             public DecisionFlow Flow = DecisionFlow.Empty;
             public int Correct;
+
+            /// <summary>Every correct answer of a multi-select question; null for a single answer (<see cref="Correct"/>).</summary>
+            public int[] CorrectAll;
             public string[] Feedbacks;
             public string Explanation;
             public string[] Requirements = Array.Empty<string>();
@@ -194,6 +203,7 @@ namespace ExamCards.Exam
                 Objectives = sample.Objectives,
                 Requirements = sample.Requirements ?? Array.Empty<string>(),
                 Difficulty = sample.Difficulty,
+                PickCount = sample.CorrectAll?.Length ?? 1,
                 Scenario = SampleScenario,
                 Stage = sample.Stage,
                 Beat = sample.Beat,
@@ -207,7 +217,8 @@ namespace ExamCards.Exam
             },
             Review = new AnswerReview
             {
-                CorrectIndex = sample.Correct,
+                CorrectIndex = sample.CorrectAll?[0] ?? sample.Correct,
+                CorrectIndices = sample.CorrectAll ?? new[] { sample.Correct },
                 Review = new PromptReview { Explanation = sample.Explanation, Feedbacks = sample.Feedbacks },
                 Resolution = new Resolution
                 {
@@ -439,8 +450,94 @@ namespace ExamCards.Exam
             };
         }
 
+        const string Q6OutOfLogs = "Keeps the key out of the build logs";
+        const string Q6OutOfRepo = "Keeps the key out of the repository";
+
         static IEnumerable<KeyedQuestion> BuildExtraQuestions()
         {
+            // A multi-select question ("Select TWO"), played one pick at a time.
+            yield return Make(new Sample
+            {
+                Id = "q6",
+                Tags = new[] { "sample/secrets" },
+                Section = "Sample: Delivery",
+                Objectives = new[] { "sample-secrets" },
+                Difficulty = 2,
+                Stage = "build",
+                Beat = "The deploy job needs a key, and the last one turned up in a pasted log.",
+                Icon = "security",
+                Text = "SCENARIO: A CI pipeline deploys the sample service with a deploy key. Last month the key showed up in a build log shared in a chat. QUESTION: Which TWO practices keep the deploy key secret? (Select TWO)",
+                Briefing = new[]
+                {
+                    Part(PartRole.Context, "A CI pipeline deploys the sample service with a deploy key.", "e1", "e2"),
+                    Part(PartRole.Problem, "Last month the key showed up in a build log shared in a chat.", "e2", "e3"),
+                },
+                Ask = Part(PartRole.Ask, "Which TWO practices keep the deploy key secret? (Select TWO)", "e2"),
+                Cast = new[]
+                {
+                    Member("e1", "CI Pipeline", CastType.System, "workflow"),
+                    Member("e2", "Deploy Key", CastType.Artifact, "security"),
+                    Member("e3", "Build Log", CastType.Artifact, "log"),
+                    Member("e4", "Secrets Manager", CastType.ExternalService, "credential", scene: false),
+                },
+                Tools = new[]
+                {
+                    Tool(0, "Store the key as a masked CI secret", "Mask it in the CI settings", "security", "e1", "e2"),
+                    Tool(1, "Print the key once at the start of the job to check it loaded", "Check it in the log", "log", "e3"),
+                    Tool(2, "Fetch the key at run time from a secrets manager", "Fetch it when needed", "credential", "e4"),
+                    Tool(3, "Commit the key to a private repository", "Keep it next to the code", "repository"),
+                },
+                CorrectAll = new[] { 0, 2 },
+                Feedbacks = new[]
+                {
+                    "A masked secret is never written to the log, even when a step echoes it.",
+                    "Printing the key is exactly how it reached the shared log.",
+                    "A secrets manager hands the key over only when the job runs, so it lives nowhere else.",
+                    "A private repository is still copied to every clone and every fork.",
+                },
+                Explanation = "Keep a secret out of both the logs and the code: mask it in CI, and fetch it at run time from a secrets manager.",
+                Requirements = new[] { Q6OutOfLogs, Q6OutOfRepo },
+                Outcomes = new[]
+                {
+                    Outcome(0, true, AnswerImpact.Success, "The next log shows *** where the key was.",
+                        "CI masks a registered secret in every line it writes.", meets: new[] { Q6OutOfLogs, Q6OutOfRepo },
+                        beats: new[]
+                        {
+                            Beat(PlayoutBeatKind.Action, "The team registers the key as a masked secret."),
+                            Beat(PlayoutBeatKind.Signal, "The deploy log prints *** where a step echoes it."),
+                        },
+                        finding: "The log can't leak what CI never writes.", nextMove: "Check where else the key lives."),
+                    Outcome(1, false, AnswerImpact.Failure, "The key is in the log again by lunch.",
+                        "A printed key is in every copy of the log.", "Printing a secret once is harmless.",
+                        meets: new[] { Q6OutOfRepo }, gaps: new[] { Q6OutOfLogs },
+                        beats: new[]
+                        {
+                            Beat(PlayoutBeatKind.Action, "The job prints the key to show it loaded."),
+                            Beat(PlayoutBeatKind.Signal, "The key appears in plain text in the build log."),
+                        },
+                        finding: "Every line of the log is shared.", nextMove: "Look at what reaches the log."),
+                    Outcome(2, true, AnswerImpact.Success, "The key exists only while the job runs.",
+                        "A secrets manager hands it over at run time and nowhere else.", meets: new[] { Q6OutOfLogs, Q6OutOfRepo },
+                        beats: new[]
+                        {
+                            Beat(PlayoutBeatKind.Action, "The job asks the secrets manager for the key."),
+                            Beat(PlayoutBeatKind.Effect, "No file in the repository holds it any more."),
+                            Beat(PlayoutBeatKind.Signal, "The audit trail lists each job that fetched it."),
+                        },
+                        finding: "A key fetched when needed is stored nowhere else.", nextMove: "Check what the log shows."),
+                    Outcome(3, false, AnswerImpact.Partial, "The log is clean, but every clone now has the key.",
+                        "A repository is copied to every clone and fork.", "A private repository keeps a secret safe.",
+                        meets: new[] { Q6OutOfLogs }, gaps: new[] { Q6OutOfRepo },
+                        beats: new[]
+                        {
+                            Beat(PlayoutBeatKind.Action, "The key is committed next to the code."),
+                            Beat(PlayoutBeatKind.Signal, "A new laptop clones the repository, key included."),
+                        },
+                        finding: "Code travels further than the team.", nextMove: "Look at who has a copy."),
+                },
+                Rule = "A secret belongs neither in the logs nor in the code.",
+            });
+
             yield return Make(new Sample
             {
                 Id = "q4",

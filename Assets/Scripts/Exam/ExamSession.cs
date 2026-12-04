@@ -7,15 +7,25 @@ namespace ExamCards.Exam
 {
     public readonly struct AnswerResult
     {
-        public AnswerResult(bool isCorrect, int correctIndex, int answeredIndex)
+        public AnswerResult(bool isCorrect, int correctIndex, int answeredIndex, bool isScored = true)
         {
             IsCorrect = isCorrect;
             CorrectIndex = correctIndex;
             AnsweredIndex = answeredIndex;
+            IsScored = isScored;
         }
 
+        /// <summary>
+        /// Once scored, whether the question was answered correctly. Before the scoring pick of a multi-select
+        /// question, whether the card just picked is one of the correct ones.
+        /// </summary>
         public bool IsCorrect { get; }
+
+        /// <summary>The first correct answer; -1 before a multi-select question is scored.</summary>
         public int CorrectIndex { get; }
+
+        /// <summary>False after a pick that didn't score a multi-select question yet.</summary>
+        public bool IsScored { get; }
 
         /// <summary>The answer that counted: the one picked, or an earlier one the round had already recorded.</summary>
         public int AnsweredIndex { get; }
@@ -42,8 +52,21 @@ namespace ExamCards.Exam
     /// </summary>
     public sealed class ExamSession
     {
-        /// <summary>How many wrong answers a 50/50 removes.</summary>
+        /// <summary>How many wrong answers a 50/50 removes from a single-answer question.</summary>
         public const int EliminatedPerUse = 2;
+
+        /// <returns>
+        /// How many wrong answers a 50/50 removes from <paramref name="question"/>, as the round does it:
+        /// <see cref="EliminatedPerUse"/> from a single-answer question with that many wrong ones, half the wrong ones
+        /// (rounded down) from a multi-select question, so the correct ones are never all that is left; 0 when none.
+        /// </returns>
+        public static int EliminatesFor(Question question)
+        {
+            var wrong = question.Answers.Count - question.PickCount;
+            if (!question.IsMultiSelect)
+                return wrong >= EliminatedPerUse ? EliminatedPerUse : 0;
+            return Math.Max(0, wrong / 2);
+        }
 
         /// <summary>How many 50/50 uses a round starts with, and the most it holds.</summary>
         public const int DefaultFiftyFiftyCharges = 3;
@@ -59,6 +82,9 @@ namespace ExamCards.Exam
 
         // By question id, because a question skipped by PlayNowAsync keeps what 50/50 removed from it.
         readonly Dictionary<string, HashSet<int>> _eliminated = new Dictionary<string, HashSet<int>>();
+
+        // The latest partial review of each multi-select question picked but not scored yet, by question id.
+        readonly Dictionary<string, AnswerReview> _pickReviews = new Dictionary<string, AnswerReview>();
 
         // Set once the round returned no new questions.
         bool _exhausted;
@@ -101,10 +127,40 @@ namespace ExamCards.Exam
         public bool IsEliminated(int optionIndex) =>
             _eliminated.TryGetValue(Current.Id, out var eliminated) && eliminated.Contains(optionIndex);
 
-        /// <summary>True if 50/50 can be used on the current question right now.</summary>
+        /// <summary>True if 50/50 can be used on the current question right now (never once a card is picked).</summary>
         public bool CanEliminate =>
             !IsBusy && !IsFinished && !IsCurrentAnswered && !IsCurrentEliminated && FiftyFiftyRemaining > 0
-            && Current.Answers.Count - 1 >= EliminatedPerUse;
+            && CurrentPickReview == null && EliminatesFor(Current) >= 1;
+
+        /// <summary>
+        /// The latest partial review of the current multi-select question while it has picks but isn't scored; null
+        /// otherwise. It says which picked cards are correct and carries their held-back outcomes.
+        /// </summary>
+        public AnswerReview CurrentPickReview =>
+            !IsCurrentAnswered && _pickReviews.TryGetValue(Current.Id, out var review) ? review : null;
+
+        /// <summary>The cards picked for the current question, in order: the round's list.</summary>
+        public IReadOnlyList<int> CurrentPicks =>
+            CurrentReview?.Picked ?? CurrentPickReview?.Picked ?? (IReadOnlyList<int>)Array.Empty<int>();
+
+        public bool IsPicked(int optionIndex)
+        {
+            foreach (var pick in CurrentPicks)
+            {
+                if (pick == optionIndex)
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>How many more cards the current question takes before it is scored (0 once answered).</summary>
+        public int PicksLeft => IsCurrentAnswered ? 0 : Math.Max(0, Current.PickCount - CurrentPicks.Count);
+
+        /// <summary>
+        /// True if the current question is answered correctly: every counted pick is a correct answer (a single
+        /// answer: the one that counts is the correct one). False while unanswered.
+        /// </summary>
+        public bool IsCurrentCorrect { get; private set; }
 
         /// <summary>Lives left. The exam ends after the current question when this reaches 0.</summary>
         public int Lives { get; private set; } = MaxLives;
@@ -129,10 +185,14 @@ namespace ExamCards.Exam
         public int AnsweredCount => CurrentIndex + (IsCurrentAnswered ? 1 : 0);
 
         /// <summary>
-        /// Answers the current question. If the request fails, nothing changes and the player can answer again.
+        /// Answers the current question, or picks one card of a multi-select one: until the picks reach
+        /// <see cref="Question.PickCount"/> the result is not scored (<see cref="AnswerResult.IsScored"/> false) and the
+        /// question stays unanswered, with the pick in <see cref="CurrentPicks"/>. The round's list of picks always
+        /// wins, so a pick whose response was lost still shows. If the request fails, nothing changes and the player
+        /// can answer again.
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">No such option.</exception>
-        /// <exception cref="InvalidOperationException">Already answered, eliminated, finished, or busy.</exception>
+        /// <exception cref="InvalidOperationException">Already answered or picked, eliminated, finished, or busy.</exception>
         /// <exception cref="FormatException">The round returned a review that doesn't fit the question.</exception>
         public async Task<AnswerResult> AnswerAsync(int optionIndex, CancellationToken cancellationToken = default)
         {
@@ -143,6 +203,8 @@ namespace ExamCards.Exam
                 throw new InvalidOperationException("The exam is finished.");
             if (IsCurrentAnswered)
                 throw new InvalidOperationException("The current question has already been answered.");
+            if (IsPicked(optionIndex))
+                throw new InvalidOperationException("That card has already been picked.");
             if (IsEliminated(optionIndex))
                 throw new InvalidOperationException("That answer was eliminated by 50/50.");
             if (IsBusy)
@@ -160,23 +222,59 @@ namespace ExamCards.Exam
             }
             QuestionValidator.ValidateReview(question, review);
 
-            // Normally the pick; after a lost response, the answer the round recorded first.
-            var answered = review.AnsweredIndex ?? optionIndex;
             // The round counts the streak and gives charges back; its numbers win.
             if (review.FiftyFiftyRemaining is int charges)
                 FiftyFiftyRemaining = Math.Max(0, charges);
+            if (!review.IsScored)
+            {
+                Pick(question, review);
+                return new AnswerResult(review.IsCorrectAnswer(optionIndex), -1, optionIndex, isScored: false);
+            }
+
+            // Normally the pick; after a lost response, the answer the round recorded first. On a multi-select
+            // question, the first counted pick.
+            var answered = Counted(question, review, optionIndex);
             var isCorrect = Record(review, answered);
             return new AnswerResult(isCorrect, review.CorrectIndex, answered);
+        }
+
+        static int Counted(Question question, AnswerReview review, int sent) =>
+            question.IsMultiSelect ? review.CountedPicks[0] : review.AnsweredIndex ?? sent;
+
+        /// <summary>Takes over what the round recorded for the current question, without a pick of the player's.</summary>
+        void CatchUp(Question question, AnswerReview review)
+        {
+            QuestionValidator.ValidateReview(question, review);
+            if (review.FiftyFiftyRemaining is int charges)
+                FiftyFiftyRemaining = Math.Max(0, charges);
+            if (!review.IsScored)
+            {
+                Pick(question, review);
+                return;
+            }
+            if (!question.IsMultiSelect && review.AnsweredIndex == null)
+                throw new FormatException($"Question {question.Id}: the recorded answer names no answer.");
+            Record(review, Counted(question, review, review.AnsweredIndex ?? -1));
+        }
+
+        /// <summary>Keeps a partial review of a multi-select question: its picks so far.</summary>
+        void Pick(Question question, AnswerReview review)
+        {
+            _pickReviews[question.Id] = review;
+            if (review.CorrectStreak is int streak)
+                CorrectStreak = Math.Max(0, streak);
         }
 
         /// <summary>Makes the current question answered; true if the answer that counts is the correct one.</summary>
         bool Record(AnswerReview review, int answered)
         {
+            _pickReviews.Remove(Current.Id);
             AnsweredIndex = answered;
             CurrentReview = review;
             if (review.CorrectStreak is int streak)
                 CorrectStreak = Math.Max(0, streak);
-            var isCorrect = answered == review.CorrectIndex;
+            var isCorrect = Current.IsMultiSelect ? review.IsCorrect : review.IsCorrectAnswer(answered);
+            IsCurrentCorrect = isCorrect;
             if (isCorrect)
                 Score++;
             else
@@ -186,14 +284,15 @@ namespace ExamCards.Exam
 
         /// <summary>
         /// Puts a session that nothing has happened in yet where its round already is: what 50/50 removed from the
-        /// current question and, if it was answered, the review. The round is not asked, and the charges stay as
-        /// they are (they are the round's, not this question's).
+        /// current question and, if it was answered or picked, the review (a partial one for a multi-select question
+        /// picked but not scored). The round is not asked, and the charges stay as they are (they are the round's,
+        /// not this question's).
         /// </summary>
         /// <exception cref="InvalidOperationException">The session has been played.</exception>
         /// <exception cref="FormatException">The review or the removed answers don't fit the question.</exception>
         public void Restore(AnswerReview review, IReadOnlyList<int> eliminated)
         {
-            if (IsBusy || IsCurrentAnswered || _eliminated.Count > 0 || CurrentIndex > 0)
+            if (IsBusy || IsCurrentAnswered || _eliminated.Count > 0 || _pickReviews.Count > 0 || CurrentIndex > 0)
                 throw new InvalidOperationException("Only a new session can be restored.");
             var question = Current;
             if (eliminated != null)
@@ -207,8 +306,12 @@ namespace ExamCards.Exam
 
             if (eliminated != null)
                 _eliminated[question.Id] = new HashSet<int>(eliminated);
-            if (review != null)
-                Record(review, review.AnsweredIndex.Value);
+            if (review == null)
+                return;
+            if (review.IsScored)
+                Record(review, Counted(question, review, review.AnsweredIndex.Value));
+            else
+                Pick(question, review);
         }
 
         /// <summary>
@@ -223,14 +326,26 @@ namespace ExamCards.Exam
 
             var question = Current;
             FiftyFiftyResult result;
+            AnswerReview recorded = null;
             IsBusy = true;
             try
             {
                 result = await _round.EliminateAsync(question.Id, cancellationToken);
             }
+            catch (AlreadyAnsweredException e) when (e.QuestionId == question.Id)
+            {
+                result = null;
+                recorded = e.Recorded;
+            }
             finally
             {
                 IsBusy = false;
+            }
+            if (recorded != null)
+            {
+                // A pick or answer reached the round but its response was lost: show it instead of failing again.
+                CatchUp(question, recorded);
+                return false;
             }
             QuestionValidator.ValidateFiftyFifty(question, result);
 
@@ -372,6 +487,7 @@ namespace ExamCards.Exam
         {
             AnsweredIndex = null;
             CurrentReview = null;
+            IsCurrentCorrect = false;
         }
     }
 }

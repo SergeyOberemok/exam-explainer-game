@@ -56,6 +56,21 @@ namespace ExamCards.Exam
         /// <summary>1 (easy) to 3 (hard); 0 when the backend hasn't tagged the question.</summary>
         public int Difficulty { get; set; }
 
+        int _pickCount = 1;
+
+        /// <summary>
+        /// How many cards answer the question: 1, or the number of correct answers of a multi-select question
+        /// ("Select TWO"), played one pick at a time. Never less than 1.
+        /// </summary>
+        public int PickCount
+        {
+            get => _pickCount;
+            set => _pickCount = Math.Max(1, value);
+        }
+
+        /// <summary>True for a question answered by more than one card.</summary>
+        public bool IsMultiSelect => PickCount > 1;
+
         /// <summary>Key of the story chapter the question belongs to; empty when it has none.</summary>
         public string Scenario { get; set; } = string.Empty;
 

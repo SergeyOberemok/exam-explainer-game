@@ -132,6 +132,25 @@ namespace ExamCards.Exam
             return met;
         }
 
+        /// <returns>
+        /// For each of the <see cref="AnswerRequirements"/>, whether any of the answers <paramref name="indices"/>
+        /// meets it (the picks of a multi-select question together); empty when none of them has an outcome.
+        /// </returns>
+        public IReadOnlyList<bool> RequirementsMetBy(IEnumerable<int> indices)
+        {
+            bool[] met = null;
+            foreach (var index in indices ?? Array.Empty<int>())
+            {
+                var one = RequirementsMetBy(index);
+                if (one.Count == 0)
+                    continue;
+                met ??= new bool[one.Count];
+                for (var i = 0; i < met.Length; i++)
+                    met[i] |= one[i];
+            }
+            return met ?? (IReadOnlyList<bool>)Array.Empty<bool>();
+        }
+
         /// <returns>How many of the <see cref="AnswerRequirements"/> answer <paramref name="index"/> meets.</returns>
         public int MetCount(int index)
         {

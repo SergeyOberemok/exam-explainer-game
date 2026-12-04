@@ -23,6 +23,19 @@ namespace ExamCards.Exam.Api
 
         /// <summary>A vault tag from <c>GET /v2/game/tags</c>.</summary>
         public string tag = string.Empty;
+
+        /// <summary>
+        /// Which kinds of question the round serves: <see cref="GameAssessment.Any"/> mixes single-answer and
+        /// multi-select ones; empty leaves multi-select out.
+        /// </summary>
+        public string assessment_type = GameAssessment.Any;
+    }
+
+    /// <summary>The <c>assessment_type</c> values the game sends.</summary>
+    public static class GameAssessment
+    {
+        /// <summary>Every kind of question, single-answer and multi-select ("Select TWO") mixed.</summary>
+        public const string Any = "any";
     }
 
     /// <summary>Response of <c>POST /v2/game/rounds</c>: the cards without their answer key.</summary>
@@ -65,6 +78,9 @@ namespace ExamCards.Exam.Api
 
         /// <summary>1 (easy) to 3 (hard); 0 for an untagged question.</summary>
         public int difficulty;
+
+        /// <summary>How many cards answer it: 1, or the number of correct answers of a multi-select question.</summary>
+        public int pick_count = 1;
 
         /// <summary>Icon key for the question as a whole; empty when none was picked.</summary>
         public string icon;
@@ -315,6 +331,9 @@ namespace ExamCards.Exam.Api
         /// <summary>The results of the answered questions only.</summary>
         public GameCardAnswerResultDto[] answers;
 
+        /// <summary>Multi-select questions picked but not scored yet: the result of the last pick, key held back.</summary>
+        public GameCardAnswerResultDto[] picks;
+
         public GameRoundEliminatedDto[] eliminated;
         public int fifty_fifty_remaining;
         public int correct_streak;
@@ -348,8 +367,30 @@ namespace ExamCards.Exam.Api
     {
         public string question_id;
         public int answer_index;
+        /// <summary>
+        /// The question's result once scored. Before the scoring pick of a multi-select question, only whether
+        /// this card is one of the correct ones.
+        /// </summary>
         public bool is_correct;
+
+        /// <summary>The first correct answer; -1 before a multi-select question is scored.</summary>
         public int correct_index;
+
+        /// <summary>Every correct answer once scored; empty before (and from an older backend).</summary>
+        public int[] correct_indices;
+
+        /// <summary>The picks so far in order (<c>[answer_index]</c> for a single answer), and the correct ones among them.</summary>
+        public int[] picked;
+        public int[] found;
+
+        /// <summary>How many picks are scored (1 for a single answer).</summary>
+        public int needed = 1;
+
+        /// <summary>False before the scoring pick of a multi-select question: the key is then held back.</summary>
+        public bool scored = true;
+
+        /// <summary>Every correct answer has been picked.</summary>
+        public bool solved;
 
         /// <summary>The round's 50/50 charges after this answer; -1 from a backend that doesn't send them.</summary>
         public int fifty_fifty_remaining = -1;
@@ -449,6 +490,9 @@ namespace ExamCards.Exam.Api
     {
         public string q;
         public int limit;
+
+        /// <summary>Which kinds of question to find; see <see cref="GameRoundRequestDto.assessment_type"/>.</summary>
+        public string assessment_type = GameAssessment.Any;
     }
 
     /// <summary>Response of <c>POST /v2/search/game-questions</c>: playable matches, best first, without their key.</summary>

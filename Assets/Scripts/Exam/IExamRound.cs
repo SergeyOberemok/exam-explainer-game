@@ -27,6 +27,9 @@ namespace ExamCards.Exam
         /// <summary>
         /// Answers a question. If the round already recorded another answer for it (its response was lost), that
         /// recorded answer counts: the review says which in <see cref="AnswerReview.AnsweredIndex"/>.
+        /// A multi-select question takes one pick per call: until the scoring pick the review is partial
+        /// (<see cref="AnswerReview.IsScored"/> false), and <see cref="AnswerReview.Picked"/> is always the round's
+        /// list of picks. The same pick again repeats its result.
         /// </summary>
         Task<AnswerReview> SubmitAnswerAsync(string questionId, int answerIndex, CancellationToken cancellationToken = default);
 

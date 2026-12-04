@@ -11,6 +11,9 @@ namespace ExamCards.Exam
     /// one answer per question (asking again returns the recorded answer), 50/50 once per unanswered
     /// question within the round's charges, and a charge back for <see cref="ExamSession.StreakForCharge"/> correct
     /// answers in a row, up to <see cref="ExamSession.DefaultFiftyFiftyCharges"/> (or the starting count, if more).
+    /// A multi-select question takes one pick per call: the pick that reaches its <see cref="Question.PickCount"/>
+    /// scores it all or nothing and alone counts into the streak; later picks are recorded until every correct card
+    /// is found, after which a new one is refused; the same pick again repeats its result; no 50/50 after a pick.
     /// Questions from <c>catalog</c> can be added to the round, and
     /// <c>more</c> supplies later batches, without anything the round already has.
     /// </summary>
@@ -18,6 +21,7 @@ namespace ExamCards.Exam
     {
         readonly Dictionary<string, KeyedQuestion> _byId = new Dictionary<string, KeyedQuestion>();
         readonly Dictionary<string, int> _answers = new Dictionary<string, int>();
+        readonly Dictionary<string, List<int>> _picks = new Dictionary<string, List<int>>();
         readonly Dictionary<string, IReadOnlyList<int>> _eliminated = new Dictionary<string, IReadOnlyList<int>>();
         readonly Dictionary<string, KeyedQuestion> _catalog = new Dictionary<string, KeyedQuestion>();
         readonly List<KeyedQuestion> _more;
@@ -44,24 +48,21 @@ namespace ExamCards.Exam
 
             foreach (var keyed in questions)
             {
-                QuestionValidator.ValidateQuestion(keyed?.Question);
-                QuestionValidator.ValidateReview(keyed.Question, keyed.Review);
+                Validate(keyed);
                 if (!_byId.TryAdd(keyed.Question.Id, keyed))
                     throw new FormatException($"Question {keyed.Question.Id}: listed more than once.");
             }
 
             foreach (var keyed in catalog ?? Enumerable.Empty<KeyedQuestion>())
             {
-                QuestionValidator.ValidateQuestion(keyed?.Question);
-                QuestionValidator.ValidateReview(keyed.Question, keyed.Review);
+                Validate(keyed);
                 _catalog[keyed.Question.Id] = keyed;
             }
 
             _more = new List<KeyedQuestion>();
             foreach (var keyed in more ?? Enumerable.Empty<KeyedQuestion>())
             {
-                QuestionValidator.ValidateQuestion(keyed?.Question);
-                QuestionValidator.ValidateReview(keyed.Question, keyed.Review);
+                Validate(keyed);
                 _more.Add(keyed);
             }
             _batchSize = batchSize;
@@ -81,6 +82,8 @@ namespace ExamCards.Exam
         {
             cancellationToken.ThrowIfCancellationRequested();
             var keyed = Find(questionId);
+            if (keyed.Question.IsMultiSelect)
+                return Task.FromResult(SubmitPick(keyed, questionId, answerIndex));
             if (_answers.TryGetValue(questionId, out var previous))
             {
                 // Like the backend: the recorded answer counts, also when another one is sent later.
@@ -92,8 +95,40 @@ namespace ExamCards.Exam
                 throw new InvalidOperationException("That answer was eliminated by 50/50.");
 
             _answers[questionId] = answerIndex;
-            Count(answerIndex == keyed.Review.CorrectIndex);
+            Count(keyed.Review.IsCorrectAnswer(answerIndex));
             return Task.FromResult(Review(keyed, answerIndex));
+        }
+
+        AnswerReview SubmitPick(KeyedQuestion keyed, string questionId, int answerIndex)
+        {
+            if (!_picks.TryGetValue(questionId, out var picks))
+                picks = new List<int>();
+            // The same card again is a retry after a lost response: its result as the round stands.
+            if (picks.Contains(answerIndex))
+                return PickReview(keyed, picks, answerIndex);
+            if (keyed.Review.CorrectIndices.All(picks.Contains))
+                throw new InvalidOperationException($"Question {questionId} has already been answered.");
+            if (answerIndex < 0 || answerIndex >= keyed.Question.Answers.Count)
+                throw new ArgumentOutOfRangeException(nameof(answerIndex));
+            if (_eliminated.TryGetValue(questionId, out var eliminated) && eliminated.Contains(answerIndex))
+                throw new InvalidOperationException("That answer was eliminated by 50/50.");
+
+            picks.Add(answerIndex);
+            _picks[questionId] = picks;
+            if (picks.Count == keyed.Question.PickCount)
+            {
+                _answers[questionId] = picks[0];
+                Count(PickReview(keyed, picks, answerIndex).IsCorrect);
+            }
+            return PickReview(keyed, picks, answerIndex);
+        }
+
+        AnswerReview PickReview(KeyedQuestion keyed, List<int> picks, int answerIndex)
+        {
+            var review = keyed.ReviewForPicks(picks.ToArray(), answerIndex);
+            review.FiftyFiftyRemaining = _chargesLeft;
+            review.CorrectStreak = _streak;
+            return review;
         }
 
         /// <summary>Counts a newly recorded answer into the streak, which a wrong one restarts.</summary>
@@ -122,19 +157,23 @@ namespace ExamCards.Exam
             var keyed = Find(questionId);
             if (_eliminated.TryGetValue(questionId, out var already))
                 return Task.FromResult(new FiftyFiftyResult(already, _chargesLeft));
-            if (_answers.ContainsKey(questionId))
-                throw new InvalidOperationException($"Question {questionId} has already been answered.");
+            // Like the backend: refused once a pick or answer is recorded, which is handed back.
+            if (_picks.TryGetValue(questionId, out var picks))
+                throw new AlreadyAnsweredException(questionId, PickReview(keyed, picks, picks[picks.Count - 1]));
+            if (_answers.TryGetValue(questionId, out var answered))
+                throw new AlreadyAnsweredException(questionId, Review(keyed, answered));
             if (_chargesLeft <= 0)
                 throw new InvalidOperationException("No 50/50 charges left.");
 
             var wrong = Enumerable.Range(0, keyed.Question.Answers.Count)
-                .Where(i => i != keyed.Review.CorrectIndex)
+                .Where(i => !keyed.Review.IsCorrectAnswer(i))
                 .ToList();
-            if (wrong.Count < ExamSession.EliminatedPerUse)
+            var removes = ExamSession.EliminatesFor(keyed.Question);
+            if (removes < 1 || wrong.Count < removes)
                 throw new InvalidOperationException($"Question {questionId} has too few answers for 50/50.");
 
             var picked = new List<int>();
-            for (var n = 0; n < ExamSession.EliminatedPerUse; n++)
+            for (var n = 0; n < removes; n++)
             {
                 var pick = _random.Next(wrong.Count);
                 picked.Add(wrong[pick]);
@@ -166,6 +205,23 @@ namespace ExamCards.Exam
             foreach (var keyed in batch)
                 _byId.Add(keyed.Question.Id, keyed);
             return Task.FromResult<IReadOnlyList<Question>>(batch.Select(keyed => keyed.Question).ToList());
+        }
+
+        /// <exception cref="FormatException">The question or its key is inconsistent.</exception>
+        static void Validate(KeyedQuestion keyed)
+        {
+            QuestionValidator.ValidateQuestion(keyed?.Question);
+            var question = keyed.Question;
+            if (!question.IsMultiSelect || keyed.Review == null)
+            {
+                QuestionValidator.ValidateReview(question, keyed.Review);
+                return;
+            }
+            // A multi-select key is checked as the review its correct picks would bring.
+            var correct = keyed.Review.CorrectIndices;
+            if (correct.Count != question.PickCount)
+                throw new FormatException($"Question {question.Id}: {correct.Count} correct answers for a question that takes {question.PickCount}.");
+            QuestionValidator.ValidateReview(question, keyed.ReviewForPicks(correct, correct[correct.Count - 1]));
         }
 
         KeyedQuestion Find(string questionId) =>

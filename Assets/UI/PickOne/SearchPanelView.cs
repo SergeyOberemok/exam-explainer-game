@@ -210,6 +210,8 @@ namespace ExamCards.UI
             meta.AddToClassList("search-result__meta");
             if (!string.IsNullOrEmpty(question.Section))
                 meta.Add(MakeChip(question.Section.ToUpperInvariant(), "chip--mint"));
+            if (question.IsMultiSelect)
+                meta.Add(MakeChip($"SELECT {question.PickCount}", "chip--gold"));
             meta.Add(state switch
             {
                 SearchResultState.Current => MakeChip("CURRENT QUESTION", "chip--sand"),

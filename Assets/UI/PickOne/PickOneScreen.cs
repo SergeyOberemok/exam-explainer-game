@@ -115,6 +115,8 @@ namespace ExamCards.UI
         QuestionPartsView _questionParts;
         VisualElement _difficultyChip;
         Label _difficultyLabel;
+        VisualElement _pickChip;
+        Label _pickLabel;
         VisualElement _objectiveChip;
         Label _objectiveLabel;
         VisualElement _panelTabs;
@@ -182,6 +184,8 @@ namespace ExamCards.UI
             _questionParts = new QuestionPartsView(root.Q("questionParts"));
             _difficultyChip = root.Q("difficultyChip");
             _difficultyLabel = root.Q<Label>("difficultyLabel");
+            _pickChip = root.Q("pickChip");
+            _pickLabel = root.Q<Label>("pickLabel");
             _objectiveChip = root.Q("objectiveChip");
             _objectiveLabel = root.Q<Label>("objectiveLabel");
             _panelTabs = root.Q("panelTabs");
@@ -491,8 +495,8 @@ namespace ExamCards.UI
             {
                 if (keyboard[DigitKeys[i]].wasPressedThisFrame || keyboard[NumpadKeys[i]].wasPressedThisFrame)
                 {
-                    // Once answered a card's key turns it over.
-                    if (_session != null && _session.IsCurrentAnswered)
+                    // Once answered (or picked, on a multi-select question) a card's key turns it over.
+                    if (_session != null && (_session.IsCurrentAnswered || _session.IsPicked(i)))
                         _cards[i].Toggle();
                     else
                         OnCardSelected(i);
@@ -765,6 +769,8 @@ namespace ExamCards.UI
             RenderDevId(question.Id);
             _difficultyLabel.text = QuestionLabels.Difficulty(question.Difficulty);
             _difficultyChip.EnableInClassList(HiddenClass, string.IsNullOrEmpty(_difficultyLabel.text));
+            _pickLabel.text = PickText(question);
+            _pickChip.EnableInClassList(HiddenClass, !question.IsMultiSelect);
             // The objective can name the answer ("sessions"), so it is part of the debrief.
             _objectiveLabel.text = answered && question.Objectives.Count > 0 ? QuestionLabels.Objective(question.Objectives[0]) : string.Empty;
             _objectiveChip.EnableInClassList(HiddenClass, string.IsNullOrEmpty(_objectiveLabel.text));
@@ -784,12 +790,15 @@ namespace ExamCards.UI
             EntityIcons.Show(_questionIcon, question.Icon);
             _questionEntities.Bind(question.SceneCast);
 
+            // Before a multi-select question is scored, its picked cards show their held-back outcomes.
+            var cardResolution = resolution ?? _session.CurrentPickReview?.Resolution;
             for (var i = 0; i < _cards.Count; i++)
             {
-                _cards[i].Bind(question.Answers[i], review?.Feedbacks[i]);
+                var feedbacks = review?.Feedbacks;
+                _cards[i].Bind(question.Answers[i], feedbacks != null && i < feedbacks.Count ? feedbacks[i] : null);
                 _cards[i].BindIcon(question.IconForAnswer(i));
                 _cards[i].BindEntities(question.ToolComponents(i));
-                _cards[i].BindResolution(resolution?.ForAnswer(i));
+                _cards[i].BindResolution(cardResolution?.ForAnswer(i));
                 _cards[i].SetState(GetCardState(i), FlipDelayMs(i));
             }
 
@@ -843,25 +852,61 @@ namespace ExamCards.UI
                 _typing.Complete();
         }
 
+        /// <summary>"SELECT 2", and how many are picked while a multi-select question is being answered.</summary>
+        string PickText(Question question)
+        {
+            if (!question.IsMultiSelect)
+                return string.Empty;
+            var picked = _session.IsCurrentAnswered ? 0 : _session.CurrentPicks.Count;
+            return picked > 0 ? $"SELECT {question.PickCount} \u00b7 {picked} PICKED" : $"SELECT {question.PickCount}";
+        }
+
+        /// <summary>The answers that count for the current question: its scored picks, or the one answer.</summary>
+        IReadOnlyList<int> CountedAnswers()
+        {
+            if (!_session.IsCurrentAnswered)
+                return Array.Empty<int>();
+            if (_session.Current.IsMultiSelect)
+                return _session.CurrentReview.CountedPicks;
+            return _session.AnsweredIndex is int answer ? new[] { answer } : Array.Empty<int>();
+        }
+
         /// <summary>
-        /// The debrief's list: why the answer that counts was tempting (when wrong). Each answer's feedback is
-        /// on its own card and the criteria live in their own modal. A null review clears it.
+        /// The debrief's list: why the answers that count were tempting (the wrong ones; with several, each under
+        /// its letter). Each answer's feedback is on its own card and the criteria live in their own modal. A null
+        /// review clears it.
         /// </summary>
         void RenderDebrief(AnswerReview review)
         {
-            var counted = review == null ? null : _session.AnsweredIndex;
-            var misconception = counted is int answer ? review.MisconceptionFor(answer) : null;
-            _misconceptionText.text = misconception ?? string.Empty;
+            var lines = new List<(int Index, string Text)>();
+            if (review != null)
+            {
+                foreach (var index in CountedAnswers())
+                {
+                    var text = review.MisconceptionFor(index);
+                    if (!string.IsNullOrEmpty(text))
+                        lines.Add((index, text));
+                }
+            }
+            var misconception = lines.Count == 1
+                ? lines[0].Text
+                : string.Join("\n\n", lines.Select(line => $"{(char)('A' + line.Index)}. {line.Text}"));
+            _misconceptionText.text = misconception;
             _misconceptionSection.EnableInClassList(HiddenClass, string.IsNullOrEmpty(misconception));
         }
 
         /// <summary>
         /// When a card turns over after an answer: the answer that counts first, then the others in order
-        /// after it. Only used when a card becomes answered.
+        /// after it. Only used when a card becomes answered; a pick of a multi-select question turns at once.
         /// </summary>
         long FlipDelayMs(int index)
         {
-            var first = _session.AnsweredIndex ?? 0;
+            if (!_session.IsCurrentAnswered)
+                return 0;
+            // The answer that counts goes first. On a multi-select question that is the scoring pick, the last
+            // counted one: the earlier picks have turned over already.
+            var counted = _session.Current.IsMultiSelect ? _session.CurrentReview?.CountedPicks : null;
+            var first = counted is { Count: > 0 } ? counted[counted.Count - 1] : _session.AnsweredIndex ?? 0;
             var order = (index - first + _cards.Count) % _cards.Count;
             return order * FlipStaggerMs;
         }
@@ -869,10 +914,20 @@ namespace ExamCards.UI
         AnswerCardState GetCardState(int index)
         {
             if (!_session.IsCurrentAnswered)
+            {
+                // A pick of a multi-select question shows whether that card is a correct one.
+                if (_session.IsPicked(index))
+                    return _session.CurrentPickReview?.IsCorrectAnswer(index) == true
+                        ? AnswerCardState.Correct
+                        : AnswerCardState.Wrong;
                 return _session.IsEliminated(index) ? AnswerCardState.Eliminated : AnswerCardState.Interactive;
-            if (index == _session.CurrentReview.CorrectIndex)
-                return AnswerCardState.Correct;
-            return index == _session.AnsweredIndex ? AnswerCardState.Wrong : AnswerCardState.Dimmed;
+            }
+
+            var review = _session.CurrentReview;
+            var counted = CountedAnswers().Contains(index);
+            if (review.IsCorrectAnswer(index))
+                return counted || !_session.Current.IsMultiSelect ? AnswerCardState.Correct : AnswerCardState.Missed;
+            return counted ? AnswerCardState.Wrong : AnswerCardState.Dimmed;
         }
 
         /// <summary>
@@ -910,7 +965,7 @@ namespace ExamCards.UI
         {
             var session = _session;
             if (session == null || session.IsBusy || session.IsFinished || session.IsCurrentAnswered
-                || session.IsEliminated(index))
+                || session.IsEliminated(index) || session.IsPicked(index))
                 return;
 
             RunRoundRequest(session, token => session.AnswerAsync(index, token), AnswerFailedText);
@@ -1370,8 +1425,9 @@ namespace ExamCards.UI
             }
             var resolution = _session.IsCurrentAnswered ? _session.CurrentReview?.Resolution : null;
             IReadOnlyList<bool> met = null;
-            if (resolution != null && resolution.HasRequirementMatches && _session.AnsweredIndex is int answer)
-                met = resolution.RequirementsMetBy(answer);
+            var counted = CountedAnswers();
+            if (resolution != null && resolution.HasRequirementMatches && counted.Count > 0)
+                met = resolution.RequirementsMetBy(counted);
             // The ticks are matched by the key's own list, so use it when answered; the up-front list has the same texts.
             var criteria = met != null ? resolution.AnswerRequirements : CurrentCriteria();
             _criteria.Bind(criteria, met);
@@ -1379,9 +1435,19 @@ namespace ExamCards.UI
 
         // ---------- answer explanation ----------
 
+        /// <summary>The review that explains a card: the key once answered, else a picked card's partial review.</summary>
+        AnswerReview ReviewExplaining(int index)
+        {
+            if (_session == null)
+                return null;
+            if (_session.IsCurrentAnswered)
+                return _session.CurrentReview;
+            return _session.IsPicked(index) ? _session.CurrentPickReview : null;
+        }
+
         void OpenAnswerInfo(int index)
         {
-            if (_session is not { IsCurrentAnswered: true })
+            if (ReviewExplaining(index) == null)
                 return;
             // Like the map and the criteria, it stands in for the question, so the question shows whole.
             if (_typing.IsPlaying)
@@ -1397,7 +1463,7 @@ namespace ExamCards.UI
         void RefreshAnswerInfo(bool keepScroll)
         {
             var question = _session?.Current;
-            var review = _session is { IsCurrentAnswered: true } ? _session.CurrentReview : null;
+            var review = ReviewExplaining(_infoIndex);
             if (question == null || review == null || _infoIndex < 0 || _infoIndex >= question.Answers.Count)
             {
                 CloseAnswerInfo();

@@ -66,10 +66,10 @@ namespace ExamCards.Exam.Api
             }
             try
             {
-                var (questions, reviews, eliminated) = GameQuestionMapper.BuildRoundState(state, roundId);
+                var (questions, reviews, eliminated, picks) = GameQuestionMapper.BuildRoundState(state, roundId);
                 var round = new ApiExamRound(_client, roundId, questions, state.fifty_fifty_remaining, _questionCount,
                     hasMore: state.remaining > 0, nextBatch: state.batch_count);
-                return new ResumedRound(round, reviews, eliminated, state.correct_streak);
+                return new ResumedRound(round, reviews, eliminated, state.correct_streak, picks);
             }
             catch (FormatException e)
             {
@@ -179,7 +179,9 @@ namespace ExamCards.Exam.Api
         {
             try
             {
-                return (await _client.GetAsync<T>(Prefix + "/game/" + path, cancellationToken, retry: false), null);
+                // The counts match what a round serves: every kind of question, multi-select included.
+                var url = Prefix + "/game/" + path + "?assessment_type=" + GameAssessment.Any;
+                return (await _client.GetAsync<T>(url, cancellationToken, retry: false), null);
             }
             catch (Exception e) when (!(e is OperationCanceledException))
             {

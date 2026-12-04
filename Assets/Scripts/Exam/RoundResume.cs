@@ -26,15 +26,18 @@ namespace ExamCards.Exam
     /// <summary>
     /// A round read back. <see cref="IExamRound.Questions"/> are all the questions it has, in the order they were
     /// added, and its charges are the ones left. Only answered questions come with a review, so still no key of an
-    /// open question.
+    /// open question; a multi-select question picked but not scored comes with its partial review in
+    /// <see cref="Picks"/>.
     /// </summary>
     public sealed class ResumedRound
     {
         public ResumedRound(IResumableRound round, IReadOnlyDictionary<string, AnswerReview> reviews,
-            IReadOnlyDictionary<string, IReadOnlyList<int>> eliminated, int correctStreak)
+            IReadOnlyDictionary<string, IReadOnlyList<int>> eliminated, int correctStreak,
+            IReadOnlyDictionary<string, AnswerReview> picks = null)
         {
             Round = round ?? throw new ArgumentNullException(nameof(round));
             Reviews = reviews ?? new Dictionary<string, AnswerReview>();
+            Picks = picks ?? new Dictionary<string, AnswerReview>();
             Eliminated = eliminated ?? new Dictionary<string, IReadOnlyList<int>>();
             CorrectStreak = Math.Max(0, correctStreak);
         }
@@ -43,6 +46,9 @@ namespace ExamCards.Exam
 
         /// <summary>The review of each answered question, by its id.</summary>
         public IReadOnlyDictionary<string, AnswerReview> Reviews { get; }
+
+        /// <summary>The partial review of each multi-select question picked but not scored yet, by its id.</summary>
+        public IReadOnlyDictionary<string, AnswerReview> Picks { get; }
 
         /// <summary>The answers 50/50 removed, by question id.</summary>
         public IReadOnlyDictionary<string, IReadOnlyList<int>> Eliminated { get; }

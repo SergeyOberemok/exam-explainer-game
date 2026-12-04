@@ -12,6 +12,9 @@ namespace ExamCards.Exam
         Unopened,
         Right,
         Wrong,
+
+        /// <summary>A multi-select question with some cards picked, not scored yet.</summary>
+        Picking,
     }
 
     /// <summary>
@@ -61,7 +64,7 @@ namespace ExamCards.Exam
         public bool IsBusy { get; private set; }
 
         /// <summary>How many of the board's questions have been answered.</summary>
-        public int AnsweredCount => Enumerable.Range(0, Count).Count(i => StateOf(i) != CrateState.Unopened);
+        public int AnsweredCount => Enumerable.Range(0, Count).Count(i => StateOf(i) is CrateState.Right or CrateState.Wrong);
 
         /// <summary>How many of the board's questions have been answered correctly.</summary>
         public int Score => Enumerable.Range(0, Count).Count(i => StateOf(i) == CrateState.Right);
@@ -147,7 +150,8 @@ namespace ExamCards.Exam
             var run = new BoardRun(resumed.Round, board, null) { CorrectStreak = resumed.CorrectStreak };
             foreach (var question in byId.Values)
             {
-                resumed.Reviews.TryGetValue(question.Id, out var review);
+                if (!resumed.Reviews.TryGetValue(question.Id, out var review))
+                    resumed.Picks.TryGetValue(question.Id, out review);
                 resumed.Eliminated.TryGetValue(question.Id, out var eliminated);
                 if (review != null || eliminated != null)
                     run.SessionFor(question).Restore(review, eliminated);
@@ -180,9 +184,11 @@ namespace ExamCards.Exam
 
         public CrateState StateOf(int index)
         {
-            if (!_sessions.TryGetValue(_questions[index].Id, out var session) || !session.IsCurrentAnswered)
+            if (!_sessions.TryGetValue(_questions[index].Id, out var session))
                 return CrateState.Unopened;
-            return session.AnsweredIndex == session.CurrentReview.CorrectIndex ? CrateState.Right : CrateState.Wrong;
+            if (!session.IsCurrentAnswered)
+                return session.CurrentPicks.Count > 0 ? CrateState.Picking : CrateState.Unopened;
+            return session.IsCurrentCorrect ? CrateState.Right : CrateState.Wrong;
         }
 
         /// <summary>True if a question, on the board or found by search, has been answered in this run.</summary>
@@ -289,7 +295,20 @@ namespace ExamCards.Exam
             public async Task<FiftyFiftyResult> EliminateAsync(string questionId,
                 CancellationToken cancellationToken = default)
             {
-                var result = await _run._round.EliminateAsync(Own(questionId), cancellationToken);
+                FiftyFiftyResult result;
+                try
+                {
+                    result = await _run._round.EliminateAsync(Own(questionId), cancellationToken);
+                }
+                catch (AlreadyAnsweredException e)
+                {
+                    // The session catches up with what the round recorded; so does the run.
+                    if (e.Recorded.FiftyFiftyRemaining is int charges)
+                        _run.FiftyFiftyRemaining = Math.Max(0, charges);
+                    if (e.Recorded.CorrectStreak is int streak)
+                        _run.CorrectStreak = Math.Max(0, streak);
+                    throw;
+                }
                 if (result != null)
                     _run.FiftyFiftyRemaining = Math.Max(0, result.Remaining);
                 return result;
