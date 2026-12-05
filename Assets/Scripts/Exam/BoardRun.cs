@@ -15,6 +15,9 @@ namespace ExamCards.Exam
 
         /// <summary>A multi-select question with some cards picked, not scored yet.</summary>
         Picking,
+
+        /// <summary>Answered with a wrong card that would partly work; scores like <see cref="Wrong"/>.</summary>
+        Partial,
     }
 
     /// <summary>
@@ -35,13 +38,20 @@ namespace ExamCards.Exam
         // Questions a resumed round holds off the board and that nothing has happened to: opening one needs no request.
         readonly Dictionary<string, Question> _offBoard = new Dictionary<string, Question>();
 
-        BoardRun(IExamRound round, List<Question> questions, Exception loadError)
+        // Tries saved for questions the resumed round left out, kept so a later save doesn't lose them.
+        readonly List<QuestionTries> _unrestored = new List<QuestionTries>();
+
+        BoardRun(IExamRound round, List<Question> questions, Exception loadError, BoardMode mode)
         {
+            Mode = mode;
             _round = round;
             _questions = questions;
             LoadError = loadError;
             FiftyFiftyRemaining = Math.Max(0, round.FiftyFiftyCharges);
         }
+
+        /// <summary>How the board's questions are played.</summary>
+        public BoardMode Mode { get; }
 
         /// <summary>The questions on the board, one per crate.</summary>
         public IReadOnlyList<Question> Questions => _questions;
@@ -64,7 +74,8 @@ namespace ExamCards.Exam
         public bool IsBusy { get; private set; }
 
         /// <summary>How many of the board's questions have been answered.</summary>
-        public int AnsweredCount => Enumerable.Range(0, Count).Count(i => StateOf(i) is CrateState.Right or CrateState.Wrong);
+        public int AnsweredCount => Enumerable.Range(0, Count)
+            .Count(i => StateOf(i) is CrateState.Right or CrateState.Wrong or CrateState.Partial);
 
         /// <summary>How many of the board's questions have been answered correctly.</summary>
         public int Score => Enumerable.Range(0, Count).Count(i => StateOf(i) == CrateState.Right);
@@ -74,7 +85,27 @@ namespace ExamCards.Exam
             .Where(i => StateOf(i) == CrateState.Right)
             .Sum(i => GoldReward.For(_questions[i]));
 
+        /// <summary>Every crate is answered, so the score is final.</summary>
         public bool IsComplete => AnsweredCount == Count;
+
+        /// <summary>The board is over: every crate answered and, in exploration, none left to solve.</summary>
+        public bool IsDone => IsComplete && !Enumerable.Range(0, Count).Any(IsUnsolved);
+
+        /// <summary>True for a crate answered in exploration that is neither solved nor given up.</summary>
+        public bool IsUnsolved(int index) =>
+            _sessions.TryGetValue(_questions[index].Id, out var session) && session.IsExploring;
+
+        /// <summary>The tries and give-ups to keep on the device, off the board too.</summary>
+        public QuestionTries[] SavedTries() => _sessions
+            .Where(pair => pair.Value.Tries.Count > 0 || pair.Value.HasGivenUp)
+            .Select(pair => new QuestionTries
+            {
+                questionId = pair.Key,
+                tries = pair.Value.Tries.ToArray(),
+                gaveUp = pair.Value.HasGivenUp,
+            })
+            .Concat(_unrestored.Where(saved => !_sessions.ContainsKey(saved.questionId)))
+            .ToArray();
 
         /// <summary>
         /// Fills a board with up to <paramref name="target"/> questions (at most <see cref="MaxQuestions"/>): the
@@ -83,7 +114,7 @@ namespace ExamCards.Exam
         /// <exception cref="NoQuestionsException">The round has no questions.</exception>
         /// <exception cref="FormatException">One of the round's first questions is inconsistent.</exception>
         public static async Task<BoardRun> LoadAsync(IExamRound round, int target,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default, BoardMode mode = BoardMode.Classic)
         {
             if (round == null)
                 throw new ArgumentNullException(nameof(round));
@@ -115,7 +146,7 @@ namespace ExamCards.Exam
 
             if (questions.Count > target)
                 questions.RemoveRange(target, questions.Count - target);
-            return new BoardRun(round, questions, loadError);
+            return new BoardRun(round, questions, loadError, mode);
         }
 
         /// <summary>
@@ -124,7 +155,8 @@ namespace ExamCards.Exam
         /// </summary>
         /// <exception cref="RoundNotFoundException">The round has none of the board's questions any more.</exception>
         /// <exception cref="FormatException">A question, review or 50/50 is inconsistent.</exception>
-        public static BoardRun Restore(ResumedRound resumed, IReadOnlyList<string> boardIds)
+        public static BoardRun Restore(ResumedRound resumed, IReadOnlyList<string> boardIds,
+            BoardMode mode = BoardMode.Classic, IReadOnlyList<QuestionTries> tries = null)
         {
             if (resumed == null)
                 throw new ArgumentNullException(nameof(resumed));
@@ -147,7 +179,7 @@ namespace ExamCards.Exam
             if (board.Count == 0)
                 throw new RoundNotFoundException("None of the saved board's questions are left in its round.");
 
-            var run = new BoardRun(resumed.Round, board, null) { CorrectStreak = resumed.CorrectStreak };
+            var run = new BoardRun(resumed.Round, board, null, mode) { CorrectStreak = resumed.CorrectStreak };
             foreach (var question in byId.Values)
             {
                 if (!resumed.Reviews.TryGetValue(question.Id, out var review))
@@ -157,6 +189,15 @@ namespace ExamCards.Exam
                     run.SessionFor(question).Restore(review, eliminated);
                 else if (!onBoard.Contains(question.Id))
                     run._offBoard[question.Id] = question;
+            }
+            foreach (var saved in tries ?? Array.Empty<QuestionTries>())
+            {
+                if (string.IsNullOrEmpty(saved?.questionId))
+                    continue;
+                if (run._sessions.TryGetValue(saved.questionId, out var session))
+                    session.RestoreTries(saved.tries, saved.gaveUp);
+                else if (!byId.ContainsKey(saved.questionId))
+                    run._unrestored.Add(saved);
             }
             return run;
         }
@@ -188,7 +229,11 @@ namespace ExamCards.Exam
                 return CrateState.Unopened;
             if (!session.IsCurrentAnswered)
                 return session.CurrentPicks.Count > 0 ? CrateState.Picking : CrateState.Unopened;
-            return session.IsCurrentCorrect ? CrateState.Right : CrateState.Wrong;
+            if (session.IsCurrentCorrect)
+                return CrateState.Right;
+            var partial = !session.Current.IsMultiSelect && session.AnsweredIndex is int answer
+                && session.CurrentReview.Resolution?.ForAnswer(answer)?.Impact == AnswerImpact.Partial;
+            return partial ? CrateState.Partial : CrateState.Wrong;
         }
 
         /// <summary>True if a question, on the board or found by search, has been answered in this run.</summary>
@@ -256,7 +301,7 @@ namespace ExamCards.Exam
         {
             if (!_sessions.TryGetValue(question.Id, out var session))
             {
-                session = new ExamSession(new SingleQuestionRound(this, question));
+                session = new ExamSession(new SingleQuestionRound(this, question), Mode);
                 _sessions.Add(question.Id, session);
             }
             // Another question may have used a charge since this one was last open.

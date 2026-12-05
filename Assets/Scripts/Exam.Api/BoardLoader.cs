@@ -128,7 +128,8 @@ namespace ExamCards.Exam.Api
                 {
                     try
                     {
-                        return new BoardLoad(BoardRun.Restore(resumed, saved.questionIds), request, saved, false);
+                        return new BoardLoad(BoardRun.Restore(resumed, saved.questionIds, request.Mode, saved.tries),
+                            request, saved, false);
                     }
                     catch (RoundNotFoundException e)
                     {
@@ -152,7 +153,7 @@ namespace ExamCards.Exam.Api
             }
 
             var round = await service.StartRoundAsync(request, cancellationToken);
-            var run = await BoardRun.LoadAsync(round, request.Target, cancellationToken);
+            var run = await BoardRun.LoadAsync(round, request.Target, cancellationToken, request.Mode);
             return new BoardLoad(run, request, null, _expired);
         }
 

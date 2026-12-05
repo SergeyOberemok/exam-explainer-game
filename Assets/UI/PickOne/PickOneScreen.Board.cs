@@ -223,7 +223,7 @@ namespace ExamCards.UI
                 else
                     PlayQuestion(session, type: false);
             }
-            else if (_run.IsComplete)
+            else if (_run.IsDone)
             {
                 if (_newBoard.IsOpen)
                     _boardFinished = true;
@@ -250,6 +250,7 @@ namespace ExamCards.UI
                 questionIds = _savedIds,
                 elapsedSeconds = _clock.Seconds(ClockNow()),
                 areaAspect = _areaAspect,
+                tries = _run.SavedTries(),
                 openQuestionId = (_view == ScreenView.Question ? _session?.Current.Id : _questionToReopen)
                     ?? string.Empty,
             });
@@ -308,7 +309,7 @@ namespace ExamCards.UI
         }
 
         /// <summary>Draws the crates, with which have been opened and how that went.</summary>
-        void BindBoard() => _boardView.Bind(_layout, _run.Questions, _run.StateOf);
+        void BindBoard() => _boardView.Bind(_layout, _run.Questions, _run.StateOf, _run.IsUnsolved);
 
         void SetView(ScreenView view)
         {
@@ -364,10 +365,10 @@ namespace ExamCards.UI
             if (_run == null)
                 return;
             // The grid stays built; only the crate just played changes.
-            if (_layout != null && !_boardView.Refresh(_layout, _run.StateOf))
+            if (_layout != null && !_boardView.Refresh(_layout, _run.StateOf, _run.IsUnsolved))
                 BindBoard();
             UpdateBoard();
-            if (_run.IsComplete)
+            if (_run.IsDone)
                 ShowBoardResults();
             SaveProgress();
         }
@@ -472,6 +473,8 @@ namespace ExamCards.UI
                 CloseNewBoard();
                 return;
             }
+            if (keyboard[Key.T].wasPressedThisFrame)
+                _newBoard.ToggleMode();
             _newBoard.HandleKeys(keyboard[Key.LeftArrow].wasPressedThisFrame, keyboard[Key.RightArrow].wasPressedThisFrame,
                 keyboard[Key.UpArrow].wasPressedThisFrame, keyboard[Key.DownArrow].wasPressedThisFrame,
                 WasNextKeyPressed(keyboard));

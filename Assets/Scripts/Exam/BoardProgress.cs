@@ -3,9 +3,19 @@ using System.Linq;
 
 namespace ExamCards.Exam
 {
+    /// <summary>The cards an exploration board's player tried on one question after its scored answer.</summary>
+    [Serializable]
+    public sealed class QuestionTries
+    {
+        public string questionId;
+        public int[] tries;
+        public bool gaveUp;
+    }
+
     /// <summary>
     /// What the device keeps of a board being played, to take it up again after the game was closed: which round
-    /// it is and how it was on screen. Answers, score and keys are not here; they are read back from the round.
+    /// it is and how it was on screen. Scored answers, score and keys are not here; they are read back from the round.
+    /// An exploration board's later tries are only the player's, so they are kept here.
     /// Fields are public and lower camel case because <c>JsonUtility</c> writes them as they are.
     /// </summary>
     [Serializable]
@@ -32,6 +42,9 @@ namespace ExamCards.Exam
 
         /// <summary>The question on screen; empty on the board.</summary>
         public string openQuestionId;
+
+        /// <summary>Exploration tries and give-ups; null or empty without any.</summary>
+        public QuestionTries[] tries;
 
         /// <summary>True if there is enough here to resume.</summary>
         public bool IsUsable =>

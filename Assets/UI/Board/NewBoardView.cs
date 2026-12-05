@@ -8,7 +8,7 @@ namespace ExamCards.UI
 {
     /// <summary>
     /// The new-board modal: what the board's questions have in common (a filter tab and one of its values, with
-    /// how many questions each has) and how many crates. <see cref="PickOneScreen"/> loads the options and starts
+    /// how many questions each has), how many crates and the game's type. <see cref="PickOneScreen"/> loads the options and starts
     /// the board the player asks for through <see cref="StartRequested"/>.
     /// </summary>
     sealed class NewBoardView : IDisposable
@@ -25,6 +25,8 @@ namespace ExamCards.UI
             BoardFilter.Tag,
         };
 
+        static readonly BoardMode[] Modes = { BoardMode.Classic, BoardMode.Explore };
+
         readonly VisualElement _overlay;
         readonly VisualElement _closeButton;
         readonly VisualElement _filtersRow;
@@ -34,10 +36,12 @@ namespace ExamCards.UI
         readonly Button _startButton;
         readonly List<VisualElement> _filterChips = new();
         readonly List<VisualElement> _countChips = new();
+        readonly List<VisualElement> _modeChips = new();
         readonly List<(BoardOption Option, VisualElement Row)> _rows = new();
 
         BoardOptions _options;
         BoardFilter _filter;
+        BoardMode _mode;
         int _count = BoardRequest.DefaultCount;
         int _selected = -1;
 
@@ -72,6 +76,15 @@ namespace ExamCards.UI
                 _countChips.Add(chip);
             }
 
+            var modesRow = root.Q("newBoardModes");
+            foreach (var mode in Modes)
+            {
+                var chip = Chip(BoardRequest.ModeLabel(mode).ToUpperInvariant(), "new-board__count");
+                chip.RegisterCallback<ClickEvent>(_ => SetMode(mode));
+                modesRow.Add(chip);
+                _modeChips.Add(chip);
+            }
+
             _overlay.RegisterCallback<ClickEvent>(OnOverlayClicked);
             _closeButton.RegisterCallback<ClickEvent>(OnCloseClicked);
             _startButton.clicked += OnStartClicked;
@@ -92,13 +105,14 @@ namespace ExamCards.UI
         /// </summary>
         public bool HasOptions => _options is { IsComplete: true };
 
-        /// <summary>Opens on the current board's filter, value and count.</summary>
+        /// <summary>Opens on the current board's filter, value, count and game type.</summary>
         public void Open(BoardRequest current)
         {
             current ??= BoardRequest.All();
             _filter = current.Filter;
             _preferredValue = current.Value;
             SetCount(current.Count);
+            SetMode(current.Mode);
             _overlay.RemoveFromClassList(HiddenClass);
             Render();
         }
@@ -154,6 +168,16 @@ namespace ExamCards.UI
             _overlay.UnregisterCallback<ClickEvent>(OnOverlayClicked);
             _closeButton.UnregisterCallback<ClickEvent>(OnCloseClicked);
             _startButton.clicked -= OnStartClicked;
+        }
+
+        /// <summary>Switches between the classic game and exploration (T).</summary>
+        public void ToggleMode() => SetMode(_mode == BoardMode.Classic ? BoardMode.Explore : BoardMode.Classic);
+
+        void SetMode(BoardMode mode)
+        {
+            _mode = mode;
+            for (var i = 0; i < _modeChips.Count; i++)
+                _modeChips[i].EnableInClassList(ActiveChipClass, Modes[i] == mode);
         }
 
         void ShowFilter(BoardFilter filter)
@@ -248,7 +272,9 @@ namespace ExamCards.UI
             if (_selected < 0 || _selected >= _rows.Count)
                 return;
             var option = _rows[_selected].Option;
-            StartRequested?.Invoke(option.Filter == BoardFilter.All ? BoardRequest.All(_count) : option.ToRequest(_count));
+            StartRequested?.Invoke(option.Filter == BoardFilter.All
+                ? BoardRequest.All(_count, _mode)
+                : option.ToRequest(_count, _mode));
         }
 
         void OnOverlayClicked(ClickEvent evt)

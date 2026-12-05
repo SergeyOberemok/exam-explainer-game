@@ -120,7 +120,8 @@ namespace ExamCards.UI
         }
 
         /// <summary>Puts the crates, the names of empty cells and the badges over a board's cells.</summary>
-        public void Bind(CrateBoardLayout layout, IReadOnlyList<Question> questions, Func<int, CrateState> stateOf)
+        public void Bind(CrateBoardLayout layout, IReadOnlyList<Question> questions, Func<int, CrateState> stateOf,
+            Func<int, bool> isUnsolved)
         {
             _layout = layout;
             _message.AddToClassList(HiddenClass);
@@ -137,7 +138,7 @@ namespace ExamCards.UI
                     if (crate < 0)
                         AddEmptyCell(column, row);
                     else
-                        _crates[crate] = AddCrate(column, row, questions[crate], stateOf(crate));
+                        _crates[crate] = AddCrate(column, row, questions[crate], stateOf(crate), isUnsolved(crate));
                 }
             }
             _grid.Add(_hover);
@@ -147,12 +148,12 @@ namespace ExamCards.UI
 
         /// <summary>Shows which crates have been opened and how that went, on the grid <see cref="Bind"/> built.</summary>
         /// <returns>False when the view doesn't show <paramref name="layout"/>'s board: bind it instead.</returns>
-        public bool Refresh(CrateBoardLayout layout, Func<int, CrateState> stateOf)
+        public bool Refresh(CrateBoardLayout layout, Func<int, CrateState> stateOf, Func<int, bool> isUnsolved)
         {
             if (layout == null || layout != _layout)
                 return false;
             for (var i = 0; i < _crates.Count; i++)
-                SetState(_crates[i].Crate, _crates[i].Badge, stateOf(i));
+                SetState(_crates[i].Crate, _crates[i].Badge, stateOf(i), isUnsolved(i));
             return true;
         }
 
@@ -192,7 +193,8 @@ namespace ExamCards.UI
         /// A crate: its problem's colour, its domain's corner, the question's icon, its lead as the title and a
         /// difficulty bar. None of it depends on the answer.
         /// </summary>
-        (VisualElement Crate, Label Badge) AddCrate(int column, int row, Question question, CrateState state)
+        (VisualElement Crate, Label Badge) AddCrate(int column, int row, Question question, CrateState state,
+            bool unsolved)
         {
             var cell = MakeCell(column, row);
 
@@ -202,8 +204,9 @@ namespace ExamCards.UI
             var body = Element("crate__body");
             var hue = BoardPalette.HueOf(question.MainProblem);
             body.AddToClassList(hue < 0 ? "crate__body--none" : $"crate__body--hue-{hue}");
-            if (BoardPalette.ToneOf(question.MainProblem) == 1)
-                body.AddToClassList("crate__body--tone-2");
+            var tone = BoardPalette.ToneOf(question.MainProblem);
+            if (tone > 0)
+                body.AddToClassList($"crate__body--tone-{tone + 1}");
             crate.Add(body);
 
             var domain = BoardPalette.DomainOf(question);
@@ -245,25 +248,28 @@ namespace ExamCards.UI
             var badge = new Label { pickingMode = PickingMode.Ignore };
             badge.AddToClassList("board__badge");
             cell.Add(badge);
-            SetState(crate, badge, state);
+            SetState(crate, badge, state, unsolved);
             return (crate, badge);
         }
 
         /// <summary>
         /// An answered crate fades, with a badge saying how it went; one with cards picked but not scored keeps its
-        /// colour, with a PICKING badge.
+        /// colour, with a PICKING badge. So does one still to be solved in exploration, with TRY AGAIN.
         /// </summary>
-        static void SetState(VisualElement crate, Label badge, CrateState state)
+        static void SetState(VisualElement crate, Label badge, CrateState state, bool unsolved)
         {
-            crate.EnableInClassList("crate--opened", state is CrateState.Right or CrateState.Wrong);
+            var answered = state is CrateState.Right or CrateState.Wrong or CrateState.Partial;
+            crate.EnableInClassList("crate--opened", answered && !unsolved);
             badge.EnableInClassList(HiddenClass, state == CrateState.Unopened);
             badge.EnableInClassList("board__badge--right", state == CrateState.Right);
             badge.EnableInClassList("board__badge--wrong", state == CrateState.Wrong);
+            badge.EnableInClassList("board__badge--partial", state == CrateState.Partial);
             badge.EnableInClassList("board__badge--picking", state == CrateState.Picking);
             badge.text = state switch
             {
                 CrateState.Right => "✓ RIGHT",
-                CrateState.Wrong => "✗ WRONG",
+                CrateState.Wrong => unsolved ? "TRY AGAIN" : "✗ WRONG",
+                CrateState.Partial => unsolved ? "TRY AGAIN" : "~ PARTLY",
                 CrateState.Picking => "PICKING",
                 _ => string.Empty,
             };

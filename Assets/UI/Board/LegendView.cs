@@ -85,8 +85,9 @@ namespace ExamCards.UI
             var swatch = Element("legend__swatch");
             var hue = BoardPalette.HueOf(problem);
             swatch.AddToClassList(hue < 0 ? "crate__body--none" : $"crate__body--hue-{hue}");
-            if (BoardPalette.ToneOf(problem) == 1)
-                swatch.AddToClassList("crate__body--tone-2");
+            var tone = BoardPalette.ToneOf(problem);
+            if (tone > 0)
+                swatch.AddToClassList($"crate__body--tone-{tone + 1}");
             return Item(swatch, problem?.Title ?? "No problem group", count);
         }
 

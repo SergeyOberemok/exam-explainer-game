@@ -156,6 +156,7 @@ namespace ExamCards.UI
         Label _streakText;
         Label _statusText;
         Button _nextButton;
+        Button _showAnswerButton;
         Button _retryButton;
         VisualElement _resultsOverlay;
         Label _resultsScore;
@@ -219,6 +220,7 @@ namespace ExamCards.UI
             _streakText = root.Q<Label>("streakText");
             _statusText = root.Q<Label>("statusText");
             _nextButton = root.Q<Button>("nextButton");
+            _showAnswerButton = root.Q<Button>("showAnswerButton");
             _retryButton = root.Q<Button>("retryButton");
             _resultsOverlay = root.Q("resultsOverlay");
             _resultsScore = root.Q<Label>("resultsScore");
@@ -261,6 +263,7 @@ namespace ExamCards.UI
             _answerInfo.CloseRequested += CloseAnswerInfo;
             _fiftyFiftyButton.RegisterCallback<ClickEvent>(OnFiftyFiftyClicked);
             _nextButton.clicked += OnNextPressed;
+            _showAnswerButton.clicked += OnShowAnswerPressed;
             _retryButton.clicked += LoadRound;
             _playAgainButton.clicked += OnPlayAgain;
             _cardsRow.Clear();
@@ -346,6 +349,8 @@ namespace ExamCards.UI
             _fiftyFiftyButton?.UnregisterCallback<ClickEvent>(OnFiftyFiftyClicked);
             if (_nextButton != null)
                 _nextButton.clicked -= OnNextPressed;
+            if (_showAnswerButton != null)
+                _showAnswerButton.clicked -= OnShowAnswerPressed;
             if (_retryButton != null)
             {
                 _retryButton.clicked -= LoadRound;
@@ -479,6 +484,12 @@ namespace ExamCards.UI
                 return;
             }
 
+            if (keyboard[Key.G].wasPressedThisFrame)
+            {
+                OnShowAnswerPressed();
+                return;
+            }
+
             if (keyboard[Key.Q].wasPressedThisFrame)
             {
                 ShowQuestionAfterAnswer(!_showQuestionAfterAnswer);
@@ -495,8 +506,8 @@ namespace ExamCards.UI
             {
                 if (keyboard[DigitKeys[i]].wasPressedThisFrame || keyboard[NumpadKeys[i]].wasPressedThisFrame)
                 {
-                    // Once answered (or picked, on a multi-select question) a card's key turns it over.
-                    if (_session != null && (_session.IsCurrentAnswered || _session.IsPicked(i)))
+                    // A revealed, tried or picked card's key turns it over.
+                    if (_session != null && (_session.IsRevealed || _session.IsTried(i) || _session.IsPicked(i)))
                         _cards[i].Toggle();
                     else
                         OnCardSelected(i);
@@ -545,6 +556,7 @@ namespace ExamCards.UI
             _resultsOverlay.AddToClassList(ResultsHiddenClass);
             _retryButton.AddToClassList(HiddenClass);
             _nextButton.AddToClassList(HiddenClass);
+            _showAnswerButton.AddToClassList(HiddenClass);
             _explanationSection.AddToClassList(HiddenClass);
             _fiftyFiftyButton.SetEnabled(false);
             _typing.Stop();
@@ -684,7 +696,7 @@ namespace ExamCards.UI
                 return;
             _showScenario = !_showScenario;
             // The text it changes is on the question tab.
-            if (_session.IsCurrentAnswered)
+            if (_session.IsRevealed)
                 _showQuestionAfterAnswer = true;
             RenderPrompt();
         }
@@ -696,7 +708,7 @@ namespace ExamCards.UI
         /// <summary>Switches an answered question's panel between its debrief and the question (Q).</summary>
         void ShowQuestionAfterAnswer(bool show)
         {
-            if (_session?.Current == null || _session.IsFinished || !_session.IsCurrentAnswered)
+            if (_session?.Current == null || _session.IsFinished || !_session.IsRevealed)
                 return;
             _showQuestionAfterAnswer = show;
             RenderPrompt();
@@ -719,8 +731,10 @@ namespace ExamCards.UI
         void RenderPrompt(bool animateQuestion = false)
         {
             var question = _session.Current;
-            var review = _session.CurrentReview?.Review;
             var answered = _session.IsCurrentAnswered;
+            // While exploring, the question is answered but its key stays hidden.
+            var revealed = _session.IsRevealed;
+            var review = revealed ? _session.CurrentReview.Review : null;
 
             RenderProgress();
             _boardBackButton.SetEnabled(!_session.IsBusy);
@@ -730,12 +744,12 @@ namespace ExamCards.UI
             var ask = _showScenario ? null : question.Ask?.Text;
             var text = _showScenario ? question.Text : ask ?? question.OriginalText;
             // Once answered, the panel shows the debrief or, on the question tab, the question without it.
-            var debrief = answered && !_showQuestionAfterAnswer;
+            var debrief = revealed && !_showQuestionAfterAnswer;
             var briefing = ask != null && !debrief ? question.Briefing : null;
             _questionText.EnableInClassList(HiddenClass, debrief);
-            _panelTabs.EnableInClassList(HiddenClass, !answered);
+            _panelTabs.EnableInClassList(HiddenClass, !revealed);
             _debriefTab.EnableInClassList(ActiveTabClass, debrief);
-            _questionTab.EnableInClassList(ActiveTabClass, answered && !debrief);
+            _questionTab.EnableInClassList(ActiveTabClass, revealed && !debrief);
             var showBeat = !debrief && !string.IsNullOrEmpty(question.Beat);
             _storyBeat.EnableInClassList(HiddenClass, !showBeat);
             if (animateQuestion && !answered)
@@ -772,17 +786,17 @@ namespace ExamCards.UI
             _pickLabel.text = PickText(question);
             _pickChip.EnableInClassList(HiddenClass, !question.IsMultiSelect);
             // The objective can name the answer ("sessions"), so it is part of the debrief.
-            _objectiveLabel.text = answered && question.Objectives.Count > 0 ? QuestionLabels.Objective(question.Objectives[0]) : string.Empty;
+            _objectiveLabel.text = revealed && question.Objectives.Count > 0 ? QuestionLabels.Objective(question.Objectives[0]) : string.Empty;
             _objectiveChip.EnableInClassList(HiddenClass, string.IsNullOrEmpty(_objectiveLabel.text));
-            var storyLine = answered ? _session.CurrentReview?.StoryLine : null;
+            var storyLine = revealed ? _session.CurrentReview.StoryLine : null;
             _storyOutcome.text = storyLine ?? string.Empty;
             _storyOutcome.EnableInClassList(HiddenClass, string.IsNullOrEmpty(storyLine));
-            var resolution = answered ? _session.CurrentReview?.Resolution : null;
+            var resolution = revealed ? _session.CurrentReview.Resolution : null;
             _resolutionRule.text = resolution?.Rule ?? string.Empty;
             _resolutionRule.EnableInClassList(HiddenClass, string.IsNullOrEmpty(resolution?.Rule));
             _explanationSection.EnableInClassList(HiddenClass, !debrief);
             _explanationSection.EnableInClassList("explanation--alone", debrief);
-            RenderDebrief(answered ? _session.CurrentReview : null);
+            RenderDebrief(revealed ? _session.CurrentReview : null);
 
             // The large icons say what the question and each answer are about; the chips show the cast. The
             // question's strip has the scene's members; a card shows everything its answer is made of, the
@@ -790,15 +804,14 @@ namespace ExamCards.UI
             EntityIcons.Show(_questionIcon, question.Icon);
             _questionEntities.Bind(question.SceneCast);
 
-            // Before a multi-select question is scored, its picked cards show their held-back outcomes.
-            var cardResolution = resolution ?? _session.CurrentPickReview?.Resolution;
             for (var i = 0; i < _cards.Count; i++)
             {
                 var feedbacks = review?.Feedbacks;
                 _cards[i].Bind(question.Answers[i], feedbacks != null && i < feedbacks.Count ? feedbacks[i] : null);
                 _cards[i].BindIcon(question.IconForAnswer(i));
                 _cards[i].BindEntities(question.ToolComponents(i));
-                _cards[i].BindResolution(cardResolution?.ForAnswer(i));
+                // A multi-select pick before the score, or a card tried while exploring, shows a held-back outcome.
+                _cards[i].BindResolution(_session.ShownOutcome(i), _session.IsExploring);
                 _cards[i].SetState(GetCardState(i), FlipDelayMs(i));
             }
 
@@ -812,6 +825,7 @@ namespace ExamCards.UI
 
             _nextButton.text = _run != null ? "Back to Board" : _session.IsLastQuestion ? "See Results" : "Next Question";
             _nextButton.EnableInClassList(HiddenClass, !answered);
+            _showAnswerButton.EnableInClassList(HiddenClass, !_session.IsExploring);
 
             _mapButton.EnableInClassList(HiddenClass, !HasMap(FlowMapKind.Question) && !HasMap(FlowMapKind.Resolution));
             // An answer or a 50/50 that lands while the map is open shows in it.
@@ -901,7 +915,8 @@ namespace ExamCards.UI
         /// </summary>
         long FlipDelayMs(int index)
         {
-            if (!_session.IsCurrentAnswered)
+            // While exploring, a card turns over as it is tried.
+            if (!_session.IsRevealed)
                 return 0;
             // The answer that counts goes first. On a multi-select question that is the scoring pick, the last
             // counted one: the earlier picks have turned over already.
@@ -924,10 +939,19 @@ namespace ExamCards.UI
             }
 
             var review = _session.CurrentReview;
+            if (_session.IsExploring)
+            {
+                if (_session.IsTried(index))
+                    return review.IsCorrectAnswer(index) ? AnswerCardState.Correct : AnswerCardState.Wrong;
+                return _session.IsEliminated(index) ? AnswerCardState.Eliminated : AnswerCardState.Interactive;
+            }
             var counted = CountedAnswers().Contains(index);
             if (review.IsCorrectAnswer(index))
-                return counted || !_session.Current.IsMultiSelect ? AnswerCardState.Correct : AnswerCardState.Missed;
-            return counted ? AnswerCardState.Wrong : AnswerCardState.Dimmed;
+            {
+                var found = counted || !_session.Current.IsMultiSelect || _session.IsTried(index);
+                return found ? AnswerCardState.Correct : AnswerCardState.Missed;
+            }
+            return counted || _session.IsTried(index) ? AnswerCardState.Wrong : AnswerCardState.Dimmed;
         }
 
         /// <summary>
@@ -964,11 +988,33 @@ namespace ExamCards.UI
         void OnCardSelected(int index)
         {
             var session = _session;
-            if (session == null || session.IsBusy || session.IsFinished || session.IsCurrentAnswered
-                || session.IsEliminated(index) || session.IsPicked(index))
+            if (session == null || session.IsBusy || session.IsFinished)
+                return;
+            if (session.IsCurrentAnswered)
+            {
+                // Exploring: another try needs no request.
+                if (session.Try(index))
+                    ShowExploration();
+                return;
+            }
+            if (session.IsEliminated(index) || session.IsPicked(index))
                 return;
 
             RunRoundRequest(session, token => session.AnswerAsync(index, token), AnswerFailedText);
+        }
+
+        void OnShowAnswerPressed()
+        {
+            if (_session != null && !_session.IsFinished && _session.GiveUp())
+                ShowExploration();
+        }
+
+        /// <summary>Redraws after a try or a give-up, which only the device knows of, and keeps it.</summary>
+        void ShowExploration()
+        {
+            ShowStatus(null);
+            RenderPrompt();
+            SaveProgress();
         }
 
         void OnFiftyFiftyClicked(ClickEvent evt) => OnFiftyFiftyPressed();
@@ -1311,7 +1357,7 @@ namespace ExamCards.UI
                 return false;
             if (kind == FlowMapKind.Question)
                 return !question.Flow.IsEmpty;
-            return _session.IsCurrentAnswered && _session.CurrentReview?.Resolution?.Flow.IsEmpty == false;
+            return _session.IsRevealed && _session.CurrentReview?.Resolution?.Flow.IsEmpty == false;
         }
 
         void OnMapClicked(ClickEvent evt)
@@ -1391,7 +1437,7 @@ namespace ExamCards.UI
                 return Array.Empty<string>();
             if (question.Requirements.Count > 0)
                 return question.Requirements;
-            return _session.IsCurrentAnswered
+            return _session.IsRevealed
                 ? _session.CurrentReview?.Resolution?.AnswerRequirements ?? Array.Empty<string>()
                 : Array.Empty<string>();
         }
@@ -1423,7 +1469,7 @@ namespace ExamCards.UI
                 CloseCriteria();
                 return;
             }
-            var resolution = _session.IsCurrentAnswered ? _session.CurrentReview?.Resolution : null;
+            var resolution = _session.IsRevealed ? _session.CurrentReview?.Resolution : null;
             IReadOnlyList<bool> met = null;
             var counted = CountedAnswers();
             if (resolution != null && resolution.HasRequirementMatches && counted.Count > 0)
@@ -1441,7 +1487,7 @@ namespace ExamCards.UI
             if (_session == null)
                 return null;
             if (_session.IsCurrentAnswered)
-                return _session.CurrentReview;
+                return _session.IsRevealed ? _session.CurrentReview : null;
             return _session.IsPicked(index) ? _session.CurrentPickReview : null;
         }
 

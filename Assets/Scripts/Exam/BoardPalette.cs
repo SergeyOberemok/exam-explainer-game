@@ -6,11 +6,14 @@ namespace ExamCards.Exam
     /// </summary>
     public static class BoardPalette
     {
-        /// <summary>Distinct hues for problems; the next problems take them again in a second tone.</summary>
+        /// <summary>Distinct hues for problems; the next problems take them again in a deeper tone.</summary>
         public const int ProblemHues = 10;
 
-        /// <summary>Problems with a colour of their own: every hue in two tones. Later problems repeat a colour.</summary>
-        public const int DistinctProblemColours = ProblemHues * 2;
+        /// <summary>Tones of each hue.</summary>
+        public const int ProblemTones = 3;
+
+        /// <summary>Problems with a colour of their own: every hue in every tone. Later problems repeat a colour.</summary>
+        public const int DistinctProblemColours = ProblemHues * ProblemTones;
 
         /// <summary>The exam's domains, 1 to 5.</summary>
         public const int Domains = 5;
@@ -19,9 +22,9 @@ namespace ExamCards.Exam
         public static int HueOf(ProblemRef problem) =>
             problem == null ? -1 : Mod(problem.Order, ProblemHues);
 
-        /// <returns>0 for the first tone, 1 for the second (problems past the first <see cref="ProblemHues"/>).</returns>
+        /// <returns>The tone, 0 to <see cref="ProblemTones"/> - 1: one deeper every <see cref="ProblemHues"/> problems.</returns>
         public static int ToneOf(ProblemRef problem) =>
-            problem == null ? 0 : Mod(problem.Order / ProblemHues, 2);
+            problem == null ? 0 : Mod(problem.Order / ProblemHues, ProblemTones);
 
         /// <returns>The question's domain, 1 to <see cref="Domains"/>; 0 when its section isn't a domain.</returns>
         public static int DomainOf(Question question)

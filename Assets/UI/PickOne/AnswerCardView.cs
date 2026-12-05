@@ -103,6 +103,7 @@ namespace ExamCards.UI
 
         AnswerCardState _state;
         AnswerOutcome _outcome;
+        bool _playedOut;
         bool _backShown;
         bool _targetBack;
         bool _flipping;
@@ -135,10 +136,13 @@ namespace ExamCards.UI
         /// scored yet has a held-back outcome without its story line: the back then shows the strategy played out
         /// (its beats, what it taught and where to look next). The rest (why, requirements, gaps) is in the answer
         /// modal. A partial answer also tints the card. Doesn't touch the card's state.
+        /// <paramref name="playedOut"/> is for a card tried while exploring: the back shows the whole play-out,
+        /// story line included, and there is no info button yet.
         /// </summary>
-        public void BindResolution(AnswerOutcome outcome)
+        public void BindResolution(AnswerOutcome outcome, bool playedOut = false)
         {
             _outcome = outcome;
+            _playedOut = playedOut;
             foreach (var impact in Impacts)
             {
                 var name = ImpactName(impact);
@@ -147,18 +151,20 @@ namespace ExamCards.UI
                 _impactChip.EnableInClassList(ImpactChipClass + name, on);
             }
             _impactLabel.text = outcome == null ? string.Empty : ImpactText(outcome.Impact);
-            _consequenceText.text = outcome == null ? string.Empty : BackText(outcome);
+            _consequenceText.text = outcome == null ? string.Empty : BackText(outcome, playedOut);
             UpdateReviewVisibility();
         }
 
         /// <summary>The story line, or for a held-back outcome the play-out: beats, finding and next move.</summary>
-        static string BackText(AnswerOutcome outcome)
+        static string BackText(AnswerOutcome outcome, bool playedOut)
         {
-            if (!string.IsNullOrEmpty(outcome.Consequence))
+            if (!playedOut && !string.IsNullOrEmpty(outcome.Consequence))
                 return outcome.Consequence;
             var lines = new List<string>();
             foreach (var beat in outcome.Beats)
                 lines.Add("• " + beat.Text);
+            if (!string.IsNullOrEmpty(outcome.Consequence))
+                lines.Add(outcome.Consequence);
             if (!string.IsNullOrEmpty(outcome.Finding))
                 lines.Add(outcome.Finding);
             if (!string.IsNullOrEmpty(outcome.NextMove))
@@ -311,7 +317,7 @@ namespace ExamCards.UI
             var hasOutcome = _outcome != null;
             // The feedback is the back's fallback; with an outcome it lives in the answer modal.
             _feedbackText.EnableInClassList(HiddenClass, !answered || hasOutcome || string.IsNullOrEmpty(_feedbackText.text));
-            _infoButton.EnableInClassList(HiddenClass, !answered || !HasBack);
+            _infoButton.EnableInClassList(HiddenClass, !answered || !HasBack || _playedOut);
             _outcomeSection.EnableInClassList(HiddenClass, !answered || !hasOutcome);
             _impactChip.EnableInClassList(HiddenClass, !answered || !hasOutcome);
             _consequenceText.EnableInClassList(HiddenClass, string.IsNullOrEmpty(_consequenceText.text));

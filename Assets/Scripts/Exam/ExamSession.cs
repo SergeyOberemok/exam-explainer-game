@@ -86,17 +86,131 @@ namespace ExamCards.Exam
         // The latest partial review of each multi-select question picked but not scored yet, by question id.
         readonly Dictionary<string, AnswerReview> _pickReviews = new Dictionary<string, AnswerReview>();
 
+        // Exploration: the cards tried after the scored answer, in order, and the questions given up, by question id.
+        readonly Dictionary<string, List<int>> _tries = new Dictionary<string, List<int>>();
+        readonly HashSet<string> _givenUp = new HashSet<string>();
+
         // Set once the round returned no new questions.
         bool _exhausted;
 
-        public ExamSession(IExamRound round)
+        public ExamSession(IExamRound round, BoardMode mode = BoardMode.Classic)
         {
+            Mode = mode;
             _round = round ?? throw new ArgumentNullException(nameof(round));
             _questions = new List<Question>(
                 round.Questions ?? throw new ArgumentException("The round has no question list.", nameof(round)));
             if (_questions.Count == 0)
                 throw new ArgumentException("An exam needs at least one question.", nameof(round));
             FiftyFiftyRemaining = Math.Max(0, round.FiftyFiftyCharges);
+        }
+
+        /// <summary>How answered questions are shown: at once, or tried until solved.</summary>
+        public BoardMode Mode { get; }
+
+        /// <summary>
+        /// True once the current question's whole key may be shown: it is answered and, in
+        /// <see cref="BoardMode.Explore"/>, every correct answer has been found or the player gave up.
+        /// </summary>
+        public bool IsRevealed =>
+            IsCurrentAnswered && (Mode == BoardMode.Classic || HasGivenUp || FoundEveryAnswer());
+
+        /// <summary>Answered, but the player is still trying cards: the key stays hidden.</summary>
+        public bool IsExploring => IsCurrentAnswered && !IsRevealed;
+
+        public bool HasGivenUp => _givenUp.Contains(Current.Id);
+
+        /// <summary>The cards tried on the current question after it was scored, in order.</summary>
+        public IReadOnlyList<int> Tries =>
+            _tries.TryGetValue(Current.Id, out var tries) ? tries : (IReadOnlyList<int>)Array.Empty<int>();
+
+        /// <summary>True if a card of the answered question was picked for the score or tried afterwards.</summary>
+        public bool IsTried(int optionIndex)
+        {
+            if (!IsCurrentAnswered)
+                return false;
+            var picked = Current.IsMultiSelect ? IsPicked(optionIndex) : AnsweredIndex == optionIndex;
+            if (picked)
+                return true;
+            foreach (var tried in Tries)
+            {
+                if (tried == optionIndex)
+                    return true;
+            }
+            return false;
+        }
+
+        bool FoundEveryAnswer()
+        {
+            foreach (var index in CurrentReview.CorrectIndices)
+            {
+                if (!IsTried(index))
+                    return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Tries another card while exploring. The round isn't asked: the answer already brought every outcome, and
+        /// score, lives and streak stay as the first answer left them.
+        /// </summary>
+        /// <returns>False if the card can't be tried: not exploring, already tried, removed by 50/50 or no such card.</returns>
+        public bool Try(int optionIndex)
+        {
+            if (IsBusy || !IsExploring || optionIndex < 0 || optionIndex >= Current.Answers.Count
+                || IsTried(optionIndex) || IsEliminated(optionIndex))
+                return false;
+            if (!_tries.TryGetValue(Current.Id, out var tries))
+                _tries[Current.Id] = tries = new List<int>();
+            tries.Add(optionIndex);
+            return true;
+        }
+
+        /// <summary>Stops exploring and shows the key. False when there is nothing to give up.</summary>
+        public bool GiveUp()
+        {
+            if (IsBusy || !IsExploring)
+                return false;
+            _givenUp.Add(Current.Id);
+            return true;
+        }
+
+        /// <summary>
+        /// Puts back the tries kept on the device, on an answered question restored from its round. Cards that can't
+        /// be tried any more are skipped, and a classic or unanswered question takes none.
+        /// </summary>
+        public void RestoreTries(IReadOnlyList<int> tries, bool gaveUp)
+        {
+            foreach (var index in tries ?? Array.Empty<int>())
+                Try(index);
+            if (gaveUp)
+                GiveUp();
+        }
+
+        /// <returns>
+        /// What may be shown of answer <paramref name="optionIndex"/>'s outcome now: all of it once revealed; while
+        /// exploring, a tried card's play-out without the reasons; before a multi-select question is scored, what its
+        /// partial review holds. Null when nothing may be.
+        /// </returns>
+        public AnswerOutcome ShownOutcome(int optionIndex)
+        {
+            if (!IsCurrentAnswered)
+                return CurrentPickReview?.Resolution?.ForAnswer(optionIndex);
+            var outcome = CurrentReview.Resolution?.ForAnswer(optionIndex);
+            if (outcome == null || IsRevealed)
+                return outcome;
+            if (!IsTried(optionIndex))
+                return null;
+            return new AnswerOutcome
+            {
+                Index = outcome.Index,
+                IsCorrect = outcome.IsCorrect,
+                Impact = outcome.Impact,
+                // One correct card of a multi-select question may name another in its story.
+                Consequence = outcome.IsCorrect ? string.Empty : outcome.Consequence,
+                Beats = outcome.Beats,
+                Finding = outcome.Finding,
+                NextMove = outcome.NextMove,
+            };
         }
 
         /// <summary>True while an answer, 50/50 or play-now request is running.</summary>

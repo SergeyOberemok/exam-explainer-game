@@ -69,7 +69,9 @@ namespace ExamCards.Exam.Tests
         [TestCase(9, 9, 0)]
         [TestCase(10, 0, 1)]
         [TestCase(18, 8, 1)]
-        [TestCase(20, 0, 0)]
+        [TestCase(20, 0, 2)]
+        [TestCase(29, 9, 2)]
+        [TestCase(30, 0, 0)]
         public void ProblemColour_FollowsItsOrder(int order, int hue, int tone)
         {
             var problem = new ProblemRef { Key = "p", Title = "P", Order = order };

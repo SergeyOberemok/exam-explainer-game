@@ -26,7 +26,20 @@ namespace ExamCards.Exam
         Tag,
     }
 
-    /// <summary>Which questions a new board gets and how many.</summary>
+    /// <summary>How a board's questions are played.</summary>
+    public enum BoardMode
+    {
+        /// <summary>One answer: right or wrong, and the whole key.</summary>
+        Classic,
+
+        /// <summary>
+        /// After a wrong answer the player keeps trying cards; the key shows once the question is solved or given up.
+        /// Only the first answer scores.
+        /// </summary>
+        Explore,
+    }
+
+    /// <summary>Which questions a new board gets, how many, and how they are played.</summary>
     [Serializable]
     public sealed class BoardRequest
     {
@@ -38,7 +51,8 @@ namespace ExamCards.Exam
 
         public const int DefaultCount = 24;
 
-        public BoardRequest(BoardFilter filter, string value, int count, string title = null)
+        public BoardRequest(BoardFilter filter, string value, int count, string title = null,
+            BoardMode mode = BoardMode.Classic)
         {
             if (count < 0)
                 throw new ArgumentOutOfRangeException(nameof(count));
@@ -48,6 +62,7 @@ namespace ExamCards.Exam
                 throw new ArgumentException($"A {filter} board needs a value.", nameof(value));
             Count = count;
             Title = string.IsNullOrWhiteSpace(title) ? Value : title.Trim();
+            Mode = mode;
         }
 
         public BoardFilter Filter { get; }
@@ -61,16 +76,25 @@ namespace ExamCards.Exam
         /// <summary>What to call the value on screen (a problem's title, a chapter's…).</summary>
         public string Title { get; }
 
+        public BoardMode Mode { get; }
+
         /// <summary>The questions a board is filled up to: <see cref="Count"/>, or the board's maximum for all.</summary>
         public int Target => Count == AllQuestions ? BoardRun.MaxQuestions : Math.Min(Count, BoardRun.MaxQuestions);
 
-        public static BoardRequest All(int count = DefaultCount) => new BoardRequest(BoardFilter.All, null, count);
+        public static BoardRequest All(int count = DefaultCount, BoardMode mode = BoardMode.Classic) =>
+            new BoardRequest(BoardFilter.All, null, count, null, mode);
 
         /// <summary>The same questions, another count.</summary>
-        public BoardRequest WithCount(int count) => new BoardRequest(Filter, Value, count, Title);
+        public BoardRequest WithCount(int count) => new BoardRequest(Filter, Value, count, Title, Mode);
 
         /// <summary>The board's name for the header: "All questions", "Problem: …".</summary>
-        public string Describe() => Filter == BoardFilter.All ? "All questions" : $"{Label(Filter)}: {Title}";
+        public string Describe()
+        {
+            var questions = Filter == BoardFilter.All ? "All questions" : $"{Label(Filter)}: {Title}";
+            return Mode == BoardMode.Explore ? $"{questions} \u00b7 Exploration" : questions;
+        }
+
+        public static string ModeLabel(BoardMode mode) => mode == BoardMode.Explore ? "Exploration" : "Classic";
 
         public static string Label(BoardFilter filter) => filter switch
         {
@@ -87,7 +111,7 @@ namespace ExamCards.Exam
         public static string CountLabel(int count) => count == AllQuestions ? "All" : count.ToString();
 
         /// <summary>A line to keep the request between launches; see <see cref="TryParse"/>.</summary>
-        public string Serialize() => string.Join("\u001f", (int)Filter, Count, Value, Title);
+        public string Serialize() => string.Join("\u001f", (int)Filter, Count, Value, Title, (int)Mode);
 
         /// <returns>The request <paramref name="text"/> holds, or null when it doesn't hold a valid one.</returns>
         public static BoardRequest TryParse(string text)
@@ -95,12 +119,16 @@ namespace ExamCards.Exam
             if (string.IsNullOrEmpty(text))
                 return null;
             var parts = text.Split('\u001f');
-            if (parts.Length != 4 || !int.TryParse(parts[0], out var filter) || !int.TryParse(parts[1], out var count)
-                || !Enum.IsDefined(typeof(BoardFilter), filter) || count < 0)
+            // Four parts: saved before boards had a mode, so a classic one.
+            if (parts.Length is not (4 or 5) || !int.TryParse(parts[0], out var filter)
+                || !int.TryParse(parts[1], out var count) || !Enum.IsDefined(typeof(BoardFilter), filter) || count < 0)
+                return null;
+            var mode = (int)BoardMode.Classic;
+            if (parts.Length == 5 && (!int.TryParse(parts[4], out mode) || !Enum.IsDefined(typeof(BoardMode), mode)))
                 return null;
             try
             {
-                return new BoardRequest((BoardFilter)filter, parts[2], count, parts[3]);
+                return new BoardRequest((BoardFilter)filter, parts[2], count, parts[3], (BoardMode)mode);
             }
             catch (ArgumentException)
             {
@@ -137,7 +165,8 @@ namespace ExamCards.Exam
         /// <summary>A problem's place in the vault's list, which picks its colour; -1 for other filters.</summary>
         public int Order { get; }
 
-        public BoardRequest ToRequest(int count) => new BoardRequest(Filter, Value, count, Title);
+        public BoardRequest ToRequest(int count, BoardMode mode = BoardMode.Classic) =>
+            new BoardRequest(Filter, Value, count, Title, mode);
     }
 
     /// <summary>Everything a board can be filtered by, per filter, in the backend's order.</summary>

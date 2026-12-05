@@ -165,6 +165,7 @@
                                     <ui:Label text="1" class="chip__text" />
                                 </ui:VisualElement>
                             </ui:VisualElement>
+                            <ui:Button name="showAnswerButton" text="Show Answer [G]" focusable="false" class="action-button show-answer is-hidden" />
                             <ui:Button name="nextButton" text="Next Question" focusable="false" class="action-button action-button--primary is-hidden" />
                             <ui:Button name="retryButton" text="Retry [Enter]" focusable="false" class="action-button action-button--primary is-hidden" />
                         </ui:VisualElement>
@@ -325,12 +326,16 @@
                         <ui:VisualElement name="newBoardFilters" class="new-board__filters" />
                         <ui:Label name="newBoardStatus" enable-rich-text="false" class="search__status" />
                         <ui:ScrollView name="newBoardOptions" mode="Vertical" horizontal-scroller-visibility="Hidden" class="search__results" />
+                        <ui:VisualElement class="new-board__footer new-board__footer--game">
+                            <ui:Label text="GAME" class="new-board__label" />
+                            <ui:VisualElement name="newBoardModes" class="new-board__counts" />
+                        </ui:VisualElement>
                         <ui:VisualElement class="new-board__footer">
                             <ui:Label text="CRATES" class="new-board__label" />
                             <ui:VisualElement name="newBoardCounts" class="new-board__counts" />
                             <ui:Button name="newBoardStartButton" text="Start [Enter]" focusable="false" class="action-button action-button--primary new-board__start" />
                         </ui:VisualElement>
-                        <ui:Label text="[←] [→] Filter   ·   [↑] [↓] Choose   ·   [Enter] Start   ·   [Esc] Close" class="search__hint" />
+                        <ui:Label text="[←] [→] Filter   ·   [↑] [↓] Choose   ·   [T] Game   ·   [Enter] Start   ·   [Esc] Close" class="search__hint" />
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
