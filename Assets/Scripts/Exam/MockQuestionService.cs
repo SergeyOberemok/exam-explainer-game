@@ -44,6 +44,10 @@ namespace ExamCards.Exam
                 await Task.Delay(_latencyMs, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
 
+            // Freeflow starts empty, like the backend's empty round; search adds from either exam.
+            if (request.IsFreeflow)
+                return new LocalExamRound(new List<KeyedQuestion>(), catalog: BuildCatalog());
+
             var pool = BuildCatalog().Where(keyed => Matches(keyed.Question, request)).ToList();
             if (pool.Count == 0)
                 throw new NoQuestionsException($"No sample question matches {request.Describe()}.");

@@ -173,6 +173,7 @@
                                 </ui:VisualElement>
                             </ui:VisualElement>
                             <ui:Button name="showAnswerButton" text="Show Answer [G]" focusable="false" class="action-button show-answer is-hidden" />
+                            <ui:Button name="endGameButton" text="End Game" focusable="false" class="action-button end-game is-hidden" />
                             <ui:Button name="nextButton" text="Next Question" focusable="false" class="action-button action-button--primary is-hidden" />
                             <ui:Button name="retryButton" text="Retry [Enter]" focusable="false" class="action-button action-button--primary is-hidden" />
                         </ui:VisualElement>
@@ -191,6 +192,10 @@
                     <ui:VisualElement class="board__notice">
                         <ui:Label name="boardStatus" text="Loading questions…" enable-rich-text="false" class="board__status" />
                         <ui:Button name="boardRetryButton" text="Retry [Enter]" focusable="false" class="action-button action-button--primary board__retry is-hidden" />
+                        <ui:VisualElement name="boardFreeflowActions" class="board__actions is-hidden">
+                            <ui:Button name="boardSearchButton" text="Search [/]" focusable="false" class="action-button action-button--primary" />
+                            <ui:Button name="boardEndButton" text="End Game" focusable="false" class="action-button" />
+                        </ui:VisualElement>
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
@@ -199,7 +204,7 @@
                 <ui:VisualElement class="results__wrap brutal brutal--s4">
                     <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
                     <ui:VisualElement class="box results__panel">
-                        <ui:Label text="Board Complete" class="results__title" />
+                        <ui:Label name="resultsTitle" text="Board Complete" class="results__title" />
                         <ui:Label name="resultsScore" text="You scored 0 / 0" class="results__score" />
                         <ui:VisualElement class="results__button-wrap brutal brutal--s3">
                             <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
@@ -335,16 +340,16 @@
                         <ui:ScrollView name="newBoardOptions" mode="Vertical" horizontal-scroller-visibility="Hidden" class="search__results" />
                         <ui:VisualElement class="new-board__footer new-board__footer--game">
                             <ui:Label text="EXAM [E]" class="new-board__label" />
-                            <ui:VisualElement name="newBoardExams" class="new-board__counts new-board__exams" />
+                            <ui:VisualElement name="newBoardExams" class="new-board__chips new-board__exams" />
                             <ui:Label text="GAME [T]" class="new-board__label" />
-                            <ui:VisualElement name="newBoardModes" class="new-board__counts" />
+                            <ui:VisualElement name="newBoardModes" class="new-board__chips" />
                         </ui:VisualElement>
                         <ui:VisualElement class="new-board__footer">
-                            <ui:Label text="CRATES" class="new-board__label" />
-                            <ui:VisualElement name="newBoardCounts" class="new-board__counts" />
+                            <ui:Label name="newBoardCountsLabel" text="CRATES" class="new-board__label" />
+                            <ui:VisualElement name="newBoardCounts" class="new-board__chips" />
                             <ui:Button name="newBoardStartButton" text="Start [Enter]" focusable="false" class="action-button action-button--primary new-board__start" />
                         </ui:VisualElement>
-                        <ui:Label text="[←] [→] Filter   ·   [↑] [↓] Choose   ·   [E] Exam   ·   [T] Game   ·   [Enter] Start   ·   [Esc] Close" class="search__hint" />
+                        <ui:Label text="[←] [→] Filter   ·   [↑] [↓] Choose   ·   [E] Exam or Freeflow   ·   [T] Game   ·   [Enter] Start   ·   [Esc] Close" class="search__hint" />
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>

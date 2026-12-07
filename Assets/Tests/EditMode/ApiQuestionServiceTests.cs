@@ -23,7 +23,7 @@ namespace ExamCards.Exam.Tests
             string problem = "", string tag = "", string kind = "") =>
             $"{{\"count\":{count},\"section\":\"{section}\",\"objective\":\"{objective}\",\"scenario\":\"{scenario}\","
             + $"\"problem\":\"{problem}\",\"tag\":\"{tag}\",\"assessment_type\":\"any\",\"kind\":\"{kind}\","
-            + $"\"max_answers\":{Question.MaxAnswers}}}";
+            + $"\"max_answers\":{Question.MaxAnswers},\"empty\":false}}";
 
         static ApiQuestionService MakeService(FakeTransport transport, int count = 10) =>
             new ApiQuestionService(BaseUrl, count, timeoutSeconds: 7, transport, retryDelaySeconds: 0f);

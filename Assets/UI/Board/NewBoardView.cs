@@ -10,7 +10,8 @@ namespace ExamCards.UI
     /// The new-board modal: the exam, what the board's questions have in common (a filter tab and one of its
     /// values, with how many questions each has), how many crates and the game's type. <see cref="PickOneScreen"/>
     /// loads each exam's options (they are counted per exam) and starts the board the player asks for through
-    /// <see cref="StartRequested"/>.
+    /// <see cref="StartRequested"/>. The exam row's third chip is the freeflow game, which has no board: no filter,
+    /// list or crate count, only the game's type.
     /// </summary>
     sealed class NewBoardView : IDisposable
     {
@@ -19,6 +20,8 @@ namespace ExamCards.UI
         const string ActiveChipClass = "chip--sand";
         const string StartText = "Start [Enter]";
         const string RetryText = "Try again [Enter]";
+        const string FreeflowText = "Freeflow: no board. Search any question of either exam and answer it, then " +
+            "search for the next. The game goes on until you end it.";
 
         static readonly BoardFilter[] Filters =
         {
@@ -36,6 +39,8 @@ namespace ExamCards.UI
         readonly Label _status;
         readonly ScrollView _list;
         readonly VisualElement _countsRow;
+        readonly VisualElement _countsLabel;
+        readonly VisualElement _freeflowChip;
         readonly Button _startButton;
         readonly List<VisualElement> _filterChips = new();
         readonly List<VisualElement> _countChips = new();
@@ -50,6 +55,10 @@ namespace ExamCards.UI
         BoardFilter _filter;
         BoardMode _mode;
         ExamKind _kind;
+
+        /// <summary>The freeflow chip is chosen instead of an exam.</summary>
+        bool _freeflow;
+
         int _count = BoardRequest.DefaultCount;
         int _selected = -1;
 
@@ -67,6 +76,7 @@ namespace ExamCards.UI
             _status = root.Q<Label>("newBoardStatus");
             _list = root.Q<ScrollView>("newBoardOptions");
             _countsRow = root.Q("newBoardCounts");
+            _countsLabel = root.Q("newBoardCountsLabel");
             _startButton = root.Q<Button>("newBoardStartButton");
 
             foreach (var filter in Filters)
@@ -78,7 +88,7 @@ namespace ExamCards.UI
             }
             foreach (var count in BoardRequest.CountChoices)
             {
-                var chip = Chip(BoardRequest.CountLabel(count), "new-board__count");
+                var chip = Chip(BoardRequest.CountLabel(count), "new-board__chip");
                 chip.RegisterCallback<ClickEvent>(_ => SetCount(count));
                 _countsRow.Add(chip);
                 _countChips.Add(chip);
@@ -87,7 +97,7 @@ namespace ExamCards.UI
             var modesRow = root.Q("newBoardModes");
             foreach (var mode in Modes)
             {
-                var chip = Chip(BoardRequest.ModeLabel(mode).ToUpperInvariant(), "new-board__count");
+                var chip = Chip(BoardRequest.ModeLabel(mode).ToUpperInvariant(), "new-board__chip");
                 chip.RegisterCallback<ClickEvent>(_ => SetMode(mode));
                 modesRow.Add(chip);
                 _modeChips.Add(chip);
@@ -96,11 +106,14 @@ namespace ExamCards.UI
             var kindsRow = root.Q("newBoardExams");
             foreach (var kind in Kinds)
             {
-                var chip = Chip(ExamKinds.Label(kind).ToUpperInvariant(), "new-board__count");
+                var chip = Chip(ExamKinds.Label(kind).ToUpperInvariant(), "new-board__chip");
                 chip.RegisterCallback<ClickEvent>(_ => SetKind(kind));
                 kindsRow.Add(chip);
                 _kindChips.Add(chip);
             }
+            _freeflowChip = Chip(BoardRequest.FreeflowLabel.ToUpperInvariant(), "new-board__chip");
+            _freeflowChip.RegisterCallback<ClickEvent>(_ => SetFreeflow());
+            kindsRow.Add(_freeflowChip);
 
             _overlay.RegisterCallback<ClickEvent>(OnOverlayClicked);
             _closeButton.RegisterCallback<ClickEvent>(OnCloseClicked);
@@ -118,8 +131,11 @@ namespace ExamCards.UI
         /// <summary>The player switched to another exam; its options may need loading (<see cref="HasOptions"/>).</summary>
         public event Action KindChanged;
 
-        /// <summary>The exam whose options are shown.</summary>
+        /// <summary>The exam whose options are shown (the last one chosen, while freeflow is).</summary>
         public ExamKind Kind => _kind;
+
+        /// <summary>The freeflow game is chosen: it needs no options.</summary>
+        public bool IsFreeflow => _freeflow;
 
         public bool IsOpen => !_overlay.ClassListContains(HiddenClass);
 
@@ -135,8 +151,10 @@ namespace ExamCards.UI
             current ??= BoardRequest.All();
             _filter = current.Filter;
             _preferredValue = current.Value;
-            SetCount(current.Count);
+            // Freeflow has no count (it is saved as All): an exam chosen from it keeps the last crate count.
+            SetCount(current.IsFreeflow ? _count : current.Count);
             SetMode(current.Mode);
+            _freeflow = current.IsFreeflow;
             ShowKind(current.Kind);
             _overlay.RemoveFromClassList(HiddenClass);
             Render();
@@ -155,6 +173,9 @@ namespace ExamCards.UI
         public void ShowLoading(string message)
         {
             _canRetry = false;
+            // Freeflow shows no lists; the exam's load again once it is chosen.
+            if (_freeflow)
+                return;
             _rows.Clear();
             _list.Clear();
             _status.text = message;
@@ -164,6 +185,8 @@ namespace ExamCards.UI
 
         public void ShowFailure(string message)
         {
+            if (_freeflow)
+                return;
             _canRetry = true;
             _rows.Clear();
             _list.Clear();
@@ -185,6 +208,12 @@ namespace ExamCards.UI
 
         public void HandleKeys(bool left, bool right, bool up, bool down, bool enter)
         {
+            if (_freeflow)
+            {
+                if (enter)
+                    OnStartClicked();
+                return;
+            }
             if (left || right)
                 ShowFilter(Filters[(Array.IndexOf(Filters, _filter) + (right ? 1 : Filters.Length - 1)) % Filters.Length]);
             else if (up || down)
@@ -203,13 +232,32 @@ namespace ExamCards.UI
         /// <summary>Switches between the classic game and exploration (T).</summary>
         public void ToggleMode() => SetMode(_mode == BoardMode.Classic ? BoardMode.Explore : BoardMode.Classic);
 
-        /// <summary>Switches between the architect and the developer exam (E).</summary>
-        public void ToggleKind() => SetKind(_kind == ExamKind.Architect ? ExamKind.Developer : ExamKind.Architect);
+        /// <summary>Goes from the architect exam to the developer exam to freeflow, and round again (E).</summary>
+        public void ToggleKind()
+        {
+            if (_freeflow)
+                SetKind(ExamKind.Architect);
+            else if (_kind == ExamKind.Architect)
+                SetKind(ExamKind.Developer);
+            else
+                SetFreeflow();
+        }
+
+        void SetFreeflow()
+        {
+            if (_freeflow)
+                return;
+            _freeflow = true;
+            _canRetry = false;
+            ShowKind(_kind);
+            Render();
+        }
 
         void SetKind(ExamKind kind)
         {
-            if (kind == _kind)
+            if (kind == _kind && !_freeflow)
                 return;
+            _freeflow = false;
             ShowKind(kind);
             // Values differ per exam (a developer board has no chapter), so the tab's preferred value goes.
             _preferredValue = null;
@@ -226,7 +274,8 @@ namespace ExamCards.UI
             _kind = kind;
             _options = _optionsByKind.TryGetValue(kind, out var options) ? options : null;
             for (var i = 0; i < _kindChips.Count; i++)
-                _kindChips[i].EnableInClassList(ActiveChipClass, Kinds[i] == kind);
+                _kindChips[i].EnableInClassList(ActiveChipClass, !_freeflow && Kinds[i] == kind);
+            _freeflowChip.EnableInClassList(ActiveChipClass, _freeflow);
         }
 
         void SetMode(BoardMode mode)
@@ -256,6 +305,21 @@ namespace ExamCards.UI
         {
             for (var i = 0; i < _filterChips.Count; i++)
                 _filterChips[i].EnableInClassList(ActiveChipClass, Filters[i] == _filter);
+            // Freeflow has no board to describe: no filter, list or crate count.
+            _filtersRow.EnableInClassList(HiddenClass, _freeflow);
+            _list.EnableInClassList(HiddenClass, _freeflow);
+            _countsRow.EnableInClassList(HiddenClass, _freeflow);
+            _countsLabel.EnableInClassList(HiddenClass, _freeflow);
+            if (_freeflow)
+            {
+                _rows.Clear();
+                _list.Clear();
+                _selected = -1;
+                _status.text = FreeflowText;
+                _startButton.text = StartText;
+                _startButton.SetEnabled(true);
+                return;
+            }
             if (_options == null)
                 return;
 
@@ -304,7 +368,8 @@ namespace ExamCards.UI
         /// Start retries instead: loading every list failed, or the shown filter's list did (only when it has no
         /// rows to start from).
         /// </summary>
-        bool IsRetry => _canRetry || _filter != BoardFilter.All && _options != null && _options.IsUnavailable(_filter);
+        bool IsRetry => !_freeflow
+            && (_canRetry || _filter != BoardFilter.All && _options != null && _options.IsUnavailable(_filter));
 
         void Select(int index, bool byPlayer = false)
         {
@@ -331,6 +396,11 @@ namespace ExamCards.UI
             if (IsRetry)
             {
                 RetryRequested?.Invoke();
+                return;
+            }
+            if (_freeflow)
+            {
+                StartRequested?.Invoke(BoardRequest.Freeflow(_mode));
                 return;
             }
             if (_selected < 0 || _selected >= _rows.Count)

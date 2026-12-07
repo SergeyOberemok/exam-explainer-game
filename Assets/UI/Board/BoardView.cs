@@ -41,6 +41,9 @@ namespace ExamCards.UI
         readonly VisualElement _message;
         readonly Label _status;
         readonly Button _retry;
+        readonly VisualElement _freeflowActions;
+        readonly Button _search;
+        readonly Button _end;
         readonly Label _banner;
         IVisualElementScheduledItem _bannerTimeout;
         readonly VisualElement _hover = new() { pickingMode = PickingMode.Ignore };
@@ -58,6 +61,9 @@ namespace ExamCards.UI
             _message = root.Q("boardMessage");
             _status = root.Q<Label>("boardStatus");
             _retry = root.Q<Button>("boardRetryButton");
+            _freeflowActions = root.Q("boardFreeflowActions");
+            _search = root.Q<Button>("boardSearchButton");
+            _end = root.Q<Button>("boardEndButton");
             _banner = root.Q<Label>("boardBanner");
             _hover.AddToClassList("board__hover");
 
@@ -70,10 +76,18 @@ namespace ExamCards.UI
             _grid.RegisterCallback<PointerLeaveEvent>(OnPointerLeave);
             _grid.RegisterCallback<ClickEvent>(OnClick);
             _retry.clicked += OnRetry;
+            _search.clicked += OnSearch;
+            _end.clicked += OnEnd;
         }
 
         public event Action<int> CrateChosen;
         public event Action RetryRequested;
+
+        /// <summary>The freeflow home's Search button.</summary>
+        public event Action SearchRequested;
+
+        /// <summary>The freeflow home's End Game button.</summary>
+        public event Action EndRequested;
 
         /// <summary>The tile map's area got a size or a new one.</summary>
         public event Action AreaChanged;
@@ -106,6 +120,14 @@ namespace ExamCards.UI
             _message.RemoveFromClassList(HiddenClass);
             _status.text = message;
             _retry.EnableInClassList(HiddenClass, !canRetry);
+            _freeflowActions.AddToClassList(HiddenClass);
+        }
+
+        /// <summary>The freeflow game's home, in place of a board: a line, Search and End Game.</summary>
+        public void ShowFreeflow(string message)
+        {
+            ShowMessage(message);
+            _freeflowActions.RemoveFromClassList(HiddenClass);
         }
 
         /// <summary>A line over the board for a few seconds, or none for null.</summary>
@@ -168,6 +190,8 @@ namespace ExamCards.UI
             _grid.UnregisterCallback<PointerLeaveEvent>(OnPointerLeave);
             _grid.UnregisterCallback<ClickEvent>(OnClick);
             _retry.clicked -= OnRetry;
+            _search.clicked -= OnSearch;
+            _end.clicked -= OnEnd;
             _crates.Clear();
             _grid.Clear();
         }
@@ -352,5 +376,9 @@ namespace ExamCards.UI
         }
 
         void OnRetry() => RetryRequested?.Invoke();
+
+        void OnSearch() => SearchRequested?.Invoke();
+
+        void OnEnd() => EndRequested?.Invoke();
     }
 }

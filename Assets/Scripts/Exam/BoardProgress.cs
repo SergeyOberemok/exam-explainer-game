@@ -31,7 +31,8 @@ namespace ExamCards.Exam
 
         /// <summary>
         /// The crates' questions in order. A round can hold more than its board (the rest of a batch, search
-        /// questions), and the same ids in the same order give the same layout.
+        /// questions), and the same ids in the same order give the same layout. In freeflow, the questions played
+        /// so far (none at the start).
         /// </summary>
         public string[] questionIds;
 
@@ -46,9 +47,10 @@ namespace ExamCards.Exam
         /// <summary>Exploration tries and give-ups; null or empty without any.</summary>
         public QuestionTries[] tries;
 
-        /// <summary>True if there is enough here to resume.</summary>
+        /// <summary>True if there is enough here to resume: a board needs crates, a freeflow game doesn't.</summary>
         public bool IsUsable =>
-            !string.IsNullOrEmpty(roundId) && BoardRequest.TryParse(request) != null
-            && questionIds != null && questionIds.Length > 0 && questionIds.All(id => !string.IsNullOrEmpty(id));
+            !string.IsNullOrEmpty(roundId) && BoardRequest.TryParse(request) is BoardRequest parsed
+            && questionIds != null && (questionIds.Length > 0 || parsed.IsFreeflow)
+            && questionIds.All(id => !string.IsNullOrEmpty(id));
     }
 }

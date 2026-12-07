@@ -20,6 +20,9 @@ namespace ExamCards.UI
     /// board button leave it at any time no request is running.
     /// A board survives the app being closed: the device keeps which round it is and how it was on screen
     /// (<see cref="BoardProgress"/>), and the next launch reads the round back from the server.
+    /// The freeflow game (<see cref="BoardRun.IsFreeflow"/>) has no crates: the board view is its home, with Search
+    /// and End Game. Search is how its questions are chosen (it is off on boards), Next goes back to search, and only
+    /// End Game ends it.
     /// </summary>
     public sealed partial class PickOneScreen
     {
@@ -35,6 +38,8 @@ namespace ExamCards.UI
         const string OtherServerText = "Your saved board isn't on this server. Switch back to the server it was " +
             "played on to resume it, or start another with New Game [N].";
         const string ExpiredText = "Your saved board couldn't be resumed, so a new one was started.";
+        const string FreeflowStartText = "Freeflow: search for any question of either exam [/], answer it, then " +
+            "search for the next. End the game whenever you like.";
 
         enum ScreenView
         {
@@ -109,6 +114,8 @@ namespace ExamCards.UI
             _boardView.CrateChosen += OpenCrate;
             _boardView.RetryRequested += LoadRound;
             _boardView.AreaChanged += UpdateBoard;
+            _boardView.SearchRequested += OnFreeflowSearch;
+            _boardView.EndRequested += EndFreeflow;
             _newGameButton = root.Q("newGameButton");
             _newGameButton.RegisterCallback<ClickEvent>(OnNewGameClicked);
             _legendButton = root.Q("legendButton");
@@ -135,6 +142,8 @@ namespace ExamCards.UI
                 _boardView.CrateChosen -= OpenCrate;
                 _boardView.RetryRequested -= LoadRound;
                 _boardView.AreaChanged -= UpdateBoard;
+                _boardView.SearchRequested -= OnFreeflowSearch;
+                _boardView.EndRequested -= EndFreeflow;
                 _boardView.Dispose();
                 _boardView = null;
             }
@@ -180,6 +189,17 @@ namespace ExamCards.UI
             _boardView.ShowMessage(BoardLoadingText);
             SetView(ScreenView.Board);
             RenderProgress();
+            RenderGameKind();
+        }
+
+        /// <summary>The freeflow game is loaded: no board, questions chosen with search.</summary>
+        bool IsFreeflow => _run is { IsFreeflow: true };
+
+        /// <summary>What differs between boards and freeflow outside the question: search and the back button.</summary>
+        void RenderGameKind()
+        {
+            _searchButton.EnableInClassList(HiddenClass, !IsFreeflow);
+            _boardBackButton.text = IsFreeflow ? "← Back [Esc]" : "← Board [Esc]";
         }
 
         /// <summary>Shows a loaded run, new or, with what was <paramref name="saved"/> of it, resumed.</summary>
@@ -196,6 +216,12 @@ namespace ExamCards.UI
                 Debug.LogWarning($"The board has {run.Count} questions; loading more failed: {run.LoadError.Message}", this);
             if (saved != null && run.Count < saved.questionIds.Length)
                 Debug.LogWarning($"{saved.questionIds.Length - run.Count} of the saved board's questions are no longer served.", this);
+            RenderGameKind();
+            if (run.IsFreeflow)
+            {
+                StartFreeflow(saved);
+                return;
+            }
             if (_board == null || !_board.IsReady)
             {
                 Debug.LogError(BoardMissingText, this);
@@ -211,6 +237,71 @@ namespace ExamCards.UI
             if (saved != null)
                 ShowWhereLeft(saved.openQuestionId);
             SaveProgress();
+        }
+
+        /// <summary>Shows a loaded freeflow game: its home, or the question that was on screen when resumed.</summary>
+        void StartFreeflow(BoardProgress saved)
+        {
+            if (saved == null)
+                _clock.Start(ClockNow());
+            else
+                _clock.Resume(ClockNow(), saved.elapsedSeconds);
+            RenderProgress();
+            ShowFreeflowHome();
+            if (saved != null)
+                ShowWhereLeft(saved.openQuestionId);
+            // A new game starts with the search it is played through.
+            else if (!_newBoard.IsOpen)
+                OpenSearch();
+            SaveProgress();
+        }
+
+        /// <summary>The freeflow home, in place of a board: the score so far, Search and End Game.</summary>
+        void ShowFreeflowHome()
+        {
+            var answered = _run.AnsweredCount;
+            _boardView.ShowFreeflow(answered == 0
+                ? FreeflowStartText
+                : $"Answered {answered} · Score {_run.Score}. Search for the next question [/], or end the game.");
+        }
+
+        /// <summary>Next on an answered freeflow question: back home and on to search for the next one.</summary>
+        void NextFreeflowQuestion()
+        {
+            BackToBoard();
+            if (_view == ScreenView.Board && CanOpenSearch)
+                OpenSearch();
+        }
+
+        void OnFreeflowSearch()
+        {
+            if (_view == ScreenView.Board && CanOpenSearch && !_newBoard.IsOpen)
+                OpenSearch();
+        }
+
+        /// <summary>
+        /// Ends the freeflow game: the clock stops, the save goes (an ended game isn't resumed) and the results show.
+        /// Not while a request runs.
+        /// </summary>
+        void EndFreeflow()
+        {
+            if (!IsFreeflow || _boardFinished || _run.IsBusy || _session is { IsBusy: true })
+                return;
+            BackToBoard();
+            if (_view != ScreenView.Board)
+                return;
+            CloseSearch();
+            CloseLegend();
+            _clock.Stop(ClockNow());
+            RenderTimer();
+            _boardFinished = true;
+            _progressStore?.Delete();
+            var answered = _run.AnsweredCount;
+            _resultsTitle.text = "Game Over";
+            _resultsScore.text = answered == 0
+                ? "No questions answered."
+                : $"You scored {_run.Score} / {answered} · {_run.Gold} gold in {BoardClock.Format(_clock.Seconds(ClockNow()))}";
+            _resultsOverlay.RemoveFromClassList(ResultsHiddenClass);
         }
 
         /// <summary>Back to the question that was on screen, as it was; else the board, with its results if done.</summary>
@@ -244,12 +335,16 @@ namespace ExamCards.UI
         {
             if (_run == null || _progressStore == null || string.IsNullOrEmpty(_run.RoundId))
                 return;
+            // An ended freeflow game was deleted, and isn't resumed.
+            if (_run.IsFreeflow && _boardFinished)
+                return;
             _progressStore.Save(new BoardProgress
             {
                 roundId = _run.RoundId,
                 server = _runServer,
                 request = _runRequest.Serialize(),
-                questionIds = _savedIds,
+                // Freeflow's questions are the ones played so far, which grow as it goes.
+                questionIds = _run.IsFreeflow ? _run.Questions.Select(question => question.Id).ToArray() : _savedIds,
                 elapsedSeconds = _clock.Seconds(ClockNow()),
                 areaAspect = _areaAspect,
                 tries = _run.SavedTries(),
@@ -288,7 +383,7 @@ namespace ExamCards.UI
         /// </summary>
         void UpdateBoard()
         {
-            if (_run == null || _board == null || !_board.IsReady || _view != ScreenView.Board)
+            if (_run == null || _run.IsFreeflow || _board == null || !_board.IsReady || _view != ScreenView.Board)
                 return;
             var area = _boardView.Area;
             if (area == Rect.zero)
@@ -370,6 +465,8 @@ namespace ExamCards.UI
             if (_layout != null && !_boardView.Refresh(_layout, _run.StateOf, _run.IsUnsolved))
                 BindBoard();
             UpdateBoard();
+            if (_run.IsFreeflow)
+                ShowFreeflowHome();
             if (_run.IsDone)
                 ShowBoardResults();
             SaveProgress();
@@ -380,6 +477,7 @@ namespace ExamCards.UI
             // A finished board takes no new questions, and a result chosen here would open under the results.
             CloseSearch();
             _boardFinished = true;
+            _resultsTitle.text = "Board Complete";
             _resultsScore.text = $"You scored {_run.Score} / {_run.Count}";
             _resultsOverlay.RemoveFromClassList(ResultsHiddenClass);
         }
@@ -394,8 +492,13 @@ namespace ExamCards.UI
             }
             var answered = _run?.AnsweredCount ?? 0;
             var count = _run?.Count ?? 0;
-            _progressLabel.text = _run == null ? string.Empty : $"Answered {answered}/{count} · Score {_run.Score}";
-            var percent = count == 0 ? 0 : Mathf.RoundToInt(100f * answered / count);
+            // Freeflow has no fixed total: the bar is the score out of the questions answered.
+            _progressLabel.text = _run == null ? string.Empty
+                : IsFreeflow ? $"Answered {answered} · Score {_run.Score}"
+                : $"Answered {answered}/{count} · Score {_run.Score}";
+            var percent = IsFreeflow
+                ? answered == 0 ? 0 : Mathf.RoundToInt(100f * _run.Score / answered)
+                : count == 0 ? 0 : Mathf.RoundToInt(100f * answered / count);
             _progressPercent.text = $"{percent}%";
             _progressFill.style.width = Length.Percent(percent);
             _goldLabel.text = (_run?.Gold ?? 0).ToString("N0", CultureInfo.InvariantCulture);
@@ -423,6 +526,12 @@ namespace ExamCards.UI
                 OpenNewBoard();
                 return;
             }
+            // The freeflow home's Search.
+            if (IsFreeflow && CanOpenSearch && WasNextKeyPressed(keyboard))
+            {
+                OpenSearch();
+                return;
+            }
             if (_loadFailed && WasNextKeyPressed(keyboard))
                 LoadRound();
         }
@@ -448,7 +557,8 @@ namespace ExamCards.UI
             // The modal takes the finished board's results' place; closing it brings them back.
             _resultsOverlay.AddToClassList(ResultsHiddenClass);
             _newBoard.Open(_boardRequest);
-            if (!_newBoard.HasOptions)
+            // Freeflow needs no lists; an exam's load when it is chosen.
+            if (!_newBoard.HasOptions && !_newBoard.IsFreeflow)
                 LoadBoardOptions();
         }
 
@@ -596,6 +706,8 @@ namespace ExamCards.UI
         {
             ApiException { IsRateLimited: true } => RateLimitedText,
             ApiException { Code: ApiErrorCodes.QuestionChanged } => QuestionChangedText,
+            // Retrying can never work: the round has no room left.
+            ApiException { Code: ApiErrorCodes.RoundFull } => RoundFullText,
             _ => AddFailedText,
         };
 
@@ -603,6 +715,9 @@ namespace ExamCards.UI
         {
             if (_run == null)
                 return SearchResultState.New;
+            // Before Current: the question on screen can be unsolved too, and this says more.
+            if (_run.IsUnsolved(question.Id))
+                return SearchResultState.Unsolved;
             if (_run.IsAnswered(question.Id))
                 return SearchResultState.Answered;
             if (_session?.Current.Id == question.Id)
@@ -633,13 +748,20 @@ namespace ExamCards.UI
                 return;
             }
 
+            // One the run has opens at once; any other is added to the round first.
+            if (run.TryOpen(question.Id, out var known))
+            {
+                CloseSearch();
+                PlayQuestion(known);
+                return;
+            }
+
             var token = _roundCancellation.Token;
             _search.ShowMessage(AddingText);
 
-            ExamSession session;
             try
             {
-                session = await run.OpenQuestionAsync(question.Id, token);
+                await run.AddQuestionAsync(question.Id, token);
             }
             catch (OperationCanceledException)
             {
@@ -655,7 +777,10 @@ namespace ExamCards.UI
             }
 
             // Closed while the question was being added, or a request started meanwhile: stay where the player is.
+            // The question waits in the round unopened, so in freeflow it doesn't count as played.
             if (token.IsCancellationRequested || run != _run || !_search.IsOpen || _session is { IsBusy: true })
+                return;
+            if (!run.TryOpen(question.Id, out var session))
                 return;
             CloseSearch();
             PlayQuestion(session);

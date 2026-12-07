@@ -45,6 +45,8 @@ namespace ExamCards.UI
         const string AddFailedText = "Could not add that question. Choose it again to retry.";
         const string QuestionChangedText =
             "That question was edited since this board started. Start a new board to play it.";
+        const string RoundFullText =
+            "This game holds 500 questions, the most it can. End it and start a new one to keep playing.";
         const string WithdrawnText = "That question was withdrawn, so it can't be played.";
         const string NoRoundText = "Wait for the round to load, then choose a question.";
         const string LoadingMoreText = "Loading more questions…";
@@ -162,8 +164,10 @@ namespace ExamCards.UI
         Label _statusText;
         Button _nextButton;
         Button _showAnswerButton;
+        Button _endGameButton;
         Button _retryButton;
         VisualElement _resultsOverlay;
+        Label _resultsTitle;
         Label _resultsScore;
         Button _playAgainButton;
         VisualElement _exitButton;
@@ -227,8 +231,10 @@ namespace ExamCards.UI
             _statusText = root.Q<Label>("statusText");
             _nextButton = root.Q<Button>("nextButton");
             _showAnswerButton = root.Q<Button>("showAnswerButton");
+            _endGameButton = root.Q<Button>("endGameButton");
             _retryButton = root.Q<Button>("retryButton");
             _resultsOverlay = root.Q("resultsOverlay");
+            _resultsTitle = root.Q<Label>("resultsTitle");
             _resultsScore = root.Q<Label>("resultsScore");
             _playAgainButton = root.Q<Button>("playAgainButton");
 
@@ -270,6 +276,7 @@ namespace ExamCards.UI
             _fiftyFiftyButton.RegisterCallback<ClickEvent>(OnFiftyFiftyClicked);
             _nextButton.clicked += OnNextPressed;
             _showAnswerButton.clicked += OnShowAnswerPressed;
+            _endGameButton.clicked += EndFreeflow;
             _retryButton.clicked += LoadRound;
             _playAgainButton.clicked += OnPlayAgain;
             _cardsRow.Clear();
@@ -359,6 +366,8 @@ namespace ExamCards.UI
                 _nextButton.clicked -= OnNextPressed;
             if (_showAnswerButton != null)
                 _showAnswerButton.clicked -= OnShowAnswerPressed;
+            if (_endGameButton != null)
+                _endGameButton.clicked -= EndFreeflow;
             if (_retryButton != null)
             {
                 _retryButton.clicked -= LoadRound;
@@ -572,6 +581,7 @@ namespace ExamCards.UI
             _retryButton.AddToClassList(HiddenClass);
             _nextButton.AddToClassList(HiddenClass);
             _showAnswerButton.AddToClassList(HiddenClass);
+            _endGameButton.AddToClassList(HiddenClass);
             _explanationSection.AddToClassList(HiddenClass);
             _fiftyFiftyButton.SetEnabled(false);
             _typing.Stop();
@@ -845,9 +855,14 @@ namespace ExamCards.UI
             _streakText.text = $"Streak {_run?.CorrectStreak ?? _session.CorrectStreak}/{ExamSession.StreakForCharge}";
             _fiftyFiftyButton.SetEnabled(_session.CanEliminate);
 
-            _nextButton.text = _run != null ? "Back to Board" : _session.IsLastQuestion ? "See Results" : "Next Question";
-            _nextButton.EnableInClassList(HiddenClass, !answered);
+            _nextButton.text = IsFreeflow ? "Next Question"
+                : _run != null ? "Back to Board"
+                : _session.IsLastQuestion ? "See Results" : "Next Question";
+            _nextButton.EnableInClassList(HiddenClass, !CanMoveOn);
             _showAnswerButton.EnableInClassList(HiddenClass, !_session.IsExploring);
+            // Beside Next Question, once the question can be left: not next to Show Answer, where it would be a
+            // mis-click away. The home's End Game is always there.
+            _endGameButton.EnableInClassList(HiddenClass, !IsFreeflow || !CanMoveOn);
 
             _mapButton.EnableInClassList(HiddenClass, !HasMap(FlowMapKind.Question) && !HasMap(FlowMapKind.Resolution));
             // An answer or a 50/50 that lands while the map is open shows in it.
@@ -1103,10 +1118,22 @@ namespace ExamCards.UI
 
         static bool IsWithdrawn(Exception e) => e is ApiException { Code: ApiErrorCodes.QuestionNotPlayable };
 
+        /// <summary>
+        /// Next can leave the question: once answered, and in freeflow once revealed too, since a freeflow question
+        /// left unsolved in exploration has no crate saying TRY AGAIN to come back through.
+        /// </summary>
+        bool CanMoveOn => _session != null && _session.IsCurrentAnswered && (!IsFreeflow || _session.IsRevealed);
+
         void OnNextPressed()
         {
-            if (_session == null || _session.IsFinished || !_session.IsCurrentAnswered || _session.IsBusy)
+            if (_session == null || _session.IsFinished || !CanMoveOn || _session.IsBusy)
                 return;
+
+            if (IsFreeflow)
+            {
+                NextFreeflowQuestion();
+                return;
+            }
 
             if (_run != null)
             {
@@ -1275,8 +1302,11 @@ namespace ExamCards.UI
 
         // ---------- search ----------
 
-        /// <summary>Not over the results screen: a finished board or exam can't take new questions.</summary>
-        bool CanOpenSearch => !_boardFinished && (_session == null || !_session.IsFinished);
+        /// <summary>
+        /// Only in the freeflow game, where search is how questions are chosen: on a board a searched question
+        /// would be played off it. Not over the results screen either.
+        /// </summary>
+        bool CanOpenSearch => IsFreeflow && !_boardFinished && (_session == null || !_session.IsFinished);
 
         void OnSearchClicked(ClickEvent evt)
         {
@@ -1568,6 +1598,7 @@ namespace ExamCards.UI
             CloseAnswerInfo();
             CloseMap();
             var outOfLives = _session.Lives <= 0;
+            _resultsTitle.text = "Exam Complete";
             // Out of answered questions: a round that keeps loading batches has no fixed total.
             _resultsScore.text = $"{(outOfLives ? "Out of lives! " : "")}You scored {_session.Score} / {_session.AnsweredCount}";
             _resultsOverlay.RemoveFromClassList(ResultsHiddenClass);

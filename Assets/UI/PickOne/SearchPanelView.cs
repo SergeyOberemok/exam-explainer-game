@@ -14,6 +14,9 @@ namespace ExamCards.UI
         InRound,
         Current,
         Answered,
+
+        /// <summary>Answered wrong in exploration and neither solved nor given up: it can still be tried.</summary>
+        Unsolved,
     }
 
     /// <summary>
@@ -217,6 +220,7 @@ namespace ExamCards.UI
                 SearchResultState.Current => MakeChip("CURRENT QUESTION", "chip--sand"),
                 SearchResultState.InRound => MakeChip("IN THIS ROUND", "chip--peach-2"),
                 SearchResultState.Answered => MakeChip("ANSWERED", "chip--dark"),
+                SearchResultState.Unsolved => MakeChip("TRY AGAIN", "chip--pink"),
                 _ => MakeChip("NEW", "chip--gold"),
             });
             row.Add(meta);

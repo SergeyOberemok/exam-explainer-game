@@ -111,7 +111,8 @@ namespace ExamCards.Exam.Tests
                 Started.Add(request);
                 return StartError != null
                     ? Task.FromException<IExamRound>(StartError)
-                    : Task.FromResult<IExamRound>(new Round("new-round", Keyed(2)));
+                    // Freeflow's round starts empty, like the backend's.
+                    : Task.FromResult<IExamRound>(new Round("new-round", Keyed(request.IsFreeflow ? 0 : 2)));
             }
 
             public Task<BoardOptions> GetBoardOptionsAsync(ExamKind kind,
@@ -157,6 +158,41 @@ namespace ExamCards.Exam.Tests
 
             Assert.AreEqual(ApiErrorCodes.QuestionChanged, error.Code);
             Assert.AreEqual(2, transport.Requests.Count);
+        }
+
+        [Test]
+        public void Freeflow_StartsAnEmptyGame()
+        {
+            var server = new Server(ServerA);
+
+            var load = Load(server, BoardRequest.Freeflow());
+
+            Assert.IsTrue(load.Run.IsFreeflow);
+            Assert.AreEqual(0, load.Run.Count);
+            Assert.IsTrue(server.Started.Single().IsFreeflow);
+        }
+
+        [Test]
+        public void FreeflowSave_IsResumed_WithNothingPlayed_OrWithWhatWas()
+        {
+            var played = Keyed(2);
+            _store.Save(new BoardProgress
+            {
+                roundId = SavedRound,
+                server = ServerA,
+                request = BoardRequest.Freeflow(BoardMode.Explore).Serialize(),
+                // The questions opened so far; a round without them (or with nothing) still resumes.
+                questionIds = played.Select(k => k.Question.Id).ToArray(),
+            });
+
+            var empty = Load(new Server(ServerA) { Held = Array.Empty<KeyedQuestion>() });
+            var resumed = Load(new Server(ServerA) { Held = played });
+
+            Assert.IsTrue(empty.Run.IsFreeflow);
+            Assert.AreEqual(0, empty.Run.Count);
+            Assert.AreEqual(BoardMode.Explore, empty.Run.Mode);
+            Assert.AreEqual(SavedRound, resumed.Run.RoundId);
+            CollectionAssert.AreEqual(played.Select(k => k.Question.Id), resumed.Run.Questions.Select(q => q.Id));
         }
 
         [Test]

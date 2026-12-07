@@ -108,6 +108,9 @@ namespace ExamCards.Exam.Api
         {
             if (board == null)
                 throw new ArgumentNullException(nameof(board));
+            // Freeflow: an empty round of either exam; the backend ignores the count.
+            if (board.IsFreeflow)
+                return StartRoundAsync(new GameRoundRequestDto { count = 1, empty = true }, 1, cancellationToken);
             var count = Mathf.Clamp(board.Target, 1, ExamApiSettings.MaxQuestionCount);
             var request = new GameRoundRequestDto { count = count, kind = ExamKinds.Key(board.Kind) };
             switch (board.Filter)

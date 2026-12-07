@@ -63,7 +63,10 @@ namespace ExamCards.Exam
                 : ExamKind.Architect;
     }
 
-    /// <summary>Which questions a new board gets, how many, and how they are played.</summary>
+    /// <summary>
+    /// Which questions a new board gets, how many, and how they are played. A <see cref="IsFreeflow"/> request is
+    /// the third game: no board, each question found with search (either exam) until the player ends the game.
+    /// </summary>
     [Serializable]
     public sealed class BoardRequest
     {
@@ -76,7 +79,7 @@ namespace ExamCards.Exam
         public const int DefaultCount = 24;
 
         public BoardRequest(BoardFilter filter, string value, int count, string title = null,
-            BoardMode mode = BoardMode.Classic, ExamKind kind = ExamKind.Architect)
+            BoardMode mode = BoardMode.Classic, ExamKind kind = ExamKind.Architect, bool freeflow = false)
         {
             if (count < 0)
                 throw new ArgumentOutOfRangeException(nameof(count));
@@ -88,6 +91,9 @@ namespace ExamCards.Exam
             Title = string.IsNullOrWhiteSpace(title) ? Value : title.Trim();
             Mode = mode;
             Kind = kind;
+            IsFreeflow = freeflow;
+            if (freeflow && (filter != BoardFilter.All || count != AllQuestions))
+                throw new ArgumentException("A freeflow game has no filter or count.", nameof(freeflow));
         }
 
         public BoardFilter Filter { get; }
@@ -106,6 +112,13 @@ namespace ExamCards.Exam
         /// <summary>The exam the board's questions come from.</summary>
         public ExamKind Kind { get; }
 
+        /// <summary>
+        /// The freeflow game: no crates; the player plays the search results they choose, from either exam, until
+        /// they end it. <see cref="Filter"/> is All, <see cref="Count"/> <see cref="AllQuestions"/>, and
+        /// <see cref="Kind"/> means nothing.
+        /// </summary>
+        public bool IsFreeflow { get; }
+
         /// <summary>The questions a board is filled up to: <see cref="Count"/>, or the board's maximum for all.</summary>
         public int Target => Count == AllQuestions ? BoardRun.MaxQuestions : Math.Min(Count, BoardRun.MaxQuestions);
 
@@ -113,18 +126,26 @@ namespace ExamCards.Exam
             ExamKind kind = ExamKind.Architect) =>
             new BoardRequest(BoardFilter.All, null, count, null, mode, kind);
 
-        /// <summary>The same questions, another count.</summary>
-        public BoardRequest WithCount(int count) => new BoardRequest(Filter, Value, count, Title, Mode, Kind);
+        /// <summary>The freeflow game (see <see cref="IsFreeflow"/>).</summary>
+        public static BoardRequest Freeflow(BoardMode mode = BoardMode.Classic) =>
+            new BoardRequest(BoardFilter.All, null, AllQuestions, null, mode, ExamKind.Architect, freeflow: true);
+
+        /// <summary>The same questions, another count; a freeflow request has none and stays as it is.</summary>
+        public BoardRequest WithCount(int count) =>
+            IsFreeflow ? this : new BoardRequest(Filter, Value, count, Title, Mode, Kind);
 
         /// <summary>The board's name for the header: "All questions", "Problem: …".</summary>
         public string Describe()
         {
-            var questions = Filter == BoardFilter.All ? "All questions" : $"{Label(Filter)}: {Title}";
-            // The architect exam is the default and isn't named.
-            if (Kind == ExamKind.Developer)
+            var questions = IsFreeflow ? FreeflowLabel
+                : Filter == BoardFilter.All ? "All questions" : $"{Label(Filter)}: {Title}";
+            // The architect exam is the default and isn't named; freeflow plays both.
+            if (Kind == ExamKind.Developer && !IsFreeflow)
                 questions = $"{ExamKinds.Label(Kind)} \u00b7 {questions}";
             return Mode == BoardMode.Explore ? $"{questions} \u00b7 Exploration" : questions;
         }
+
+        public const string FreeflowLabel = "Freeflow";
 
         public static string ModeLabel(BoardMode mode) => mode == BoardMode.Explore ? "Exploration" : "Classic";
 
@@ -143,7 +164,8 @@ namespace ExamCards.Exam
         public static string CountLabel(int count) => count == AllQuestions ? "All" : count.ToString();
 
         /// <summary>A line to keep the request between launches; see <see cref="TryParse"/>.</summary>
-        public string Serialize() => string.Join("\u001f", (int)Filter, Count, Value, Title, (int)Mode, (int)Kind);
+        public string Serialize() =>
+            string.Join("\u001f", (int)Filter, Count, Value, Title, (int)Mode, (int)Kind, IsFreeflow ? 1 : 0);
 
         /// <returns>The request <paramref name="text"/> holds, or null when it doesn't hold a valid one.</returns>
         public static BoardRequest TryParse(string text)
@@ -152,20 +174,23 @@ namespace ExamCards.Exam
                 return null;
             var parts = text.Split('\u001f');
             // Four parts: saved before boards had a mode, so a classic one. Five: before they had an exam, so an
-            // architect one.
-            if (parts.Length is not (4 or 5 or 6) || !int.TryParse(parts[0], out var filter)
+            // architect one. Six: before the freeflow game, so a board.
+            if (parts.Length is not (4 or 5 or 6 or 7) || !int.TryParse(parts[0], out var filter)
                 || !int.TryParse(parts[1], out var count) || !Enum.IsDefined(typeof(BoardFilter), filter) || count < 0)
                 return null;
             var mode = (int)BoardMode.Classic;
             if (parts.Length >= 5 && (!int.TryParse(parts[4], out mode) || !Enum.IsDefined(typeof(BoardMode), mode)))
                 return null;
             var kind = (int)ExamKind.Architect;
-            if (parts.Length == 6 && (!int.TryParse(parts[5], out kind) || !Enum.IsDefined(typeof(ExamKind), kind)))
+            if (parts.Length >= 6 && (!int.TryParse(parts[5], out kind) || !Enum.IsDefined(typeof(ExamKind), kind)))
+                return null;
+            var freeflow = 0;
+            if (parts.Length == 7 && (!int.TryParse(parts[6], out freeflow) || freeflow is not (0 or 1)))
                 return null;
             try
             {
                 return new BoardRequest((BoardFilter)filter, parts[2], count, parts[3], (BoardMode)mode,
-                    (ExamKind)kind);
+                    (ExamKind)kind, freeflow == 1);
             }
             catch (ArgumentException)
             {

@@ -35,6 +35,12 @@ namespace ExamCards.Exam.Api
 
         /// <summary>How many answer cards the game lays out: the backend serves no question with more.</summary>
         public int max_answers = Question.MaxAnswers;
+
+        /// <summary>
+        /// A round with no questions (the freeflow game): the game adds each one with <c>/questions</c>, from either
+        /// exam. The count and filters are then ignored, and the round serves no batches.
+        /// </summary>
+        public bool empty;
     }
 
     /// <summary>The <c>assessment_type</c> values the game sends.</summary>

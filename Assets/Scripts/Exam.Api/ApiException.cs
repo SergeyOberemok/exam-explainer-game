@@ -46,6 +46,9 @@ namespace ExamCards.Exam.Api
         public const string QuestionChanged = "question_changed";
         public const string QuestionNotPlayable = "question_not_playable";
         public const string RoundChanged = "round_changed";
+
+        /// <summary>The round holds the most questions it can (500): adding another never works.</summary>
+        public const string RoundFull = "round_full";
         public const string RoundNotFound = "round_not_found";
     }
 }

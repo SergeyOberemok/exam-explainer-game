@@ -25,6 +25,8 @@ namespace ExamCards.Exam
     /// are no lives, and only the score is kept. Each question is played in its own <see cref="ExamSession"/>,
     /// kept for the run, so reopening it shows its review or what 50/50 removed. The 50/50 charges and the
     /// streak that earns them back are the round's, shared by all of them. A session from here is never moved on.
+    /// A <see cref="IsFreeflow"/> run is the freeflow game: it starts without crates, and each question the player
+    /// opens (a search result) joins <see cref="Questions"/> and counts, until the player ends the game.
     /// </summary>
     public sealed class BoardRun
     {
@@ -41,9 +43,11 @@ namespace ExamCards.Exam
         // Tries saved for questions the resumed round left out, kept so a later save doesn't lose them.
         readonly List<QuestionTries> _unrestored = new List<QuestionTries>();
 
-        BoardRun(IExamRound round, List<Question> questions, Exception loadError, BoardMode mode)
+        BoardRun(IExamRound round, List<Question> questions, Exception loadError, BoardMode mode,
+            bool freeflow = false)
         {
             Mode = mode;
+            IsFreeflow = freeflow;
             _round = round;
             _questions = questions;
             LoadError = loadError;
@@ -53,7 +57,13 @@ namespace ExamCards.Exam
         /// <summary>How the board's questions are played.</summary>
         public BoardMode Mode { get; }
 
-        /// <summary>The questions on the board, one per crate.</summary>
+        /// <summary>
+        /// The freeflow game: no board; <see cref="Questions"/> are the questions opened so far, in the order
+        /// opened, and the run is never complete (the player ends it).
+        /// </summary>
+        public bool IsFreeflow { get; }
+
+        /// <summary>The questions on the board, one per crate; in freeflow, the questions played so far.</summary>
         public IReadOnlyList<Question> Questions => _questions;
 
         public int Count => _questions.Count;
@@ -85,15 +95,30 @@ namespace ExamCards.Exam
             .Where(i => StateOf(i) == CrateState.Right)
             .Sum(i => GoldReward.For(_questions[i]));
 
-        /// <summary>Every crate is answered, so the score is final.</summary>
-        public bool IsComplete => AnsweredCount == Count;
+        /// <summary>Every crate is answered, so the score is final. Never in freeflow, which the player ends.</summary>
+        public bool IsComplete => !IsFreeflow && AnsweredCount == Count;
 
         /// <summary>The board is over: every crate answered and, in exploration, none left to solve.</summary>
         public bool IsDone => IsComplete && !Enumerable.Range(0, Count).Any(IsUnsolved);
 
+        /// <summary>
+        /// Starts the freeflow game over a new round: nothing played yet, and every question opened joins
+        /// <see cref="Questions"/>. The round should be empty; a question it starts with anyway (a backend that
+        /// doesn't know empty rounds serves one) isn't played, so it doesn't count.
+        /// </summary>
+        public static BoardRun StartFreeflow(IExamRound round, BoardMode mode = BoardMode.Classic)
+        {
+            if (round == null)
+                throw new ArgumentNullException(nameof(round));
+            return new BoardRun(round, new List<Question>(), null, mode, freeflow: true);
+        }
+
         /// <summary>True for a crate answered in exploration that is neither solved nor given up.</summary>
-        public bool IsUnsolved(int index) =>
-            _sessions.TryGetValue(_questions[index].Id, out var session) && session.IsExploring;
+        public bool IsUnsolved(int index) => IsUnsolved(_questions[index].Id);
+
+        /// <summary>True for a question, on the board or found by search, answered in exploration and neither solved nor given up.</summary>
+        public bool IsUnsolved(string questionId) =>
+            questionId != null && _sessions.TryGetValue(questionId, out var session) && session.IsExploring;
 
         /// <summary>The tries and give-ups to keep on the device, off the board too.</summary>
         public QuestionTries[] SavedTries() => _sessions
@@ -152,11 +177,13 @@ namespace ExamCards.Exam
         /// <summary>
         /// The board of a resumed round: the crates <paramref name="boardIds"/> names, in that order, with what was
         /// answered or removed by 50/50 restored, off the board too. Ids the round no longer serves have no crate.
+        /// A <paramref name="freeflow"/> game may have none: its questions are those ids, then the round's other
+        /// questions that were played (answered, picked, 50/50 or tried), in the order added; the rest wait off it.
         /// </summary>
         /// <exception cref="RoundNotFoundException">The round has none of the board's questions any more.</exception>
         /// <exception cref="FormatException">A question, review or 50/50 is inconsistent.</exception>
         public static BoardRun Restore(ResumedRound resumed, IReadOnlyList<string> boardIds,
-            BoardMode mode = BoardMode.Classic, IReadOnlyList<QuestionTries> tries = null)
+            BoardMode mode = BoardMode.Classic, IReadOnlyList<QuestionTries> tries = null, bool freeflow = false)
         {
             if (resumed == null)
                 throw new ArgumentNullException(nameof(resumed));
@@ -171,15 +198,33 @@ namespace ExamCards.Exam
             }
             var board = new List<Question>();
             var onBoard = new HashSet<string>();
-            foreach (var id in boardIds.Take(MaxQuestions))
+            foreach (var id in freeflow ? boardIds : boardIds.Take(MaxQuestions))
             {
                 if (byId.TryGetValue(id, out var question) && onBoard.Add(id))
                     board.Add(question);
             }
-            if (board.Count == 0)
+            if (freeflow)
+            {
+                // A question played but missing from the save (it was closed before saving) still counts; one the
+                // round holds that nothing happened to (added but never opened, or served by an older backend)
+                // doesn't, and stays off the game until opened.
+                var tried = new HashSet<string>((tries ?? Array.Empty<QuestionTries>())
+                    .Where(saved => !string.IsNullOrEmpty(saved?.questionId)).Select(saved => saved.questionId));
+                foreach (var question in resumed.Round.Questions)
+                {
+                    var played = resumed.Reviews.ContainsKey(question.Id) || resumed.Picks.ContainsKey(question.Id)
+                        || resumed.Eliminated.ContainsKey(question.Id) || tried.Contains(question.Id);
+                    if (played && onBoard.Add(question.Id))
+                        board.Add(question);
+                }
+            }
+            else if (board.Count == 0)
                 throw new RoundNotFoundException("None of the saved board's questions are left in its round.");
 
-            var run = new BoardRun(resumed.Round, board, null, mode) { CorrectStreak = resumed.CorrectStreak };
+            var run = new BoardRun(resumed.Round, board, null, mode, freeflow)
+            {
+                CorrectStreak = resumed.CorrectStreak,
+            };
             foreach (var question in byId.Values)
             {
                 if (!resumed.Reviews.TryGetValue(question.Id, out var review))
@@ -249,16 +294,33 @@ namespace ExamCards.Exam
         /// <summary>
         /// Opens a question by id, such as a search result: its crate's session if it is on the board, otherwise
         /// it is added to the round and played off the board, where it doesn't count towards the board's score.
-        /// If the request fails, nothing changes.
+        /// In freeflow it joins <see cref="Questions"/> instead, and counts. If the request fails, nothing changes.
         /// </summary>
         /// <exception cref="InvalidOperationException">Busy.</exception>
         /// <exception cref="FormatException">The round returned a question that doesn't fit.</exception>
         public async Task<ExamSession> OpenQuestionAsync(string questionId, CancellationToken cancellationToken = default)
         {
-            if (string.IsNullOrEmpty(questionId))
-                throw new ArgumentException("No question id.", nameof(questionId));
             if (TryOpen(questionId, out var known))
                 return known;
+            await AddQuestionAsync(questionId, cancellationToken);
+            TryOpen(questionId, out var session);
+            return session;
+        }
+
+        /// <summary>
+        /// Adds a question (a search result) to the round without opening it: it is held off the board, and
+        /// <see cref="TryOpen"/> then opens it without a request. In freeflow it joins <see cref="Questions"/> only
+        /// once opened, so a question the player turned away from while it was being added doesn't count as played.
+        /// Does nothing for a question the run already has. If the request fails, nothing changes.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">Busy.</exception>
+        /// <exception cref="FormatException">The round returned a question that doesn't fit.</exception>
+        public async Task AddQuestionAsync(string questionId, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrEmpty(questionId))
+                throw new ArgumentException("No question id.", nameof(questionId));
+            if (IndexOf(questionId) >= 0 || _sessions.ContainsKey(questionId) || _offBoard.ContainsKey(questionId))
+                return;
             if (IsBusy)
                 throw new InvalidOperationException("A request is still running.");
 
@@ -275,7 +337,7 @@ namespace ExamCards.Exam
             QuestionValidator.ValidateQuestion(question);
             if (question.Id != questionId)
                 throw new FormatException($"Question {questionId}: the round added question {question.Id} instead.");
-            return SessionFor(question);
+            _offBoard[question.Id] = question;
         }
 
         /// <summary>
@@ -293,7 +355,15 @@ namespace ExamCards.Exam
             else if (_sessions.TryGetValue(questionId, out var existing))
                 session = SessionFor(existing.Current);
             else if (_offBoard.TryGetValue(questionId, out var question))
+            {
+                // On a board it stays off it; in freeflow, opening it is what joins the game.
+                if (IsFreeflow)
+                {
+                    _offBoard.Remove(questionId);
+                    _questions.Add(question);
+                }
                 session = SessionFor(question);
+            }
             return session != null;
         }
 
