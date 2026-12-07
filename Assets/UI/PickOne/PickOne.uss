@@ -866,6 +866,12 @@
     margin-bottom: 0;
 }
 
+/* The exam chips share the GAME row, so they don't take its free width. */
+.new-board__exams {
+    flex-grow: 0;
+    margin-right: 16px;
+}
+
 .hud__group > .show-answer {
     margin: 0 0 0 12px;
 }
@@ -887,15 +893,72 @@
 
 /* ---------- question section ---------- */
 
-/* The question takes the room the cards don't need: their answers are short. */
-.question-section {
+/* The question view's split (PlaySplitView): reading, the question has three quarters of the height and the cards
+   are one row of small cards; choosing, the cards have three quarters and wrap into rows. Both sides grow from a
+   zero basis, so their flex-grow is their share; a dragged divider sets it inline. */
+.play-split {
     flex-grow: 1;
+}
+
+.question-section,
+.play-split > .cards-row {
+    flex-basis: 0;
     flex-shrink: 1;
+    transition-property: flex-grow;
+    transition-duration: 0.2s;
+    transition-timing-function: ease-in-out;
+}
+
+.question-section {
+    flex-grow: 3;
+    min-height: 120px;
+}
+
+.play-split > .cards-row {
+    flex-grow: 1;
+    min-height: 110px;
+}
+
+.play-split--choosing > .question-section {
+    flex-grow: 1;
+}
+
+.play-split--choosing > .cards-row {
+    flex-grow: 3;
+}
+
+/* A dragged divider follows the pointer without easing. */
+.play-split--dragging > .question-section,
+.play-split--dragging > .cards-row {
+    transition-duration: 0s;
+}
+
+/* The bar between the question and the cards: drag it, double-click it to snap back. */
+.split-divider {
+    flex-shrink: 0;
+    height: 18px;
+    margin: 4px 0 0 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.split-divider__grip {
+    width: 64px;
+    height: 6px;
+    border-width: 2px;
+    border-color: var(--ink);
+    background-color: var(--sand);
+}
+
+.split-divider:hover > .split-divider__grip,
+.play-split--dragging .split-divider__grip {
+    width: 96px;
+    background-color: var(--gold);
 }
 
 .question {
     flex-grow: 1;
-    min-height: 300px;
+    min-height: 0;
     padding: 16px 26px;
     overflow: hidden;
 }
@@ -1409,20 +1472,68 @@
 
 /* ---------- answer cards ---------- */
 
-/* A fixed height on both sides of a card, so a flip never moves the row; a longer face scrolls in its card.
-   The question takes the rest. */
+/* The row's height comes from the split, never from a card, so a flip never moves it; a longer face scrolls in its
+   card. A slot's spacing is padding, so a percentage width (cols-N) is the whole share of the row. */
 .cards-row {
-    flex-shrink: 0;
-    height: 300px;
     flex-direction: row;
-    padding: 8px 0;
-    margin: 12px -10px 8px -10px;
+    padding: 4px 0 8px 0;
+    margin: 4px -10px 8px -10px;
 }
 
 .answer-card-slot {
     flex-grow: 1;
     flex-basis: 0;
-    margin: 0 10px;
+    padding: 0 10px;
+}
+
+/* Choosing: up to four cards share one row; more wrap into two (3+2, 3+3), the last row centred. */
+.cards-row--wrap {
+    flex-wrap: wrap;
+    justify-content: center;
+}
+
+.cards-row--cols-1 > .answer-card-slot,
+.cards-row--cols-2 > .answer-card-slot,
+.cards-row--cols-3 > .answer-card-slot,
+.cards-row--cols-4 > .answer-card-slot {
+    flex-grow: 0;
+}
+
+/* The basis, not a width: the slot's flex-basis 0 would win over a width. */
+.cards-row--cols-1 > .answer-card-slot { flex-basis: 100%; }
+.cards-row--cols-2 > .answer-card-slot { flex-basis: 50%; }
+.cards-row--cols-3 > .answer-card-slot { flex-basis: 33.33%; }
+.cards-row--cols-4 > .answer-card-slot { flex-basis: 25%; }
+
+.cards-row--rows-2 > .answer-card-slot {
+    height: 50%;
+    padding-bottom: 12px;
+}
+
+/* Reading: one row of small cards, each its letter, icon and what it proposes. A click on one makes room for the
+   cards; it doesn't pick it. */
+.card__compact-text {
+    display: none;
+    flex-shrink: 1;
+    overflow: hidden;
+    font-size: var(--fs-13);
+    -unity-font-style: bold;
+    color: var(--ink);
+    white-space: normal;
+}
+
+.cards-row--compact .card__compact-text {
+    display: flex;
+}
+
+.cards-row--compact .card__scroll,
+.cards-row--compact .card__entities,
+.cards-row--compact .select-wrap {
+    display: none;
+}
+
+.cards-row--compact .answer-card--interactive:hover > .card__box {
+    background-color: var(--cream);
 }
 
 /* The flip: the card squashes to an edge (flip-out), swaps its face and opens again. USS has no 3D

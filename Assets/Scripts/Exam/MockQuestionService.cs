@@ -55,7 +55,7 @@ namespace ExamCards.Exam
         /// <summary>Questions per request of a board round: small, so the sample board shows its batches.</summary>
         public const int BatchSize = 2;
 
-        static bool Matches(Question question, BoardRequest request) => request.Filter switch
+        static bool Matches(Question question, BoardRequest request) => question.Kind == request.Kind && request.Filter switch
         {
             BoardFilter.All => true,
             BoardFilter.Problem => question.Problems.Any(problem => problem.Key == request.Value),
@@ -66,21 +66,24 @@ namespace ExamCards.Exam
             _ => false,
         };
 
-        /// <summary>What the sample questions can be filtered by, counted like the backend counts.</summary>
-        public async Task<BoardOptions> GetBoardOptionsAsync(CancellationToken cancellationToken = default)
+        /// <summary>What the sample questions of one exam can be filtered by, counted like the backend counts.</summary>
+        public async Task<BoardOptions> GetBoardOptionsAsync(ExamKind kind, CancellationToken cancellationToken = default)
         {
             if (_latencyMs > 0)
                 await Task.Delay(_latencyMs, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
 
-            var questions = BuildCatalog().Select(keyed => keyed.Question).ToList();
+            var questions = BuildCatalog().Select(keyed => keyed.Question).Where(q => q.Kind == kind).ToList();
             var options = new List<BoardOption>();
             options.AddRange(questions.SelectMany(q => q.Problems)
                 .GroupBy(problem => problem.Key)
                 .OrderBy(group => group.First().Order)
                 .Select(group => new BoardOption(BoardFilter.Problem, group.Key, group.First().Title, group.Count(),
                     order: group.First().Order)));
-            options.Add(new BoardOption(BoardFilter.Chapter, SampleScenario, "The Sample Service", questions.Count, "Sample district"));
+            // The developer exam has no chapters.
+            var chapter = questions.Count(q => q.Scenario == SampleScenario);
+            if (chapter > 0)
+                options.Add(new BoardOption(BoardFilter.Chapter, SampleScenario, "The Sample Service", chapter, "Sample district"));
             options.AddRange(questions.SelectMany(q => q.Objectives).GroupBy(key => key).OrderBy(group => group.Key)
                 .Select(group => new BoardOption(BoardFilter.Objective, group.Key, group.Key, group.Count())));
             options.AddRange(questions.Select(q => q.Section).Distinct().OrderBy(section => section)
@@ -156,6 +159,7 @@ namespace ExamCards.Exam
         sealed class Sample
         {
             public string Id;
+            public ExamKind Kind;
             public string Section;
             public string[] Objectives;
             public int Difficulty;
@@ -197,6 +201,7 @@ namespace ExamCards.Exam
             {
                 Id = sample.Id,
                 Section = sample.Section,
+                Kind = sample.Kind,
                 Source = "mock",
                 Text = sample.Text,
                 Tools = sample.Tools,
@@ -204,7 +209,8 @@ namespace ExamCards.Exam
                 Requirements = sample.Requirements ?? Array.Empty<string>(),
                 Difficulty = sample.Difficulty,
                 PickCount = sample.CorrectAll?.Length ?? 1,
-                Scenario = SampleScenario,
+                // A developer question has no chapter.
+                Scenario = sample.Kind == ExamKind.Developer ? string.Empty : SampleScenario,
                 Stage = sample.Stage,
                 Beat = sample.Beat,
                 Icon = sample.Icon,
@@ -235,7 +241,8 @@ namespace ExamCards.Exam
         // ---------- questions ----------
 
         /// <summary>Every question search can find: the round's, and some that only search reaches.</summary>
-        static IReadOnlyList<KeyedQuestion> BuildCatalog() => BuildQuestions().Concat(BuildExtraQuestions()).ToList();
+        static IReadOnlyList<KeyedQuestion> BuildCatalog() =>
+            BuildQuestions().Concat(BuildExtraQuestions()).Concat(BuildDeveloperQuestions()).ToList();
 
         const string Q1Failure = "Reports an authentication failure";
         const string Q1LogIn = "Tells the client to log in again";
@@ -448,6 +455,171 @@ namespace ExamCards.Exam
                     Rule = "On a shared branch, undo with a new commit instead of rewriting history.",
                 }),
             };
+        }
+
+        const string D1Transient = "Recovers from a transient overload";
+        const string D1Invalid = "Never resends a request the API rejected as invalid";
+        const string D2Complete = "Acts only on a complete reply";
+
+        /// <summary>
+        /// The developer exam's samples: bare stems without a chapter. One has five answers, which only a client
+        /// that lays out more than four cards is served.
+        /// </summary>
+        static IEnumerable<KeyedQuestion> BuildDeveloperQuestions()
+        {
+            yield return Make(new Sample
+            {
+                Id = "d1",
+                Kind = ExamKind.Developer,
+                Tags = new[] { "sample/api-errors" },
+                Section = "Sample: Debugging API Errors",
+                Objectives = new[] { "sample-api-errors" },
+                Difficulty = 2,
+                Stage = "incident",
+                Beat = "Overnight, the summary service failed a few hundred requests in two different ways.",
+                Icon = "failure",
+                Text = "A service calls the Messages API. Some requests come back 529 (overloaded) during traffic peaks; others come back 400 (invalid_request_error) because a field is missing. Which TWO changes handle these failures correctly? (Select TWO)",
+                Briefing = new[]
+                {
+                    Part(PartRole.Context, "A service calls the Messages API.", "e1", "e2"),
+                    Part(PartRole.Problem, "Some requests come back 529 (overloaded) during traffic peaks.", "e2", "e3"),
+                    Part(PartRole.Problem, "Others come back 400 (invalid_request_error) because a field is missing.", "e2", "e4"),
+                },
+                Ask = Part(PartRole.Ask, "Which TWO changes handle these failures correctly? (Select TWO)", "e1"),
+                Cast = new[]
+                {
+                    Member("e1", "Summary Service", CastType.System, "server"),
+                    Member("e2", "Messages API", CastType.ExternalService, "api"),
+                    Member("e3", "Overloaded Error", CastType.Artifact, "failure"),
+                    Member("e4", "Invalid Request", CastType.Artifact, "bug"),
+                    Member("e5", "Backoff", CastType.Concept, "retry", scene: false),
+                    Member("e6", "Request Validation", CastType.Concept, "validate", scene: false),
+                },
+                Tools = new[]
+                {
+                    Tool(0, "Retry 529 responses with exponential backoff and jitter, up to a limit", "Back off and retry overloads", "retry", "e5", "e3"),
+                    Tool(1, "Retry every 400 response the same way until it succeeds", "Retry invalid requests", "reset", "e4"),
+                    Tool(2, "Validate the request before sending it and fix the field the 400 names, without resending it unchanged", "Fix what the API rejected", "validate", "e6", "e4"),
+                    Tool(3, "Raise max_tokens so the API has room to accept the request", "Give the reply more room", "token-budget"),
+                    Tool(4, "Catch every error and return an empty summary to the user", "Hide the failures", "stop"),
+                },
+                CorrectAll = new[] { 0, 2 },
+                Feedbacks = new[]
+                {
+                    "A 529 is transient: waiting longer between tries, with jitter, lets the peak pass without a stampede.",
+                    "A 400 fails the same way every time; resending it only burns rate limit.",
+                    "An invalid request needs a different request: validating first stops it being sent at all.",
+                    "max_tokens limits the reply; it neither causes nor cures overloads or a missing field.",
+                    "An empty summary hides the failure from the user and from the team.",
+                },
+                Explanation = "Tell transient errors from permanent ones: retry an overload with backoff, and fix a request the API rejected instead of resending it.",
+                Requirements = new[] { D1Transient, D1Invalid },
+                Outcomes = new[]
+                {
+                    Outcome(0, true, AnswerImpact.Success, "The peak passes and the queued summaries go through.",
+                        "An overload is transient, so a later try succeeds.", meets: new[] { D1Transient },
+                        beats: new[]
+                        {
+                            Beat(PlayoutBeatKind.Action, "The client waits longer after each 529, with a random spread."),
+                            Beat(PlayoutBeatKind.Signal, "The retries land after the peak and succeed."),
+                        },
+                        finding: "Some failures only need time.", nextMove: "Look at the failures time doesn't fix."),
+                    Outcome(1, false, AnswerImpact.Failure, "The same 400s repeat until the rate limit runs out.",
+                        "An invalid request fails the same way every time.", "Every error is worth a retry.",
+                        gaps: new[] { D1Invalid },
+                        beats: new[]
+                        {
+                            Beat(PlayoutBeatKind.Action, "The client resends each rejected request."),
+                            Beat(PlayoutBeatKind.Signal, "Each retry gets the same invalid_request_error."),
+                        },
+                        finding: "Resending changes nothing the API checks.", nextMove: "Read what the 400 names."),
+                    Outcome(2, true, AnswerImpact.Success, "No request without the field leaves the service any more.",
+                        "The API rejects the same body every time; only a fixed one passes.", meets: new[] { D1Invalid },
+                        beats: new[]
+                        {
+                            Beat(PlayoutBeatKind.Action, "The service checks each request against the schema first."),
+                            Beat(PlayoutBeatKind.Signal, "The 400s stop; the missing field is caught before sending."),
+                        },
+                        finding: "A rejected request has to change.", nextMove: "Check the overloads too."),
+                    Outcome(3, false, AnswerImpact.Failure, "Both errors keep coming, now with longer replies.",
+                        "max_tokens sizes the reply; it has nothing to do with either error.", "A bigger budget avoids errors.",
+                        gaps: new[] { D1Transient, D1Invalid },
+                        beats: new[]
+                        {
+                            Beat(PlayoutBeatKind.Action, "max_tokens is doubled."),
+                            Beat(PlayoutBeatKind.Signal, "The 529s and 400s arrive as before."),
+                        },
+                        finding: "The reply's size isn't what fails.", nextMove: "Read each error's type."),
+                    Outcome(4, false, AnswerImpact.Failure, "Users get blank summaries, and nobody sees why.",
+                        "Swallowing errors hides them without handling them.", "A quiet failure is a handled one.",
+                        gaps: new[] { D1Transient, D1Invalid },
+                        beats: new[]
+                        {
+                            Beat(PlayoutBeatKind.Action, "Every exception returns an empty summary."),
+                            Beat(PlayoutBeatKind.Signal, "Support tickets about empty summaries pile up."),
+                        },
+                        finding: "A hidden failure still fails.", nextMove: "Sort the errors by type."),
+                },
+                Rule = "Retry what time fixes; change what the API rejected.",
+                Win = "The summary service rides out the next peak, and its error log goes quiet.",
+                Fail = "The summary service keeps failing in the same two ways.",
+            });
+
+            yield return Make(new Sample
+            {
+                Id = "d2",
+                Kind = ExamKind.Developer,
+                Tags = new[] { "sample/api-errors" },
+                Section = "Sample: Debugging API Errors",
+                Objectives = new[] { "sample-api-errors" },
+                Difficulty = 1,
+                Stage = "build",
+                Beat = "A reply that should be JSON ends in the middle of a string.",
+                Icon = "schema",
+                Text = "An application asks Claude for a JSON report. Some replies end with stop_reason \"max_tokens\" and the JSON is cut off. What should the application do with such a reply?",
+                Briefing = new[]
+                {
+                    Part(PartRole.Context, "An application asks Claude for a JSON report.", "e1"),
+                    Part(PartRole.Problem, "Some replies end with stop_reason \"max_tokens\" and the JSON is cut off.", "e2"),
+                },
+                Ask = Part(PartRole.Ask, "What should the application do with such a reply?", "e1"),
+                Cast = new[]
+                {
+                    Member("e1", "Application", CastType.System, "code"),
+                    Member("e2", "Reply", CastType.Artifact, "result"),
+                },
+                Tools = new[]
+                {
+                    Tool(0, "Parse what arrived and fill the missing fields with defaults", "Patch the partial reply", "schema", "e2"),
+                    Tool(1, "Treat it as incomplete: raise max_tokens or ask for the rest, then validate the whole reply", "Finish it, then check it", "validate", "e2"),
+                    Tool(2, "Set temperature to 0 so replies come out shorter", "Make replies predictable", "parameter"),
+                    Tool(3, "Resend the identical request until a reply ends with end_turn", "Try again as is", "retry"),
+                },
+                Correct = 1,
+                Feedbacks = new[]
+                {
+                    "Defaults invent data the model never produced.",
+                    "max_tokens means the reply stopped early; only a complete reply can be validated and used.",
+                    "Temperature changes sampling, not how long the reply may be.",
+                    "The same request with the same budget will often stop at the same place.",
+                },
+                Explanation = "stop_reason \"max_tokens\" means the reply was cut off: give it room or continue it, and act only on a complete, valid reply.",
+                Requirements = new[] { D2Complete },
+                Outcomes = new[]
+                {
+                    Outcome(0, false, AnswerImpact.Failure, "Reports go out with invented values.",
+                        "Defaults fill in what the model never said.", "A partial reply is mostly right.", gaps: new[] { D2Complete }),
+                    Outcome(1, true, AnswerImpact.Success, "Every report the application stores is complete and valid.",
+                        "It acts only once the reply is whole.", meets: new[] { D2Complete }),
+                    Outcome(2, false, AnswerImpact.Failure, "Replies are as long as before, and still cut off.",
+                        "Temperature doesn't limit length.", "Randomness makes replies longer.", gaps: new[] { D2Complete }),
+                    Outcome(3, false, AnswerImpact.Partial, "Some retries finish, most stop at the same place.",
+                        "The budget that cut the reply is unchanged.", "A retry fixes any bad reply.", gaps: new[] { D2Complete }),
+                },
+                Rule = "Act only on a reply that ended on its own.",
+                Win = "The reports parse cleanly every time.",
+                Fail = "Half-written reports keep reaching the database.",
+            });
         }
 
         const string Q6OutOfLogs = "Keeps the key out of the build logs";

@@ -12,14 +12,20 @@ namespace ExamCards.Exam
     [Serializable]
     public sealed class Question
     {
-        /// <summary>The most answers a question can have; the screen has one letter and one key for each.</summary>
-        public const int MaxAnswers = 4;
+        /// <summary>
+        /// The most answers a question can have; the screen has one letter, one key and one card for each, and the
+        /// game asks the backend for questions with no more (<c>max_answers</c>).
+        /// </summary>
+        public const int MaxAnswers = 6;
 
         IReadOnlyList<AnswerTool> _tools = Array.Empty<AnswerTool>();
         IReadOnlyList<string> _answers = Array.Empty<string>();
 
         public string Id { get; set; }
         public string Section { get; set; }
+
+        /// <summary>The exam the question is from; architect for a backend that doesn't say.</summary>
+        public ExamKind Kind { get; set; }
         public string Source { get; set; }
 
         /// <summary>The full original text, scenario paragraph included.</summary>

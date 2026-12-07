@@ -149,6 +149,35 @@ namespace ExamCards.Exam.Tests
             Assert.IsNull(BoardRequest.TryParse(null));
         }
 
+        [Test]
+        public void Request_KeepsItsExam_AndAnOlderLineIsAnArchitectBoard()
+        {
+            var request = BoardRequest.All(24, BoardMode.Explore, ExamKind.Developer);
+
+            var loaded = BoardRequest.TryParse(request.Serialize());
+
+            Assert.AreEqual(ExamKind.Developer, loaded.Kind);
+            Assert.AreEqual(BoardMode.Explore, loaded.Mode);
+            Assert.AreEqual(ExamKind.Developer, loaded.WithCount(12).Kind);
+            Assert.AreEqual("Developer \u00b7 All questions \u00b7 Exploration", loaded.Describe());
+            // Saved before boards had an exam: five parts.
+            var older = BoardRequest.TryParse(string.Join("\u001f", (int)BoardFilter.Tag, 12, "web", "Web", 0));
+            Assert.AreEqual(ExamKind.Architect, older.Kind);
+            Assert.AreEqual("Tag: Web", older.Describe());
+            Assert.IsNull(BoardRequest.TryParse(string.Join("\u001f", 0, 12, "", "", 0, 9)), "an unknown exam");
+        }
+
+        [Test]
+        public void ExamKinds_ReadTheBackendsKeys()
+        {
+            Assert.AreEqual(ExamKind.Developer, ExamKinds.Parse("developer"));
+            Assert.AreEqual(ExamKind.Architect, ExamKinds.Parse("architect"));
+            Assert.AreEqual(ExamKind.Architect, ExamKinds.Parse(""));
+            Assert.AreEqual(ExamKind.Architect, ExamKinds.Parse(null));
+            Assert.AreEqual(ExamKind.Architect, ExamKinds.Parse("auditor"));
+            Assert.AreEqual("developer", ExamKinds.Key(ExamKind.Developer));
+        }
+
         // ---------- mapper ----------
 
         [Test]
@@ -209,13 +238,55 @@ namespace ExamCards.Exam.Tests
         [Test]
         public void Mock_Options_CountTheSampleQuestions()
         {
-            var options = Run(new MockQuestionService(latencyMs: 0).GetBoardOptionsAsync());
+            var options = Run(new MockQuestionService(latencyMs: 0).GetBoardOptionsAsync(ExamKind.Architect));
 
             CollectionAssert.AreEqual(new[] { MockQuestionService.WrongAnswerProblem.Key, MockQuestionService.DataProblem.Key },
                 options.For(BoardFilter.Problem).Select(o => o.Value));
             Assert.IsTrue(options.For(BoardFilter.Problem).All(o => o.Count == 2));
             Assert.AreEqual(2, options.For(BoardFilter.Tag).Single(o => o.Value == "web").Count);
             Assert.AreEqual(6, options.Total);
+            Assert.AreEqual(6, options.For(BoardFilter.Chapter).Single().Count);
+        }
+
+        [Test]
+        public void Mock_DeveloperBoard_HasOnlyDeveloperQuestions_AndNoChapter()
+        {
+            var service = new MockQuestionService(latencyMs: 0);
+
+            var round = Run(service.StartRoundAsync(BoardRequest.All(12, kind: ExamKind.Developer)));
+            var all = round.Questions.Concat(Run(round.FetchMoreAsync())).ToList();
+            var options = Run(service.GetBoardOptionsAsync(ExamKind.Developer));
+
+            CollectionAssert.AreEquivalent(new[] { "d1", "d2" }, all.Select(q => q.Id));
+            Assert.IsTrue(all.All(q => q.Kind == ExamKind.Developer && q.Scenario.Length == 0));
+            Assert.AreEqual(5, all.Single(q => q.Id == "d1").Answers.Count);
+            Assert.IsEmpty(options.For(BoardFilter.Chapter));
+            Assert.AreEqual(2, options.Total);
+            Assert.IsFalse(Run(service.StartRoundAsync(BoardRequest.All(48))).Questions.Any(q => q.Kind == ExamKind.Developer));
+        }
+
+        [Test]
+        public void FiveAndSixAnswers_AreValid_AndFiftyFiftyKeepsEnoughForThePicks()
+        {
+            var service = new MockQuestionService(latencyMs: 0);
+            var five = Run(service.SearchAsync("Messages API")).Single(q => q.Id == "d1");
+
+            QuestionValidator.ValidateQuestion(five);
+            Assert.AreEqual(1, ExamSession.EliminatesFor(five), "half the three wrong answers, rounded down");
+
+            var six = new Question
+            {
+                Id = "six",
+                Tools = Enumerable.Range(0, 6).Select(i => new AnswerTool { Index = i, Text = $"Answer {i}" }).ToArray(),
+            };
+            QuestionValidator.ValidateQuestion(six);
+            Assert.AreEqual(ExamSession.EliminatedPerUse, ExamSession.EliminatesFor(six));
+            var seven = new Question
+            {
+                Id = "seven",
+                Tools = Enumerable.Range(0, 7).Select(i => new AnswerTool { Index = i, Text = $"Answer {i}" }).ToArray(),
+            };
+            Assert.Throws<FormatException>(() => QuestionValidator.ValidateQuestion(seven));
         }
     }
 }

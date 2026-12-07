@@ -19,6 +19,7 @@
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
+            <ui:Label name="compactText" enable-rich-text="false" class="card__compact-text" />
             <ui:ScrollView name="cardScroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="card__scroll">
                 <ui:VisualElement name="cardFront" class="card__face card__face--front">
                     <ui:Label name="answerText" text="Answer" enable-rich-text="false" class="card__answer" />

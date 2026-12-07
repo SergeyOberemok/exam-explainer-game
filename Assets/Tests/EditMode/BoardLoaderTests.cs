@@ -114,7 +114,8 @@ namespace ExamCards.Exam.Tests
                     : Task.FromResult<IExamRound>(new Round("new-round", Keyed(2)));
             }
 
-            public Task<BoardOptions> GetBoardOptionsAsync(CancellationToken cancellationToken = default) =>
+            public Task<BoardOptions> GetBoardOptionsAsync(ExamKind kind,
+                CancellationToken cancellationToken = default) =>
                 throw new NotSupportedException();
         }
 

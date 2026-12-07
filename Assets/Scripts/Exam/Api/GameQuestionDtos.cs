@@ -29,6 +29,12 @@ namespace ExamCards.Exam.Api
         /// multi-select ones; empty leaves multi-select out.
         /// </summary>
         public string assessment_type = GameAssessment.Any;
+
+        /// <summary>The exam (<c>architect</c> or <c>developer</c>); empty means both. The round keeps it for its batches.</summary>
+        public string kind = string.Empty;
+
+        /// <summary>How many answer cards the game lays out: the backend serves no question with more.</summary>
+        public int max_answers = Question.MaxAnswers;
     }
 
     /// <summary>The <c>assessment_type</c> values the game sends.</summary>
@@ -63,6 +69,9 @@ namespace ExamCards.Exam.Api
         public string id;
         public string section;
         public string assessment_type;
+
+        /// <summary>The exam: <c>architect</c> or <c>developer</c>; empty from a backend before exams.</summary>
+        public string kind;
 
         /// <summary>Story chapter key; empty for a question without a chapter.</summary>
         public string scenario;
@@ -493,6 +502,9 @@ namespace ExamCards.Exam.Api
 
         /// <summary>Which kinds of question to find; see <see cref="GameRoundRequestDto.assessment_type"/>.</summary>
         public string assessment_type = GameAssessment.Any;
+
+        /// <summary>See <see cref="GameRoundRequestDto.max_answers"/>. The search sends no exam, so it finds both.</summary>
+        public int max_answers = Question.MaxAnswers;
     }
 
     /// <summary>Response of <c>POST /v2/search/game-questions</c>: playable matches, best first, without their key.</summary>

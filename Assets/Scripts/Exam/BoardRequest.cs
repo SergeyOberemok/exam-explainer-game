@@ -39,6 +39,30 @@ namespace ExamCards.Exam
         Explore,
     }
 
+    /// <summary>Which exam a board's questions come from (the backend's <c>kind</c>).</summary>
+    public enum ExamKind
+    {
+        /// <summary>Claude Certified Architect: questions with a scenario paragraph and a story chapter.</summary>
+        Architect,
+
+        /// <summary>Claude Certified Developer: bare stems without a chapter, some with five answers.</summary>
+        Developer,
+    }
+
+    /// <summary>The wire keys and names of <see cref="ExamKind"/>.</summary>
+    public static class ExamKinds
+    {
+        public static string Key(ExamKind kind) => kind == ExamKind.Developer ? "developer" : "architect";
+
+        public static string Label(ExamKind kind) => kind == ExamKind.Developer ? "Developer" : "Architect";
+
+        /// <summary>The kind a key names; anything else (empty, unknown) is <see cref="ExamKind.Architect"/>.</summary>
+        public static ExamKind Parse(string key) =>
+            string.Equals(key?.Trim(), "developer", StringComparison.OrdinalIgnoreCase)
+                ? ExamKind.Developer
+                : ExamKind.Architect;
+    }
+
     /// <summary>Which questions a new board gets, how many, and how they are played.</summary>
     [Serializable]
     public sealed class BoardRequest
@@ -52,7 +76,7 @@ namespace ExamCards.Exam
         public const int DefaultCount = 24;
 
         public BoardRequest(BoardFilter filter, string value, int count, string title = null,
-            BoardMode mode = BoardMode.Classic)
+            BoardMode mode = BoardMode.Classic, ExamKind kind = ExamKind.Architect)
         {
             if (count < 0)
                 throw new ArgumentOutOfRangeException(nameof(count));
@@ -63,6 +87,7 @@ namespace ExamCards.Exam
             Count = count;
             Title = string.IsNullOrWhiteSpace(title) ? Value : title.Trim();
             Mode = mode;
+            Kind = kind;
         }
 
         public BoardFilter Filter { get; }
@@ -78,19 +103,26 @@ namespace ExamCards.Exam
 
         public BoardMode Mode { get; }
 
+        /// <summary>The exam the board's questions come from.</summary>
+        public ExamKind Kind { get; }
+
         /// <summary>The questions a board is filled up to: <see cref="Count"/>, or the board's maximum for all.</summary>
         public int Target => Count == AllQuestions ? BoardRun.MaxQuestions : Math.Min(Count, BoardRun.MaxQuestions);
 
-        public static BoardRequest All(int count = DefaultCount, BoardMode mode = BoardMode.Classic) =>
-            new BoardRequest(BoardFilter.All, null, count, null, mode);
+        public static BoardRequest All(int count = DefaultCount, BoardMode mode = BoardMode.Classic,
+            ExamKind kind = ExamKind.Architect) =>
+            new BoardRequest(BoardFilter.All, null, count, null, mode, kind);
 
         /// <summary>The same questions, another count.</summary>
-        public BoardRequest WithCount(int count) => new BoardRequest(Filter, Value, count, Title, Mode);
+        public BoardRequest WithCount(int count) => new BoardRequest(Filter, Value, count, Title, Mode, Kind);
 
         /// <summary>The board's name for the header: "All questions", "Problem: …".</summary>
         public string Describe()
         {
             var questions = Filter == BoardFilter.All ? "All questions" : $"{Label(Filter)}: {Title}";
+            // The architect exam is the default and isn't named.
+            if (Kind == ExamKind.Developer)
+                questions = $"{ExamKinds.Label(Kind)} \u00b7 {questions}";
             return Mode == BoardMode.Explore ? $"{questions} \u00b7 Exploration" : questions;
         }
 
@@ -111,7 +143,7 @@ namespace ExamCards.Exam
         public static string CountLabel(int count) => count == AllQuestions ? "All" : count.ToString();
 
         /// <summary>A line to keep the request between launches; see <see cref="TryParse"/>.</summary>
-        public string Serialize() => string.Join("\u001f", (int)Filter, Count, Value, Title, (int)Mode);
+        public string Serialize() => string.Join("\u001f", (int)Filter, Count, Value, Title, (int)Mode, (int)Kind);
 
         /// <returns>The request <paramref name="text"/> holds, or null when it doesn't hold a valid one.</returns>
         public static BoardRequest TryParse(string text)
@@ -119,16 +151,21 @@ namespace ExamCards.Exam
             if (string.IsNullOrEmpty(text))
                 return null;
             var parts = text.Split('\u001f');
-            // Four parts: saved before boards had a mode, so a classic one.
-            if (parts.Length is not (4 or 5) || !int.TryParse(parts[0], out var filter)
+            // Four parts: saved before boards had a mode, so a classic one. Five: before they had an exam, so an
+            // architect one.
+            if (parts.Length is not (4 or 5 or 6) || !int.TryParse(parts[0], out var filter)
                 || !int.TryParse(parts[1], out var count) || !Enum.IsDefined(typeof(BoardFilter), filter) || count < 0)
                 return null;
             var mode = (int)BoardMode.Classic;
-            if (parts.Length == 5 && (!int.TryParse(parts[4], out mode) || !Enum.IsDefined(typeof(BoardMode), mode)))
+            if (parts.Length >= 5 && (!int.TryParse(parts[4], out mode) || !Enum.IsDefined(typeof(BoardMode), mode)))
+                return null;
+            var kind = (int)ExamKind.Architect;
+            if (parts.Length == 6 && (!int.TryParse(parts[5], out kind) || !Enum.IsDefined(typeof(ExamKind), kind)))
                 return null;
             try
             {
-                return new BoardRequest((BoardFilter)filter, parts[2], count, parts[3], (BoardMode)mode);
+                return new BoardRequest((BoardFilter)filter, parts[2], count, parts[3], (BoardMode)mode,
+                    (ExamKind)kind);
             }
             catch (ArgumentException)
             {
@@ -165,8 +202,9 @@ namespace ExamCards.Exam
         /// <summary>A problem's place in the vault's list, which picks its colour; -1 for other filters.</summary>
         public int Order { get; }
 
-        public BoardRequest ToRequest(int count, BoardMode mode = BoardMode.Classic) =>
-            new BoardRequest(Filter, Value, count, Title, mode);
+        public BoardRequest ToRequest(int count, BoardMode mode = BoardMode.Classic,
+            ExamKind kind = ExamKind.Architect) =>
+            new BoardRequest(Filter, Value, count, Title, mode, kind);
     }
 
     /// <summary>Everything a board can be filtered by, per filter, in the backend's order.</summary>

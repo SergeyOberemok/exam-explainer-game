@@ -7,9 +7,10 @@ using UnityEngine.UIElements;
 namespace ExamCards.UI
 {
     /// <summary>
-    /// The new-board modal: what the board's questions have in common (a filter tab and one of its values, with
-    /// how many questions each has), how many crates and the game's type. <see cref="PickOneScreen"/> loads the options and starts
-    /// the board the player asks for through <see cref="StartRequested"/>.
+    /// The new-board modal: the exam, what the board's questions have in common (a filter tab and one of its
+    /// values, with how many questions each has), how many crates and the game's type. <see cref="PickOneScreen"/>
+    /// loads each exam's options (they are counted per exam) and starts the board the player asks for through
+    /// <see cref="StartRequested"/>.
     /// </summary>
     sealed class NewBoardView : IDisposable
     {
@@ -27,6 +28,8 @@ namespace ExamCards.UI
 
         static readonly BoardMode[] Modes = { BoardMode.Classic, BoardMode.Explore };
 
+        static readonly ExamKind[] Kinds = { ExamKind.Architect, ExamKind.Developer };
+
         readonly VisualElement _overlay;
         readonly VisualElement _closeButton;
         readonly VisualElement _filtersRow;
@@ -37,11 +40,16 @@ namespace ExamCards.UI
         readonly List<VisualElement> _filterChips = new();
         readonly List<VisualElement> _countChips = new();
         readonly List<VisualElement> _modeChips = new();
+        readonly List<VisualElement> _kindChips = new();
         readonly List<(BoardOption Option, VisualElement Row)> _rows = new();
+
+        /// <summary>Each exam's options, once loaded; the lists and their counts differ per exam.</summary>
+        readonly Dictionary<ExamKind, BoardOptions> _optionsByKind = new();
 
         BoardOptions _options;
         BoardFilter _filter;
         BoardMode _mode;
+        ExamKind _kind;
         int _count = BoardRequest.DefaultCount;
         int _selected = -1;
 
@@ -85,6 +93,15 @@ namespace ExamCards.UI
                 _modeChips.Add(chip);
             }
 
+            var kindsRow = root.Q("newBoardExams");
+            foreach (var kind in Kinds)
+            {
+                var chip = Chip(ExamKinds.Label(kind).ToUpperInvariant(), "new-board__count");
+                chip.RegisterCallback<ClickEvent>(_ => SetKind(kind));
+                kindsRow.Add(chip);
+                _kindChips.Add(chip);
+            }
+
             _overlay.RegisterCallback<ClickEvent>(OnOverlayClicked);
             _closeButton.RegisterCallback<ClickEvent>(OnCloseClicked);
             _startButton.clicked += OnStartClicked;
@@ -98,14 +115,21 @@ namespace ExamCards.UI
         /// <summary>Loading the options failed and the player asked to try again.</summary>
         public event Action RetryRequested;
 
+        /// <summary>The player switched to another exam; its options may need loading (<see cref="HasOptions"/>).</summary>
+        public event Action KindChanged;
+
+        /// <summary>The exam whose options are shown.</summary>
+        public ExamKind Kind => _kind;
+
         public bool IsOpen => !_overlay.ClassListContains(HiddenClass);
 
         /// <summary>
-        /// True once every list is shown; until then (or after a list failed to load) the screen loads them again.
+        /// True once every list of the shown exam is loaded; until then (or after a list failed to load) the screen
+        /// loads them again.
         /// </summary>
         public bool HasOptions => _options is { IsComplete: true };
 
-        /// <summary>Opens on the current board's filter, value, count and game type.</summary>
+        /// <summary>Opens on the current board's exam, filter, value, count and game type.</summary>
         public void Open(BoardRequest current)
         {
             current ??= BoardRequest.All();
@@ -113,6 +137,7 @@ namespace ExamCards.UI
             _preferredValue = current.Value;
             SetCount(current.Count);
             SetMode(current.Mode);
+            ShowKind(current.Kind);
             _overlay.RemoveFromClassList(HiddenClass);
             Render();
         }
@@ -122,6 +147,7 @@ namespace ExamCards.UI
         /// <summary>Forgets the options (a new server): the next <see cref="Open"/> shows them loading again.</summary>
         public void ResetOptions()
         {
+            _optionsByKind.Clear();
             _options = null;
             _canRetry = false;
         }
@@ -146,8 +172,12 @@ namespace ExamCards.UI
             _startButton.SetEnabled(true);
         }
 
-        public void ShowOptions(BoardOptions options)
+        /// <summary>Keeps <paramref name="kind"/>'s options, and shows them when that exam is the one shown.</summary>
+        public void ShowOptions(ExamKind kind, BoardOptions options)
         {
+            _optionsByKind[kind] = options;
+            if (kind != _kind)
+                return;
             _options = options;
             _canRetry = false;
             Render();
@@ -172,6 +202,32 @@ namespace ExamCards.UI
 
         /// <summary>Switches between the classic game and exploration (T).</summary>
         public void ToggleMode() => SetMode(_mode == BoardMode.Classic ? BoardMode.Explore : BoardMode.Classic);
+
+        /// <summary>Switches between the architect and the developer exam (E).</summary>
+        public void ToggleKind() => SetKind(_kind == ExamKind.Architect ? ExamKind.Developer : ExamKind.Architect);
+
+        void SetKind(ExamKind kind)
+        {
+            if (kind == _kind)
+                return;
+            ShowKind(kind);
+            // Values differ per exam (a developer board has no chapter), so the tab's preferred value goes.
+            _preferredValue = null;
+            _canRetry = false;
+            Render();
+            if (!HasOptions)
+                ShowLoading("Loading the " + ExamKinds.Label(kind).ToLowerInvariant() + " exam's lists\u2026");
+            KindChanged?.Invoke();
+        }
+
+        /// <summary>Marks <paramref name="kind"/>'s chip and takes its options, if they are loaded.</summary>
+        void ShowKind(ExamKind kind)
+        {
+            _kind = kind;
+            _options = _optionsByKind.TryGetValue(kind, out var options) ? options : null;
+            for (var i = 0; i < _kindChips.Count; i++)
+                _kindChips[i].EnableInClassList(ActiveChipClass, Kinds[i] == kind);
+        }
 
         void SetMode(BoardMode mode)
         {
@@ -228,6 +284,8 @@ namespace ExamCards.UI
             var retry = IsRetry;
             _status.text = retry
                 ? $"Couldn't load the {label}s from the server."
+                : options.Length == 0 && _filter == BoardFilter.Chapter && _kind == ExamKind.Developer
+                    ? "The developer exam has no story chapters."
                 : options.Length == 0
                     ? $"The server lists no {label}s to choose from."
                     : _filter == BoardFilter.All
@@ -259,7 +317,13 @@ namespace ExamCards.UI
             var row = _rows[_selected].Row;
             row.AddToClassList(SelectedClass);
             _preferredValue = _rows[_selected].Option.Value;
-            _list.schedule.Execute(() => _list.ScrollTo(row));
+            // Later: the row needs a layout. By then a re-render (another exam, a load starting) may have dropped it,
+            // and ScrollTo throws for a row that isn't in the list, every tick, which stops the panel drawing.
+            _list.schedule.Execute(() =>
+            {
+                if (row.parent == _list.contentContainer)
+                    _list.ScrollTo(row);
+            });
         }
 
         void OnStartClicked()
@@ -273,8 +337,8 @@ namespace ExamCards.UI
                 return;
             var option = _rows[_selected].Option;
             StartRequested?.Invoke(option.Filter == BoardFilter.All
-                ? BoardRequest.All(_count, _mode)
-                : option.ToRequest(_count, _mode));
+                ? BoardRequest.All(_count, _mode, _kind)
+                : option.ToRequest(_count, _mode, _kind));
         }
 
         void OnOverlayClicked(ClickEvent evt)

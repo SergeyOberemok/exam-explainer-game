@@ -109,7 +109,7 @@ namespace ExamCards.Exam.Api
             if (board == null)
                 throw new ArgumentNullException(nameof(board));
             var count = Mathf.Clamp(board.Target, 1, ExamApiSettings.MaxQuestionCount);
-            var request = new GameRoundRequestDto { count = count };
+            var request = new GameRoundRequestDto { count = count, kind = ExamKinds.Key(board.Kind) };
             switch (board.Filter)
             {
                 case BoardFilter.Problem: request.problem = board.Value; break;
@@ -148,13 +148,14 @@ namespace ExamCards.Exam.Api
         /// </summary>
         /// <exception cref="ApiException">Every request failed.</exception>
         /// <exception cref="FormatException">Every request failed, one with a bad body.</exception>
-        public async Task<BoardOptions> GetBoardOptionsAsync(CancellationToken cancellationToken = default)
+        public async Task<BoardOptions> GetBoardOptionsAsync(ExamKind kind,
+            CancellationToken cancellationToken = default)
         {
-            var problemsTask = Get<GameProblemListDto>("problems", cancellationToken);
-            var storyTask = Get<GameStoryDto>("story", cancellationToken);
-            var objectivesTask = Get<GameObjectiveListDto>("objectives", cancellationToken);
-            var sectionsTask = Get<GameSectionListDto>("sections", cancellationToken);
-            var tagsTask = Get<GameTagListDto>("tags", cancellationToken);
+            var problemsTask = Get<GameProblemListDto>("problems", kind, cancellationToken);
+            var storyTask = Get<GameStoryDto>("story", kind, cancellationToken);
+            var objectivesTask = Get<GameObjectiveListDto>("objectives", kind, cancellationToken);
+            var sectionsTask = Get<GameSectionListDto>("sections", kind, cancellationToken);
+            var tagsTask = Get<GameTagListDto>("tags", kind, cancellationToken);
             await Task.WhenAll(problemsTask, storyTask, objectivesTask, sectionsTask, tagsTask);
 
             var results = new (BoardFilter Filter, Exception Error)[]
@@ -174,13 +175,14 @@ namespace ExamCards.Exam.Api
         }
 
         /// <summary>One list of <see cref="GetBoardOptionsAsync"/>: its value, or why it has none.</summary>
-        async Task<(T Value, Exception Error)> Get<T>(string path, CancellationToken cancellationToken)
+        async Task<(T Value, Exception Error)> Get<T>(string path, ExamKind kind, CancellationToken cancellationToken)
             where T : class
         {
             try
             {
-                // The counts match what a round serves: every kind of question, multi-select included.
-                var url = Prefix + "/game/" + path + "?assessment_type=" + GameAssessment.Any;
+                // The counts match what a round of the exam serves: every assessment type, multi-select included,
+                // and no question with more answers than the game lays out.
+                var url = Prefix + "/game/" + path + "?" + OptionsQuery(kind);
                 return (await _client.GetAsync<T>(url, cancellationToken, retry: false), null);
             }
             catch (Exception e) when (!(e is OperationCanceledException))
@@ -188,6 +190,10 @@ namespace ExamCards.Exam.Api
                 return (null, e);
             }
         }
+
+        /// <summary>The query string of the option lists: <c>assessment_type</c>, <c>kind</c> and <c>max_answers</c>.</summary>
+        internal static string OptionsQuery(ExamKind kind) =>
+            "assessment_type=" + GameAssessment.Any + "&kind=" + ExamKinds.Key(kind) + "&max_answers=" + Question.MaxAnswers;
 
         /// <exception cref="ArgumentException">The text is too short.</exception>
         /// <exception cref="ApiException">The request failed.</exception>

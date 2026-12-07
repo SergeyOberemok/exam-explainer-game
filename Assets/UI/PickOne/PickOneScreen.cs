@@ -64,8 +64,10 @@ namespace ExamCards.UI
         [SerializeField] VisualTreeAsset _answerCardTemplate;
 
         // One key per answer, up to Question.MaxAnswers.
-        static readonly Key[] DigitKeys = { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4 };
-        static readonly Key[] NumpadKeys = { Key.Numpad1, Key.Numpad2, Key.Numpad3, Key.Numpad4 };
+        static readonly Key[] DigitKeys =
+            { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6 };
+        static readonly Key[] NumpadKeys =
+            { Key.Numpad1, Key.Numpad2, Key.Numpad3, Key.Numpad4, Key.Numpad5, Key.Numpad6 };
         static readonly Key[] NextKeys = { Key.Enter, Key.NumpadEnter, Key.Space };
 
         readonly List<AnswerCardView> _cards = new();
@@ -151,6 +153,9 @@ namespace ExamCards.UI
         Label _goldLabel;
         Label _timerLabel;
         VisualElement _cardsRow;
+
+        /// <summary>The split between the question and the cards: which has the room.</summary>
+        PlaySplitView _split;
         VisualElement _fiftyFiftyButton;
         Label _fiftyFiftyCount;
         Label _streakText;
@@ -215,6 +220,7 @@ namespace ExamCards.UI
             _goldLabel = root.Q<Label>("goldLabel");
             _timerLabel = root.Q<Label>("timerLabel");
             _cardsRow = root.Q("cardsRow");
+            _split = new PlaySplitView(root.Q("playSplit"), root.Q("questionSection"), root.Q("splitDivider"), _cardsRow);
             _fiftyFiftyButton = root.Q("fiftyFiftyButton");
             _fiftyFiftyCount = root.Q<Label>("fiftyFiftyCount");
             _streakText = root.Q<Label>("streakText");
@@ -310,6 +316,8 @@ namespace ExamCards.UI
                 _typing.StepStarted -= OnTypingStepStarted;
             }
             _questionScroll?.UnregisterCallback<ClickEvent>(OnQuestionPanelClicked);
+            _split?.Dispose();
+            _split = null;
             _session = null;
             _exitButton?.UnregisterCallback<ClickEvent>(OnExitClicked);
             _chapterChip?.UnregisterCallback<ClickEvent>(OnChapterClicked);
@@ -496,6 +504,13 @@ namespace ExamCards.UI
                 return;
             }
 
+            // Tab gives the room to the other side: the question to read, or the cards to choose from.
+            if (keyboard[Key.Tab].wasPressedThisFrame)
+            {
+                _split.Toggle();
+                return;
+            }
+
             if (WasNextKeyPressed(keyboard))
             {
                 OnNextPressed();
@@ -663,6 +678,9 @@ namespace ExamCards.UI
             _showScenario = false;
             _showQuestionAfterAnswer = false;
             EnsureCardCount(question.Answers.Count);
+            // A new question is read first; the cards wait in one row until the player wants them.
+            _split.SetCardCount(question.Answers.Count);
+            _split.SetFocus(PlayFocus.Question);
             RenderPrompt(animateQuestion: type);
         }
 
@@ -698,6 +716,7 @@ namespace ExamCards.UI
             // The text it changes is on the question tab.
             if (_session.IsRevealed)
                 _showQuestionAfterAnswer = true;
+            _split.SetFocus(PlayFocus.Question);
             RenderPrompt();
         }
 
@@ -711,6 +730,8 @@ namespace ExamCards.UI
             if (_session?.Current == null || _session.IsFinished || !_session.IsRevealed)
                 return;
             _showQuestionAfterAnswer = show;
+            // Either tab is something to read.
+            _split.SetFocus(PlayFocus.Question);
             RenderPrompt();
         }
 
@@ -807,7 +828,8 @@ namespace ExamCards.UI
             for (var i = 0; i < _cards.Count; i++)
             {
                 var feedbacks = review?.Feedbacks;
-                _cards[i].Bind(question.Answers[i], feedbacks != null && i < feedbacks.Count ? feedbacks[i] : null);
+                _cards[i].Bind(question.Answers[i], feedbacks != null && i < feedbacks.Count ? feedbacks[i] : null,
+                    question.Tools[i].Label);
                 _cards[i].BindIcon(question.IconForAnswer(i));
                 _cards[i].BindEntities(question.ToolComponents(i));
                 // A multi-select pick before the score, or a card tried while exploring, shows a held-back outcome.
@@ -859,12 +881,16 @@ namespace ExamCards.UI
             });
         }
 
-        /// <summary>A click on the question while it types shows it all at once.</summary>
+        /// <summary>A click on the question finishes its typing and gives it the room to be read.</summary>
         void OnQuestionPanelClicked(ClickEvent evt)
         {
             if (_typing.IsPlaying)
                 _typing.Complete();
+            _split.SetFocus(PlayFocus.Question);
         }
+
+        /// <summary>A small card was clicked: the cards get the room, so they can be read and picked.</summary>
+        void OnCardExpandRequested(int index) => _split.SetFocus(PlayFocus.Cards);
 
         /// <summary>"SELECT 2", and how many are picked while a multi-select question is being answered.</summary>
         string PickText(Question question)
@@ -967,6 +993,7 @@ namespace ExamCards.UI
             {
                 var last = _cards[_cards.Count - 1];
                 last.Selected -= OnCardSelected;
+                last.ExpandRequested -= OnCardExpandRequested;
                 last.InfoRequested -= OpenAnswerInfo;
                 last.Root.RemoveFromHierarchy();
                 _cards.RemoveAt(_cards.Count - 1);
@@ -980,6 +1007,7 @@ namespace ExamCards.UI
 
                 var view = new AnswerCardView(instance, _cards.Count);
                 view.Selected += OnCardSelected;
+                view.ExpandRequested += OnCardExpandRequested;
                 view.InfoRequested += OpenAnswerInfo;
                 _cards.Add(view);
             }
@@ -1025,6 +1053,8 @@ namespace ExamCards.UI
             if (session == null || !session.CanEliminate)
                 return;
 
+            // What the 50/50 removes is on the cards.
+            _split.SetFocus(PlayFocus.Cards);
             RunRoundRequest(session, token => session.EliminateAsync(token), FiftyFiftyFailedText);
         }
 

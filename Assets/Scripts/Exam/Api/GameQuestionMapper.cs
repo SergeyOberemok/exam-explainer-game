@@ -131,6 +131,7 @@ namespace ExamCards.Exam.Api
             {
                 Id = card.id,
                 Section = card.section,
+                Kind = ExamKinds.Parse(card.kind),
                 Source = Source,
                 Text = card.question ?? string.Empty,
                 Tools = ToTools(card, refs),

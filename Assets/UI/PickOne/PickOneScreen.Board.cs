@@ -119,6 +119,7 @@ namespace ExamCards.UI
             _newBoard.StartRequested += StartNewBoard;
             _newBoard.CloseRequested += CloseNewBoard;
             _newBoard.RetryRequested += LoadBoardOptions;
+            _newBoard.KindChanged += OnNewBoardKindChanged;
             _boardRequest = BoardChoiceStore.Load()
                 ?? BoardRequest.All(Mathf.Clamp(ExamApiSettings.Load().BoardQuestionCount, 1, BoardRun.MaxQuestions));
             _progressStore = BoardProgressStore.Default();
@@ -151,6 +152,7 @@ namespace ExamCards.UI
                 _newBoard.StartRequested -= StartNewBoard;
                 _newBoard.CloseRequested -= CloseNewBoard;
                 _newBoard.RetryRequested -= LoadBoardOptions;
+                _newBoard.KindChanged -= OnNewBoardKindChanged;
                 _newBoard.Dispose();
                 _newBoard = null;
             }
@@ -475,6 +477,8 @@ namespace ExamCards.UI
             }
             if (keyboard[Key.T].wasPressedThisFrame)
                 _newBoard.ToggleMode();
+            if (keyboard[Key.E].wasPressedThisFrame)
+                _newBoard.ToggleKind();
             _newBoard.HandleKeys(keyboard[Key.LeftArrow].wasPressedThisFrame, keyboard[Key.RightArrow].wasPressedThisFrame,
                 keyboard[Key.UpArrow].wasPressedThisFrame, keyboard[Key.DownArrow].wasPressedThisFrame,
                 WasNextKeyPressed(keyboard));
@@ -487,18 +491,29 @@ namespace ExamCards.UI
             _optionsCancellation = null;
         }
 
-        /// <summary>Loads the problems, chapters, objectives, sections and tags once per question service.</summary>
+        /// <summary>The new-board modal switched exams: load that exam's lists unless it has them.</summary>
+        void OnNewBoardKindChanged()
+        {
+            if (_newBoard.IsOpen && !_newBoard.HasOptions)
+                LoadBoardOptions();
+        }
+
+        /// <summary>
+        /// Loads the problems, chapters, objectives, sections and tags of the modal's exam, once per question
+        /// service and exam.
+        /// </summary>
         async void LoadBoardOptions()
         {
             CancelBoardOptions();
             _optionsCancellation = new CancellationTokenSource();
             var token = _optionsCancellation.Token;
+            var kind = _newBoard.Kind;
             _newBoard.ShowLoading(OptionsLoadingText);
             BoardOptions options;
             try
             {
                 EnsureQuestionService();
-                options = await _questionService.GetBoardOptionsAsync(token);
+                options = await _questionService.GetBoardOptionsAsync(kind, token);
             }
             catch (OperationCanceledException)
             {
@@ -509,6 +524,10 @@ namespace ExamCards.UI
                 if (token.IsCancellationRequested || _newBoard == null)
                     return;
                 Debug.LogException(e, this);
+                // The player switched back to an exam that has its lists: this failure isn't what the modal shows.
+                // The failed exam loads again when it is chosen, since it has no options.
+                if (_newBoard.Kind != kind)
+                    return;
                 _newBoard.ShowFailure(OptionsFailedText);
                 return;
             }
@@ -517,7 +536,7 @@ namespace ExamCards.UI
             if (options.Unavailable.Count > 0)
                 Debug.LogWarning($"Couldn't load the board lists for: {string.Join(", ", options.Unavailable)}.", this);
             WarnIfProblemColoursRepeat(options);
-            _newBoard.ShowOptions(options);
+            _newBoard.ShowOptions(kind, options);
         }
 
         /// <summary>

@@ -301,6 +301,52 @@ namespace ExamCards.Exam.Tests
             Assert.IsTrue(review.Resolution.RequirementsMetBy(new[] { 0, 2 }).All(met => met));
         }
 
+        const string Q5 = "65f0000000000000000000a5";
+
+        static Question DeveloperQuestion() =>
+            GameQuestionMapper.BuildQuestions(Parse<GameCardRoundDto>("v2_round_developer.json")).Single();
+
+        [Test]
+        public void Developer_Round_HasFiveAnswers_NoChapter_AndItsExam()
+        {
+            var question = DeveloperQuestion();
+
+            Assert.AreEqual(Q5, question.Id);
+            Assert.AreEqual(ExamKind.Developer, question.Kind);
+            Assert.AreEqual(5, question.Tools.Count);
+            Assert.AreEqual(2, question.PickCount);
+            Assert.IsEmpty(question.Scenario);
+            Assert.AreEqual(question.Text, question.OriginalText, "a developer stem is the whole question");
+            Assert.AreEqual(ExamKind.Architect, RoundQuestion().Kind);
+        }
+
+        [Test]
+        public void Developer_ScoringPick_BringsTheWholeKey_ForFiveAnswers()
+        {
+            var review = GameQuestionMapper.ToReview(Parse<GameCardAnswerResultDto>("v2_answer_developer_scored.json"),
+                Q5, 1);
+            QuestionValidator.ValidateReview(DeveloperQuestion(), review);
+
+            Assert.IsTrue(review.IsScored);
+            Assert.IsTrue(review.IsCorrect);
+            CollectionAssert.AreEqual(new[] { 0, 1 }, review.CorrectIndices);
+            Assert.AreEqual(5, review.Resolution.Options.Count);
+            Assert.AreEqual(5, review.Review.Feedbacks.Count);
+        }
+
+        [Test]
+        public void Developer_Options_ListOnlyTheDevelopersObjectivesAndSections()
+        {
+            var objectives = Parse<GameObjectiveListDto>("v2_objectives_developer.json");
+            var sections = Parse<GameSectionListDto>("v2_sections_developer.json");
+
+            var options = GameQuestionMapper.ToBoardOptions(null, null, objectives, sections, null, null);
+
+            Assert.AreEqual("dev-apps-requirements", options.For(BoardFilter.Objective).Single(o => o.Count > 0).Value);
+            CollectionAssert.AreEqual(new[] { "Applications and Integration" },
+                options.For(BoardFilter.Section).Select(o => o.Value));
+        }
+
         [Test]
         public void MultiSelect_LaterPick_KeepsTheScoredResult_AndSaysItIsSolved()
         {

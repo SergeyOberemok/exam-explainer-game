@@ -15,11 +15,15 @@ namespace ExamCards.Exam.Tests
         // The fake transport completes immediately, so these never block.
         static T Run<T>(Task<T> task) => task.GetAwaiter().GetResult();
 
-        /// <summary>A round request as JsonUtility writes it: every filter, empty for "any".</summary>
+        /// <summary>
+        /// A round request as JsonUtility writes it: every filter, empty for "any", the exam (empty for both) and the
+        /// most answers the game lays out.
+        /// </summary>
         static string RoundBody(int count, string section = "", string objective = "", string scenario = "",
-            string problem = "", string tag = "") =>
+            string problem = "", string tag = "", string kind = "") =>
             $"{{\"count\":{count},\"section\":\"{section}\",\"objective\":\"{objective}\",\"scenario\":\"{scenario}\","
-            + $"\"problem\":\"{problem}\",\"tag\":\"{tag}\",\"assessment_type\":\"any\"}}";
+            + $"\"problem\":\"{problem}\",\"tag\":\"{tag}\",\"assessment_type\":\"any\",\"kind\":\"{kind}\","
+            + $"\"max_answers\":{Question.MaxAnswers}}}";
 
         static ApiQuestionService MakeService(FakeTransport transport, int count = 10) =>
             new ApiQuestionService(BaseUrl, count, timeoutSeconds: 7, transport, retryDelaySeconds: 0f);
@@ -63,7 +67,18 @@ namespace ExamCards.Exam.Tests
 
             Run(MakeService(transport).StartRoundAsync(new BoardRequest(filter, "a-problem", 24)));
 
-            Assert.AreEqual(RoundBody(24, section, objective, scenario, problem, tag), transport.Requests[0].Body);
+            Assert.AreEqual(RoundBody(24, section, objective, scenario, problem, tag, "architect"),
+                transport.Requests[0].Body);
+        }
+
+        [Test]
+        public void StartBoardRound_SendsItsExam()
+        {
+            var transport = new FakeTransport().Reply(201, GameQuestionMapperTests.RoundJson);
+
+            Run(MakeService(transport).StartRoundAsync(BoardRequest.All(12, kind: ExamKind.Developer)));
+
+            Assert.AreEqual(RoundBody(12, kind: "developer"), transport.Requests[0].Body);
         }
 
         [Test]
@@ -76,7 +91,7 @@ namespace ExamCards.Exam.Tests
             var round = Run(MakeService(transport, count: 3).StartRoundAsync(BoardRequest.All(BoardRequest.AllQuestions)));
             Run(round.FetchMoreAsync());
 
-            Assert.AreEqual(RoundBody(ExamApiSettings.MaxQuestionCount), transport.Requests[0].Body);
+            Assert.AreEqual(RoundBody(ExamApiSettings.MaxQuestionCount, kind: "architect"), transport.Requests[0].Body);
             StringAssert.Contains($"\"count\":{ExamApiSettings.MaxQuestionCount}", transport.Requests[1].Body);
         }
 
@@ -92,11 +107,12 @@ namespace ExamCards.Exam.Tests
                 .Reply(200, "{\"items\":[\"Domain 1: Agents\"]}")
                 .Reply(200, "{\"items\":[{\"key\":\"domain-1\",\"count\":4},{\"key\":\"Bad Tag\",\"count\":1}]}");
 
-            var options = Run(MakeService(transport).GetBoardOptionsAsync());
+            var options = Run(MakeService(transport).GetBoardOptionsAsync(ExamKind.Developer));
 
-            // The counts are of every kind of question, as the rounds serve them.
+            // The counts are of the exam's questions of every assessment type, as its rounds serve them.
             CollectionAssert.AreEqual(new[] { "problems", "story", "objectives", "sections", "tags" }
-                    .Select(list => $"http://api.test/v2/game/{list}?assessment_type=any"),
+                    .Select(list => $"http://api.test/v2/game/{list}?assessment_type=any&kind=developer"
+                        + $"&max_answers={Question.MaxAnswers}"),
                 transport.Requests.Select(r => r.Url));
             CollectionAssert.AreEqual(new[] { "p-one", "p-two" }, options.For(BoardFilter.Problem).Select(o => o.Value));
             Assert.AreEqual("Front Desk", options.For(BoardFilter.Chapter).Single().Title);
@@ -119,7 +135,7 @@ namespace ExamCards.Exam.Tests
                 .Reply(200, "{\"items\":[]}")
                 .Fail("Connection timed out");
 
-            var options = Run(MakeService(transport).GetBoardOptionsAsync());
+            var options = Run(MakeService(transport).GetBoardOptionsAsync(ExamKind.Architect));
 
             Assert.AreEqual(5, transport.Requests.Count, "the lists are not retried");
             Assert.IsFalse(options.IsComplete);
@@ -136,7 +152,7 @@ namespace ExamCards.Exam.Tests
             for (var i = 0; i < 5; i++)
                 transport.Reply(500, "{\"detail\":\"Down\"}");
 
-            var error = Assert.Throws<ApiException>(() => Run(MakeService(transport).GetBoardOptionsAsync()));
+            var error = Assert.Throws<ApiException>(() => Run(MakeService(transport).GetBoardOptionsAsync(ExamKind.Architect)));
             Assert.AreEqual(500, error.StatusCode);
             Assert.AreEqual(5, transport.Requests.Count);
         }
@@ -274,7 +290,8 @@ namespace ExamCards.Exam.Tests
             var request = transport.Requests[0];
             Assert.AreEqual("POST", request.Method);
             Assert.AreEqual("http://api.test/v2/search/game-questions", request.Url);
-            Assert.AreEqual("{\"q\":\"a&b c/d \\\"x\\\"\",\"limit\":3,\"assessment_type\":\"any\"}", request.Body);
+            Assert.AreEqual("{\"q\":\"a&b c/d \\\"x\\\"\",\"limit\":3,\"assessment_type\":\"any\",\"max_answers\":" + Question.MaxAnswers + "}",
+                request.Body);
             Assert.AreEqual(new[] { "s1", "s2" }, new[] { results[0].Id, results[1].Id });
             CollectionAssert.AreEqual(new[] { "A", "B" }, results[0].Answers);
             // v2 search results are whole cards, cast included.

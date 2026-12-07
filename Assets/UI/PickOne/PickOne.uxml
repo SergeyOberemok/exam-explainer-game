@@ -60,70 +60,76 @@
             </ui:VisualElement>
 
             <ui:VisualElement name="main" class="main">
-                <ui:VisualElement class="question-section brutal brutal--s4">
-                    <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
-                    <ui:VisualElement class="box question">
-                        <ec:GradientElement class="question__strip" start-color="#FFDEAD" mid-color="#A83223" end-color="#FFDEAD" picking-mode="Ignore" />
-                        <ui:VisualElement class="question__meta">
-                            <ui:VisualElement class="hero-icon question__icon">
-                                <ui:VisualElement name="questionIcon" class="hero-icon__image" picking-mode="Ignore" />
-                            </ui:VisualElement>
-                            <ui:VisualElement class="chip chip--mint chip--raised meta-chip--shrink">
-                                <ui:Label name="categoryLabel" text="SECTION" enable-rich-text="false" class="chip__text" />
-                            </ui:VisualElement>
-                            <ui:VisualElement name="chapterChip" class="chip chip--gold chip--raised chapter-chip is-hidden">
-                                <ui:Label name="chapterLabel" text="CHAPTER" enable-rich-text="false" class="chip__text" />
-                            </ui:VisualElement>
-                            <ui:VisualElement name="difficultyChip" class="chip chip--peach-2 chip--raised is-hidden">
-                                <ui:Label name="difficultyLabel" enable-rich-text="false" class="chip__text" />
-                            </ui:VisualElement>
-                            <ui:VisualElement name="pickChip" class="chip chip--gold chip--raised is-hidden">
-                                <ui:Label name="pickLabel" enable-rich-text="false" class="chip__text" />
-                            </ui:VisualElement>
-                            <ui:VisualElement name="objectiveChip" class="chip chip--sand chip--raised is-hidden">
-                                <ui:Label name="objectiveLabel" enable-rich-text="false" class="chip__text" />
-                            </ui:VisualElement>
-                            <ui:VisualElement name="devIdChip" class="chip chip--sand chip--raised dev-id-chip meta-chip--shrink is-hidden">
-                                <ui:Label name="devIdLabel" enable-rich-text="false" class="chip__text" />
-                            </ui:VisualElement>
-                            <ui:Label name="statusText" enable-rich-text="false" class="status-text is-hidden" />
-                            <ui:VisualElement class="meta-actions">
-                                <ui:VisualElement name="panelTabs" class="panel-tabs is-hidden">
-                                    <ui:VisualElement name="debriefTab" class="chip chip--raised panel-tab">
-                                        <ui:Label text="DEBRIEF" class="chip__text" picking-mode="Ignore" />
+                <ui:VisualElement name="playSplit" class="play-split play-split--reading">
+                    <ui:VisualElement name="questionSection" class="question-section brutal brutal--s4">
+                        <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
+                        <ui:VisualElement class="box question">
+                            <ec:GradientElement class="question__strip" start-color="#FFDEAD" mid-color="#A83223" end-color="#FFDEAD" picking-mode="Ignore" />
+                            <ui:VisualElement class="question__meta">
+                                <ui:VisualElement class="hero-icon question__icon">
+                                    <ui:VisualElement name="questionIcon" class="hero-icon__image" picking-mode="Ignore" />
+                                </ui:VisualElement>
+                                <ui:VisualElement class="chip chip--mint chip--raised meta-chip--shrink">
+                                    <ui:Label name="categoryLabel" text="SECTION" enable-rich-text="false" class="chip__text" />
+                                </ui:VisualElement>
+                                <ui:VisualElement name="chapterChip" class="chip chip--gold chip--raised chapter-chip is-hidden">
+                                    <ui:Label name="chapterLabel" text="CHAPTER" enable-rich-text="false" class="chip__text" />
+                                </ui:VisualElement>
+                                <ui:VisualElement name="difficultyChip" class="chip chip--peach-2 chip--raised is-hidden">
+                                    <ui:Label name="difficultyLabel" enable-rich-text="false" class="chip__text" />
+                                </ui:VisualElement>
+                                <ui:VisualElement name="pickChip" class="chip chip--gold chip--raised is-hidden">
+                                    <ui:Label name="pickLabel" enable-rich-text="false" class="chip__text" />
+                                </ui:VisualElement>
+                                <ui:VisualElement name="objectiveChip" class="chip chip--sand chip--raised is-hidden">
+                                    <ui:Label name="objectiveLabel" enable-rich-text="false" class="chip__text" />
+                                </ui:VisualElement>
+                                <ui:VisualElement name="devIdChip" class="chip chip--sand chip--raised dev-id-chip meta-chip--shrink is-hidden">
+                                    <ui:Label name="devIdLabel" enable-rich-text="false" class="chip__text" />
+                                </ui:VisualElement>
+                                <ui:Label name="statusText" enable-rich-text="false" class="status-text is-hidden" />
+                                <ui:VisualElement class="meta-actions">
+                                    <ui:VisualElement name="panelTabs" class="panel-tabs is-hidden">
+                                        <ui:VisualElement name="debriefTab" class="chip chip--raised panel-tab">
+                                            <ui:Label text="DEBRIEF" class="chip__text" picking-mode="Ignore" />
+                                        </ui:VisualElement>
+                                        <ui:VisualElement name="questionTab" class="chip chip--raised panel-tab">
+                                            <ui:Label text="QUESTION [Q]" class="chip__text" picking-mode="Ignore" />
+                                        </ui:VisualElement>
                                     </ui:VisualElement>
-                                    <ui:VisualElement name="questionTab" class="chip chip--raised panel-tab">
-                                        <ui:Label text="QUESTION [Q]" class="chip__text" picking-mode="Ignore" />
+                                    <ui:VisualElement name="criteriaButton" class="chip chip--raised panel-tab criteria-chip is-hidden">
+                                        <ui:Label text="CRITERIA [C]" class="chip__text" picking-mode="Ignore" />
+                                    </ui:VisualElement>
+                                    <ui:VisualElement name="mapButton" class="chip chip--raised panel-tab map-chip is-hidden">
+                                        <ui:Label text="MAP [M]" class="chip__text" picking-mode="Ignore" />
                                     </ui:VisualElement>
                                 </ui:VisualElement>
-                                <ui:VisualElement name="criteriaButton" class="chip chip--raised panel-tab criteria-chip is-hidden">
-                                    <ui:Label text="CRITERIA [C]" class="chip__text" picking-mode="Ignore" />
-                                </ui:VisualElement>
-                                <ui:VisualElement name="mapButton" class="chip chip--raised panel-tab map-chip is-hidden">
-                                    <ui:Label text="MAP [M]" class="chip__text" picking-mode="Ignore" />
-                                </ui:VisualElement>
                             </ui:VisualElement>
+                            <ui:ScrollView name="questionScroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="question__scroll">
+                                <ui:Label name="storyBeat" enable-rich-text="false" class="story-beat is-hidden" />
+                                <ui:VisualElement name="questionParts" class="question-parts is-hidden" />
+                                <ui:Label name="questionText" text="Loading question…" enable-rich-text="false" class="question__text" />
+                                <ui:VisualElement name="explanationSection" class="explanation is-hidden">
+                                    <ui:Label name="storyOutcome" enable-rich-text="false" class="story-outcome is-hidden" />
+                                    <ui:Label name="resolutionRule" enable-rich-text="false" class="resolution-rule is-hidden" />
+                                    <ui:VisualElement name="misconceptionSection" class="debrief-block is-hidden">
+                                        <ui:Label text="Why it was tempting" class="explanation__title" />
+                                        <ui:Label name="misconceptionText" enable-rich-text="false" class="misconception" />
+                                    </ui:VisualElement>
+                                    <ui:Label text="Explanation" class="explanation__title" />
+                                    <ui:Label name="explanationText" text="Explanation" enable-rich-text="false" class="explanation__text" />
+                                </ui:VisualElement>
+                            </ui:ScrollView>
+                            <ui:VisualElement name="questionEntities" class="entity-strip entity-strip--bottom is-hidden" />
                         </ui:VisualElement>
-                        <ui:ScrollView name="questionScroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="question__scroll">
-                            <ui:Label name="storyBeat" enable-rich-text="false" class="story-beat is-hidden" />
-                            <ui:VisualElement name="questionParts" class="question-parts is-hidden" />
-                            <ui:Label name="questionText" text="Loading question…" enable-rich-text="false" class="question__text" />
-                            <ui:VisualElement name="explanationSection" class="explanation is-hidden">
-                                <ui:Label name="storyOutcome" enable-rich-text="false" class="story-outcome is-hidden" />
-                                <ui:Label name="resolutionRule" enable-rich-text="false" class="resolution-rule is-hidden" />
-                                <ui:VisualElement name="misconceptionSection" class="debrief-block is-hidden">
-                                    <ui:Label text="Why it was tempting" class="explanation__title" />
-                                    <ui:Label name="misconceptionText" enable-rich-text="false" class="misconception" />
-                                </ui:VisualElement>
-                                <ui:Label text="Explanation" class="explanation__title" />
-                                <ui:Label name="explanationText" text="Explanation" enable-rich-text="false" class="explanation__text" />
-                            </ui:VisualElement>
-                        </ui:ScrollView>
-                        <ui:VisualElement name="questionEntities" class="entity-strip entity-strip--bottom is-hidden" />
                     </ui:VisualElement>
-                </ui:VisualElement>
 
-                <ui:VisualElement name="cardsRow" class="cards-row" />
+                    <ui:VisualElement name="splitDivider" tooltip="Drag to share the room [Tab]" class="split-divider">
+                        <ui:VisualElement class="split-divider__grip" picking-mode="Ignore" />
+                    </ui:VisualElement>
+
+                    <ui:VisualElement name="cardsRow" class="cards-row cards-row--compact" />
+                </ui:VisualElement>
 
                 <ui:VisualElement class="hud-section brutal brutal--s4">
                     <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
@@ -327,7 +333,9 @@
                         <ui:Label name="newBoardStatus" enable-rich-text="false" class="search__status" />
                         <ui:ScrollView name="newBoardOptions" mode="Vertical" horizontal-scroller-visibility="Hidden" class="search__results" />
                         <ui:VisualElement class="new-board__footer new-board__footer--game">
-                            <ui:Label text="GAME" class="new-board__label" />
+                            <ui:Label text="EXAM [E]" class="new-board__label" />
+                            <ui:VisualElement name="newBoardExams" class="new-board__counts new-board__exams" />
+                            <ui:Label text="GAME [T]" class="new-board__label" />
                             <ui:VisualElement name="newBoardModes" class="new-board__counts" />
                         </ui:VisualElement>
                         <ui:VisualElement class="new-board__footer">
@@ -335,7 +343,7 @@
                             <ui:VisualElement name="newBoardCounts" class="new-board__counts" />
                             <ui:Button name="newBoardStartButton" text="Start [Enter]" focusable="false" class="action-button action-button--primary new-board__start" />
                         </ui:VisualElement>
-                        <ui:Label text="[←] [→] Filter   ·   [↑] [↓] Choose   ·   [T] Game   ·   [Enter] Start   ·   [Esc] Close" class="search__hint" />
+                        <ui:Label text="[←] [→] Filter   ·   [↑] [↓] Choose   ·   [E] Exam   ·   [T] Game   ·   [Enter] Start   ·   [Esc] Close" class="search__hint" />
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>

@@ -21,6 +21,8 @@ namespace ExamCards.UI
     /// <summary>
     /// Binds one AnswerCard.uxml instance to one answer. The front shows the answer, its icon and cast; once
     /// answered the card flips to its back, which shows what the answer leads to, and a click flips it again.
+    /// In a compact row (<c>cards-row--compact</c>, while the question has the room) the card shows only its
+    /// letter, icon and what it proposes, and a click asks for room (<see cref="ExpandRequested"/>) instead.
     /// </summary>
     public sealed class AnswerCardView
     {
@@ -35,6 +37,7 @@ namespace ExamCards.UI
         const string HiddenClass = "is-hidden";
         const string FlipOutClass = "answer-card--flip-out";
         const string BackClass = "answer-card--back";
+        const string CompactRowClass = "cards-row--compact";
 
         /// <summary>Half a flip: the time the card takes to squash to its edge (the USS transition-duration).</summary>
         const long FlipHalfMs = 140;
@@ -47,6 +50,7 @@ namespace ExamCards.UI
         readonly VisualElement _card;
         readonly Label _letterBadge;
         readonly Label _answerText;
+        readonly Label _compactText;
         readonly Label _feedbackText;
         readonly VisualElement _outcomeSection;
         readonly VisualElement _impactChip;
@@ -68,6 +72,7 @@ namespace ExamCards.UI
             _card = root.Q("answerCard");
             _letterBadge = root.Q<Label>("letterBadge");
             _answerText = root.Q<Label>("answerText");
+            _compactText = root.Q<Label>("compactText");
             _feedbackText = root.Q<Label>("feedbackText");
             _outcomeSection = root.Q("outcomeSection");
             _impactChip = root.Q("impactChip");
@@ -92,6 +97,9 @@ namespace ExamCards.UI
 
         public event Action<int> Selected;
 
+        /// <summary>The card was clicked in a compact row: the player wants room to read the cards.</summary>
+        public event Action<int> ExpandRequested;
+
         /// <summary>The info button was pressed: the player wants the full explanation of this answer.</summary>
         public event Action<int> InfoRequested;
 
@@ -110,9 +118,17 @@ namespace ExamCards.UI
         bool _pressedWhileAnswered;
         IVisualElementScheduledItem _flipStep;
 
-        /// <summary>Sets the text only; doesn't change the card's state. Another answer puts the card on its front.</summary>
-        public void Bind(string answerText, string feedbackText)
+        /// <summary>True while the card sits in a compact row, where it shows only its letter, icon and label.</summary>
+        bool IsCompact => Root.parent != null && Root.parent.ClassListContains(CompactRowClass);
+
+        /// <summary>
+        /// Sets the text only; doesn't change the card's state. Another answer puts the card on its front.
+        /// <paramref name="compactText"/> is what the card says in a compact row (what the answer proposes); null
+        /// or empty shows the answer itself.
+        /// </summary>
+        public void Bind(string answerText, string feedbackText, string compactText = null)
         {
+            _compactText.text = string.IsNullOrWhiteSpace(compactText) ? answerText : compactText;
             if (_answerText.text != answerText)
             {
                 // Another question: the reused card starts on its front, unanswered.
@@ -237,6 +253,12 @@ namespace ExamCards.UI
 
         void OnCardClicked(ClickEvent evt)
         {
+            // Compact, a card only asks for the room to be read and picked: no pick, no flip.
+            if (IsCompact)
+            {
+                ExpandRequested?.Invoke(Index);
+                return;
+            }
             // A click on the scroll bar scrolls; it isn't a flip.
             if (evt.target is VisualElement target && (target is Scroller || target.GetFirstAncestorOfType<Scroller>() != null))
                 return;
