@@ -121,13 +121,16 @@ namespace ExamCards.Exam.Api
         public string[] tags;
     }
 
-    /// <summary>A problem as a card names it: key, title and its place in the vault's list.</summary>
+    /// <summary>A problem as a card names it: key, title, its place in the vault's list and its crate colour.</summary>
     [Serializable]
     public sealed class GameProblemRefDto
     {
         public string key;
         public string title;
         public int order;
+
+        /// <summary>The problem's permanent colour slot; -1 when not given yet, or from a backend without colours.</summary>
+        public int colour = -1;
     }
 
     /// <summary>One entry of <c>GET /v2/game/problems</c>.</summary>
@@ -137,6 +140,9 @@ namespace ExamCards.Exam.Api
         public string key;
         public string title;
         public int order;
+
+        /// <summary>The problem's permanent colour slot; -1 when not given yet, or from a backend without colours.</summary>
+        public int colour = -1;
 
         /// <summary>Playable questions the problem lists.</summary>
         public int count;

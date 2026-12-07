@@ -65,37 +65,84 @@ namespace ExamCards.Exam.Tests
 
         // ---------- palette ----------
 
-        [TestCase(0, 0, 0)]
-        [TestCase(9, 9, 0)]
-        [TestCase(10, 0, 1)]
-        [TestCase(18, 8, 1)]
-        [TestCase(20, 0, 2)]
-        [TestCase(29, 9, 2)]
-        [TestCase(30, 0, 0)]
-        public void ProblemColour_FollowsItsOrder(int order, int hue, int tone)
+        [TestCase(-1, 0, 0)]
+        [TestCase(-1, 29, 29)]
+        [TestCase(-1, 63, 63)]
+        [TestCase(-1, 128, 0)]
+        [TestCase(5, 40, 5)]
+        [TestCase(0, 7, 0)]
+        [TestCase(130, 0, 2)]
+        public void ProblemSlot_IsItsColour_ElseItsOrder(int colour, int order, int slot)
         {
-            var problem = new ProblemRef { Key = "p", Title = "P", Order = order };
+            var problem = new ProblemRef { Key = "p", Title = "P", Order = order, Colour = colour };
 
-            Assert.AreEqual(hue, BoardPalette.HueOf(problem));
-            Assert.AreEqual(tone, BoardPalette.ToneOf(problem));
-        }
-
-        [Test]
-        public void ProblemColours_AreDistinct_UpToTheirCount()
-        {
-            var colours = Enumerable.Range(0, BoardPalette.DistinctProblemColours)
-                .Select(order => new ProblemRef { Key = "p", Title = "P", Order = order })
-                .Select(problem => (BoardPalette.HueOf(problem), BoardPalette.ToneOf(problem)))
-                .ToList();
-
-            Assert.AreEqual(colours.Count, colours.Distinct().Count());
+            Assert.AreEqual(slot, BoardPalette.SlotOf(problem));
+            Assert.AreEqual("crate__body--problem-" + slot, BoardPalette.ClassOf(problem));
         }
 
         [Test]
         public void NoProblem_IsNeutral()
         {
-            Assert.AreEqual(-1, BoardPalette.HueOf(null));
+            Assert.AreEqual(-1, BoardPalette.SlotOf(null));
+            Assert.AreEqual("crate__body--none", BoardPalette.ClassOf(null));
             Assert.IsNull(new Question().MainProblem);
+        }
+
+        [Test]
+        public void AColour_Repeats_OnlyPastThePalette()
+        {
+            Assert.IsFalse(BoardPalette.RepeatsAColour(BoardPalette.ProblemColours - 1, 0));
+            Assert.IsTrue(BoardPalette.RepeatsAColour(BoardPalette.ProblemColours, 0));
+            Assert.IsFalse(BoardPalette.RepeatsAColour(3, 500), "the colour wins over the order");
+            Assert.IsTrue(BoardPalette.RepeatsAColour(-1, BoardPalette.ProblemColours), "no colour: the order counts");
+        }
+
+        // A slot's colour is the backend's promise to the player: these never change.
+        [TestCase(0, "cfe3ff")]
+        [TestCase(9, "eadfcf")]
+        [TestCase(10, "9cc3f5")]
+        [TestCase(18, "8fd3db")]
+        [TestCase(20, "6fa6ea")]
+        [TestCase(29, "b49c74")]
+        [TestCase(30, "63f7ff")]
+        [TestCase(63, "d7bb70")]
+        [TestCase(127, "d995c2")]
+        public void ProblemColour_OfASlot_NeverChanges(int slot, string hex)
+        {
+            Assert.AreEqual(hex, ProblemPaletteColours.Hex(slot));
+        }
+
+        [Test]
+        public void ProblemColours_AreDistinct_LightAndApart()
+        {
+            var all = ProblemPaletteColours.All;
+            Assert.AreEqual(BoardPalette.ProblemColours, all.Count);
+            Assert.AreEqual(all.Count, all.Distinct().Count());
+            foreach (var hex in all)
+                StringAssert.IsMatch("^[0-9a-f]{6}$", hex);
+
+            var labs = all.Select(ProblemPaletteColours.ToOklab).ToArray();
+            for (var i = ProblemPaletteColours.HandPickedCount; i < labs.Length; i++)
+            {
+                Assert.GreaterOrEqual(labs[i].L, 0.74, $"slot {i} ({all[i]}) is too dark for the crate's text");
+                for (var j = 0; j < labs.Length; j++)
+                    if (j != i)
+                        Assert.GreaterOrEqual(ProblemPaletteColours.Distance(labs[i], labs[j]), 0.03,
+                            $"slots {i} ({all[i]}) and {j} ({all[j]}) are too alike");
+            }
+        }
+
+        [Test]
+        public void ProblemPaletteUss_IsGenerated_ForEverySlot()
+        {
+            Assert.IsTrue(System.IO.File.Exists(ProblemPaletteColours.UssPath),
+                "Run Tools > ExamCards > Generate Problem Palette.");
+            var uss = System.IO.File.ReadAllText(ProblemPaletteColours.UssPath).Replace("\r\n", "\n");
+
+            Assert.AreEqual(ProblemPaletteColours.Uss(), uss,
+                "ProblemPalette.uss is stale: run Tools > ExamCards > Generate Problem Palette.");
+            for (var slot = 0; slot < BoardPalette.ProblemColours; slot++)
+                StringAssert.Contains($".crate__body--problem-{slot} {{", uss);
         }
 
         [TestCase("Domain 1: Agentic Architecture & Orchestration", 1)]
@@ -185,7 +232,7 @@ namespace ExamCards.Exam.Tests
         {
             var json = GameQuestionMapperTests.RoundJson.Replace(
                 "\"section\": \"Domain 5\",",
-                "\"section\": \"Domain 5\", \"problems\": [{\"key\": \"good-one\", \"title\": \" Good \", \"order\": 3},"
+                "\"section\": \"Domain 5\", \"problems\": [{\"key\": \"good-one\", \"title\": \" Good \", \"order\": 3, \"colour\": 40},"
                 + " {\"key\": \"Bad Key\", \"title\": \"Bad\", \"order\": 1}, {\"key\": \"no-title\", \"title\": \"\"},"
                 + " {\"key\": \"good-one\", \"title\": \"Again\"}], \"tags\": [\"support\", \"domain/4\", \"Bad\", \"-x\", \"support\"],");
 
@@ -194,6 +241,7 @@ namespace ExamCards.Exam.Tests
             Assert.AreEqual("good-one", question.Problems.Single().Key);
             Assert.AreEqual("Good", question.Problems[0].Title);
             Assert.AreEqual(3, question.Problems[0].Order);
+            Assert.AreEqual(40, question.Problems[0].Colour);
             CollectionAssert.AreEqual(new[] { "support", "domain/4" }, question.Tags);
         }
 

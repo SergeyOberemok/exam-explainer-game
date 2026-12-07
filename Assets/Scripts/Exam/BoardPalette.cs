@@ -1,30 +1,40 @@
 namespace ExamCards.Exam
 {
     /// <summary>
-    /// Which colours a crate wears. A problem keeps its colour on every board (it comes from the problem's place in
-    /// the vault's list), so the player can learn it; the section's corner is the exam domain.
+    /// Which colours a crate wears. A problem keeps its colour on every board and across vault changes (the backend
+    /// gives it a colour slot once and never changes it), so the player can learn it; the section's corner is the
+    /// exam domain.
     /// </summary>
     public static class BoardPalette
     {
-        /// <summary>Distinct hues for problems; the next problems take them again in a deeper tone.</summary>
-        public const int ProblemHues = 10;
-
-        /// <summary>Tones of each hue.</summary>
-        public const int ProblemTones = 3;
-
-        /// <summary>Problems with a colour of their own: every hue in every tone. Later problems repeat a colour.</summary>
-        public const int DistinctProblemColours = ProblemHues * ProblemTones;
+        /// <summary>
+        /// Colour slots with a colour of their own (<see cref="ProblemPaletteColours"/>, the generated
+        /// <c>ProblemPalette.uss</c>). A slot past them repeats a colour: raise this and regenerate the style sheet.
+        /// </summary>
+        public const int ProblemColours = 128;
 
         /// <summary>The exam's domains, 1 to 5.</summary>
         public const int Domains = 5;
 
-        /// <returns>The problem's hue, 0 to <see cref="ProblemHues"/> - 1; -1 for a question in no problem.</returns>
-        public static int HueOf(ProblemRef problem) =>
-            problem == null ? -1 : Mod(problem.Order, ProblemHues);
+        /// <returns>
+        /// The problem's colour slot, 0 to <see cref="ProblemColours"/> - 1: its <see cref="ProblemRef.Colour"/>, or
+        /// its <see cref="ProblemRef.Order"/> from a backend without colours. -1 for a question in no problem.
+        /// </returns>
+        public static int SlotOf(ProblemRef problem) =>
+            problem == null ? -1 : SlotOf(problem.Colour, problem.Order);
 
-        /// <returns>The tone, 0 to <see cref="ProblemTones"/> - 1: one deeper every <see cref="ProblemHues"/> problems.</returns>
-        public static int ToneOf(ProblemRef problem) =>
-            problem == null ? 0 : Mod(problem.Order / ProblemHues, ProblemTones);
+        /// <returns>The slot of a problem with this colour and order (see <see cref="SlotOf(ProblemRef)"/>).</returns>
+        public static int SlotOf(int colour, int order) => Mod(colour >= 0 ? colour : order, ProblemColours);
+
+        /// <returns>Whether a problem's colour would repeat another's: its slot is past <see cref="ProblemColours"/>.</returns>
+        public static bool RepeatsAColour(int colour, int order) => (colour >= 0 ? colour : order) >= ProblemColours;
+
+        /// <returns>The USS class of the slot's crate colour: <c>crate__body--problem-N</c>, or <c>--none</c>.</returns>
+        public static string ClassOf(ProblemRef problem)
+        {
+            var slot = SlotOf(problem);
+            return slot < 0 ? "crate__body--none" : "crate__body--problem-" + slot;
+        }
 
         /// <returns>The question's domain, 1 to <see cref="Domains"/>; 0 when its section isn't a domain.</returns>
         public static int DomainOf(Question question)

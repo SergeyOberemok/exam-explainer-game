@@ -79,7 +79,7 @@ namespace ExamCards.Exam
                 .GroupBy(problem => problem.Key)
                 .OrderBy(group => group.First().Order)
                 .Select(group => new BoardOption(BoardFilter.Problem, group.Key, group.First().Title, group.Count(),
-                    order: group.First().Order)));
+                    order: group.First().Order, colour: group.First().Colour)));
             // The developer exam has no chapters.
             var chapter = questions.Count(q => q.Scenario == SampleScenario);
             if (chapter > 0)

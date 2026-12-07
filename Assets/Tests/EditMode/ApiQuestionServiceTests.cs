@@ -99,7 +99,7 @@ namespace ExamCards.Exam.Tests
         public void BoardOptions_ReadsEveryList_AndSurvivesAMissingOne()
         {
             var transport = new FakeTransport()
-                .Reply(200, "{\"items\":[{\"key\":\"p-two\",\"title\":\"Two\",\"order\":1,\"count\":2},"
+                .Reply(200, "{\"items\":[{\"key\":\"p-two\",\"title\":\"Two\",\"order\":1,\"colour\":9,\"count\":2},"
                     + "{\"key\":\"p-one\",\"title\":\"One\",\"order\":0,\"count\":3},"
                     + "{\"key\":\"p-empty\",\"title\":\"Empty\",\"order\":2,\"count\":0}]}")
                 .Reply(200, "{\"company\":\"C\",\"chapters\":[{\"key\":\"support\",\"title\":\"Front Desk\",\"district\":\"D\",\"count\":5}]}")
@@ -123,6 +123,9 @@ namespace ExamCards.Exam.Tests
             // A missing route is the backend having no such list, not a failure to load it again.
             Assert.IsTrue(options.IsComplete);
             Assert.AreEqual(0, options.For(BoardFilter.Problem)[0].Order);
+            // A problem without a colour slot (an older backend) has -1, and its order picks the colour.
+            Assert.AreEqual(-1, options.For(BoardFilter.Problem)[0].Colour);
+            Assert.AreEqual(9, options.For(BoardFilter.Problem)[1].Colour);
         }
 
         [Test]

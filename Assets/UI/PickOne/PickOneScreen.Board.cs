@@ -540,15 +540,16 @@ namespace ExamCards.UI
         }
 
         /// <summary>
-        /// Crates have <see cref="BoardPalette.DistinctProblemColours"/> colours; a vault with more problems than
-        /// that gives two problems the same colour, so the palette needs another tone.
+        /// Crates have <see cref="BoardPalette.ProblemColours"/> colours, and the backend gives each problem a slot of
+        /// its own; a slot past them shares a colour with another problem, so the palette needs more slots.
         /// </summary>
         void WarnIfProblemColoursRepeat(BoardOptions options)
         {
-            var past = options.For(BoardFilter.Problem).Count(option => option.Order >= BoardPalette.DistinctProblemColours);
+            var past = options.For(BoardFilter.Problem).Count(option => BoardPalette.RepeatsAColour(option.Colour, option.Order));
             if (past > 0)
-                Debug.LogWarning($"{past} problem(s) have an order past {BoardPalette.DistinctProblemColours - 1} and " +
-                    "share a crate colour with another problem. Add a tone to BoardPalette and PickOne.uss.", this);
+                Debug.LogWarning($"{past} problem(s) have a colour slot past {BoardPalette.ProblemColours - 1} and " +
+                    "share a crate colour with another problem. Raise BoardPalette.ProblemColours and run " +
+                    "Tools > ExamCards > Generate Problem Palette.", this);
         }
 
         /// <summary>Remembers the choice and starts its board.</summary>

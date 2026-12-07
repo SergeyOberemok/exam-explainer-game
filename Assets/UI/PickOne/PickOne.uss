@@ -23,38 +23,7 @@
     --gold-soft: #fff4dc;
     --white: #ffffff;
 
-    /* Crate colours: one hue per problem of the vault (its order mod 10), one tone deeper for problems 10 to 19 (b)
-       and again for 20 to 29 (c). */
-    --hue-0: #cfe3ff;
-    --hue-1: #ffe7a8;
-    --hue-2: #c9f0dc;
-    --hue-3: #ffd6cc;
-    --hue-4: #e6d6ff;
-    --hue-5: #ffd2e8;
-    --hue-6: #ddf2b0;
-    --hue-7: #ffdcb8;
-    --hue-8: #c8ecf0;
-    --hue-9: #eadfcf;
-    --hue-0b: #9cc3f5;
-    --hue-1b: #f2c85a;
-    --hue-2b: #8fdcb5;
-    --hue-3b: #f4a896;
-    --hue-4b: #c3a6f2;
-    --hue-5b: #f2a3c9;
-    --hue-6b: #b5dc6b;
-    --hue-7b: #f5b884;
-    --hue-8b: #8fd3db;
-    --hue-9b: #cdb999;
-    --hue-0c: #6fa6ea;
-    --hue-1c: #e0ad2e;
-    --hue-2c: #5fc896;
-    --hue-3c: #ea8670;
-    --hue-4c: #a67fe6;
-    --hue-5c: #e87db0;
-    --hue-6c: #94c63f;
-    --hue-7c: #ee9a56;
-    --hue-8c: #5dbcc8;
-    --hue-9c: #b49c74;
+    /* Crate colours are one per problem colour slot, in the generated ProblemPalette.uss (--problem-N). */
 
     --fs-11: 11px;
     --fs-12: 12px;
@@ -595,36 +564,6 @@
 }
 
 .crate__body--none { background-color: var(--white); }
-.crate__body--hue-0 { background-color: var(--hue-0); }
-.crate__body--hue-1 { background-color: var(--hue-1); }
-.crate__body--hue-2 { background-color: var(--hue-2); }
-.crate__body--hue-3 { background-color: var(--hue-3); }
-.crate__body--hue-4 { background-color: var(--hue-4); }
-.crate__body--hue-5 { background-color: var(--hue-5); }
-.crate__body--hue-6 { background-color: var(--hue-6); }
-.crate__body--hue-7 { background-color: var(--hue-7); }
-.crate__body--hue-8 { background-color: var(--hue-8); }
-.crate__body--hue-9 { background-color: var(--hue-9); }
-.crate__body--hue-0.crate__body--tone-2 { background-color: var(--hue-0b); }
-.crate__body--hue-1.crate__body--tone-2 { background-color: var(--hue-1b); }
-.crate__body--hue-2.crate__body--tone-2 { background-color: var(--hue-2b); }
-.crate__body--hue-3.crate__body--tone-2 { background-color: var(--hue-3b); }
-.crate__body--hue-4.crate__body--tone-2 { background-color: var(--hue-4b); }
-.crate__body--hue-5.crate__body--tone-2 { background-color: var(--hue-5b); }
-.crate__body--hue-6.crate__body--tone-2 { background-color: var(--hue-6b); }
-.crate__body--hue-7.crate__body--tone-2 { background-color: var(--hue-7b); }
-.crate__body--hue-8.crate__body--tone-2 { background-color: var(--hue-8b); }
-.crate__body--hue-9.crate__body--tone-2 { background-color: var(--hue-9b); }
-.crate__body--hue-0.crate__body--tone-3 { background-color: var(--hue-0c); }
-.crate__body--hue-1.crate__body--tone-3 { background-color: var(--hue-1c); }
-.crate__body--hue-2.crate__body--tone-3 { background-color: var(--hue-2c); }
-.crate__body--hue-3.crate__body--tone-3 { background-color: var(--hue-3c); }
-.crate__body--hue-4.crate__body--tone-3 { background-color: var(--hue-4c); }
-.crate__body--hue-5.crate__body--tone-3 { background-color: var(--hue-5c); }
-.crate__body--hue-6.crate__body--tone-3 { background-color: var(--hue-6c); }
-.crate__body--hue-7.crate__body--tone-3 { background-color: var(--hue-7c); }
-.crate__body--hue-8.crate__body--tone-3 { background-color: var(--hue-8c); }
-.crate__body--hue-9.crate__body--tone-3 { background-color: var(--hue-9c); }
 
 .crate__corner {
     position: absolute;

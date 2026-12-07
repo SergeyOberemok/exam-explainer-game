@@ -78,6 +78,7 @@ namespace ExamCards.Exam.Tests
                 Assert.AreEqual("api-keys-leak", problem.Key);
                 Assert.AreEqual("API keys leak into requests", problem.Title);
                 Assert.AreEqual(0, problem.Order);
+                Assert.AreEqual(3, problem.Colour, "the colour slot, not the order");
                 CollectionAssert.AreEqual(new[] { "tools-and-mcps", "domain-2" }, question.Tags);
             }
         }

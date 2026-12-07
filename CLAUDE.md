@@ -59,12 +59,23 @@ ExamCards is a Unity 6 (`6000.6.3f1`, URP 2D) quiz game. The first view is the *
     - The mapper trims the lines and drops a key that isn't one.
     - `GET /v2/game/story` (chapters and stages with counts) and the `scenario` filter of `POST /v2/game/rounds` are what the new-board modal's Chapter tab uses. The `stage` / `ordered` fields aren't used yet, and the story map that would use them is planned.
   - **Problems and tags** (`ProblemRef.cs`): the vault groups questions by the problem they pose (`../claude-exam-questions/Wiki/Synthesis/Problems across questions.md`, pushed into the backend's `problems` and `question_findings` collections).
-    - `Question.Problems` are its problems (`ProblemRef`: `Key`, `Title`, `Order`, the main one first; `MainProblem`) and `Question.Tags` its findings tags (kebab words, `/` allowed). Both are empty when the backend has none.
-    - **Answer-key safety:** a problem's summary, synthesis and "see" and a finding's title name the fix, so the backend never sends them to the game; only a problem's key, title, order and count, and the tags. Keep it that way: never add them to a DTO.
+    - `Question.Problems` are its problems (`ProblemRef`: `Key`, `Title`, `Order`, `Colour`, the main one first; `MainProblem`) and `Question.Tags` its findings tags (kebab words, `/` allowed). Both are empty when the backend has none.
+    - **Answer-key safety:** a problem's summary, synthesis and "see" and a finding's title name the fix, so the backend never sends them to the game; only a problem's key, title, order, colour slot and count, and the tags. Keep it that way: never add them to a DTO.
     - `GET /v2/game/problems` and `GET /v2/game/tags` list them with playable counts; `problem` and `tag` filter `POST /v2/game/rounds`.
     - The mapper drops a ref without a key or title, a duplicate, and a tag that isn't one (`GameQuestionMapper.CleanTag`).
   - **What a crate shows** (pure, tested in `BoardChoiceTests`):
-    - `BoardPalette.HueOf(problem)` is the main problem's `Order % 10` (one of ten `--hue-N` colours, -1 without a problem) and `ToneOf` its tone (0, then deeper for orders 10–19 and 20–29), so a problem keeps its colour on every board. That makes `DistinctProblemColours` (30) colours; the vault has 22 problems, and `PickOneScreen` logs a warning when the options list a problem past order 29, which would repeat a colour.
+    - **Problem colours.** `BoardPalette.SlotOf(problem)` is the main problem's colour slot (-1 without a problem):
+      - The slot is its `Colour`, which the backend gives a problem at its first findings push and never changes or reuses (the append-only `problem_colours` collection). A problem therefore keeps its colour on every board and when the vault's list is reordered (`Order` moves; `Colour` doesn't).
+      - `Colour` is -1 from a backend without colours (`colour = -1` DTO default), and then the slot is `Order`.
+      - Slots wrap at `ProblemColours` (128). `PickOneScreen` logs a warning when the options list a problem past it (`RepeatsAColour`).
+    - **The palette** (`ProblemPaletteColours`) has a colour per slot:
+      - Slots 0–29 are the earlier hand-picked hue/tone colours (slot s = hue s % 10, tone s / 10).
+      - Later slots are picked greedily from a grid of light OKLCH colours, each the farthest in OKLab from all before it.
+      - `BoardChoiceTests` pin slot colours, so a slot's colour can't change.
+    - **The style sheet.** `BoardPalette.ClassOf` gives `crate__body--problem-N` (or `--none`). Those classes and their `--problem-N` variables are in the generated `Assets/UI/PickOne/ProblemPalette.uss`, the second `<Style>` of `PickOne.uxml`:
+      - Don't edit it. Run **Tools ▸ ExamCards ▸ Generate Problem Palette** after raising `ProblemColours`.
+      - A test fails when the file is stale.
+      - A UXML imported before the sheet existed drops the reference; reimport `PickOne.uxml` then.
     - `Question.Domain` (`DomainOf(section)`) is the exam domain parsed from a "Domain N: …" section (1–5, else 0); the crate's corner triangle has its colour (`crate__corner--dN`, literal colours in USS).
     - `BoardPalette.DifficultyBars` is the difficulty as 0–3 filled bars.
     - `QuestionLead.For(question)` is the crate's title: the scene member that acts most in `Actions` (a tie goes to who acts first), else the first scene actor, else the first scene member. Never a member only an answer names. A question without a cast gets no title.
@@ -151,7 +162,7 @@ ExamCards is a Unity 6 (`6000.6.3f1`, URP 2D) quiz game. The first view is the *
 - **Board — `Assets/UI/Board/`** (Assembly-CSharp):
   - `CrateBoard` (MonoBehaviour on the scene's `CrateBoard` object) draws the floor: a floor `Tilemap` over a line-coloured backing sprite, seen by the main camera behind the UI. `Fit(area, panelSize)` maps the UI's board area (panel units) to world space: `Grid.cellSize`/`cellGap` fill it, and the tilemap's custom `orientationMatrix` stretches the floor tiles. It has no input and no physics.
   - `BoardView` is the UI side (`boardView` in `PickOne.uxml`): the frame, and over the tiles the cell names, dots, crates, right/wrong badges and hover frame, placed by percentage. Clicks and hover come from UI Toolkit (`CrateBoardLayout.TryGetCell`), so modals block the board by themselves. It also shows the loading message and the failure with Retry.
-    - A **crate** (`.crate.brutal`) is UI Toolkit, not a tile: a `.crate__body` coloured by `crate__body--hue-N` (+ `--tone-2`, or `--none`), a `CornerTriangle` (`[UxmlElement]`, Painter2D, colour from the USS property `--corner-color`, set by `crate__corner--dN`), the question's icon, the lead's name and a 3-segment difficulty bar. An answered crate is faded with its badge.
+    - A **crate** (`.crate.brutal`) is UI Toolkit, not a tile: a `.crate__body` coloured by `crate__body--problem-N` (or `--none`), a `CornerTriangle` (`[UxmlElement]`, Painter2D, colour from the USS property `--corner-color`, set by `crate__corner--dN`), the question's icon, the lead's name and a 3-segment difficulty bar. An answered crate is faded with its badge.
     - `Bind` builds the grid once per layout (a board can have 800 cells). Back on the board, `Refresh(layout, stateOf)` only updates each crate's `crate--opened` class and badge; it returns false when the view shows another layout, and the screen binds then.
     - A multi-select crate has a "×N" marker (`crate__picks`); one with cards picked but not scored is `CrateState.Picking` (a PICKING badge, not faded, not counted as answered). Search rows show a SELECT N chip.
     - A Partial crate has a "~ PARTLY" badge. A crate still to be solved in exploration isn't faded and says TRY AGAIN.
@@ -236,7 +247,7 @@ ExamCards is a Unity 6 (`6000.6.3f1`, URP 2D) quiz game. The first view is the *
 - USS has no `box-shadow`, `gap`, or gradients. The neo-brutal hard shadows are done two ways:
   - **1–2 px offsets:** thicker right/bottom borders.
   - **3–4 px offsets:** a `.brutal.brutal--s3|s4` wrapper whose first child is an absolute `.brutal__shadow`, translated under the real `.box`.
-- `name` attributes are camelCase; classes are BEM-style kebab-case. Avoid inline `style` in UXML; the only inline styles set from C# are data-driven values (progress width, an entity's icon, a map box's or edge label's position, the map canvas's size and margin, a board cell's position and size, `safeArea`'s edges, and a dragged split's two `flex-grow` values). Crate and legend colours are classes over `:root` variables, never inline.
+- `name` attributes are camelCase; classes are BEM-style kebab-case. Avoid inline `style` in UXML; the only inline styles set from C# are data-driven values (progress width, an entity's icon, a map box's or edge label's position, the map canvas's size and margin, a board cell's position and size, `safeArea`'s edges, and a dragged split's two `flex-grow` values). Crate and legend colours are classes over `:root` variables (the generated `ProblemPalette.uss`), never inline.
 - Labels showing exam data set `enable-rich-text="false"`, because the text can contain literal tags such as `<example>`.
 - Buttons are `focusable="false"`, so Enter and Space only act through `PickOneScreen`'s key handling and don't also trigger a focused button.
 - SVG icons in `Icons/` import as `VectorImage` and are referenced from USS via `url("project://database/...")`.
@@ -263,7 +274,7 @@ ExamCards is a Unity 6 (`6000.6.3f1`, URP 2D) quiz game. The first view is the *
   - Then `get_note(path, sections=["Play-through"])` reads a note or just part of it. `similar` finds questions like one.
   - `get_raw(ref, fields=["game"])` gives a question's export as JSON, when structure matters more than prose.
 - **Caution:** question notes contain the answer key: the correct answer, the explanation, why each answer is wrong, the win/fail lines. Never put those into pre-answer data such as `Question` fixtures; the client must not hold the key. The game's own contract is still the backend's `/v2/game` JSON (`Assets/Tests/EditMode/Contract/`), not the vault's Markdown.
-- Problem hubs reach the game only as key, title, order and count (see **Problems and tags**); their summaries and syntheses, and the findings' titles, stay in the vault and the study routes because they name the fix.
+- Problem hubs reach the game only as key, title, order, colour slot and count (see **Problems and tags**); their summaries and syntheses, and the findings' titles, stay in the vault and the study routes because they name the fix.
 - If a response's `index.pending` is not empty, the index is behind the vault. Update it from the vault's session, or run `uv run --extra rag python -m claude_exam.rag index` in `../exam-explainer-api`.
 
 ## Conventions for editing

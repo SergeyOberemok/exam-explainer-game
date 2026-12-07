@@ -1,5 +1,6 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" xmlns:ec="ExamCards.UI">
     <ui:Style src="PickOne.uss" />
+    <ui:Style src="ProblemPalette.uss" />
     <ui:VisualElement name="screen" class="screen">
         <ui:VisualElement name="safeArea" class="safe-area">
             <ui:VisualElement name="header" class="header">

@@ -202,11 +202,7 @@ namespace ExamCards.UI
             crate.Add(Element("brutal__shadow"));
 
             var body = Element("crate__body");
-            var hue = BoardPalette.HueOf(question.MainProblem);
-            body.AddToClassList(hue < 0 ? "crate__body--none" : $"crate__body--hue-{hue}");
-            var tone = BoardPalette.ToneOf(question.MainProblem);
-            if (tone > 0)
-                body.AddToClassList($"crate__body--tone-{tone + 1}");
+            body.AddToClassList(BoardPalette.ClassOf(question.MainProblem));
             crate.Add(body);
 
             var domain = BoardPalette.DomainOf(question);

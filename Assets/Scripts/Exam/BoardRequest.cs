@@ -177,9 +177,10 @@ namespace ExamCards.Exam
     /// <summary>One value a board can be filtered by, with how many playable questions have it.</summary>
     public sealed class BoardOption
     {
-        /// <param name="order">A problem's place in the vault's list (its colour); -1 for other filters.</param>
+        /// <param name="order">A problem's place in the vault's list; -1 for other filters.</param>
+        /// <param name="colour">A problem's colour slot; -1 for other filters, or when the backend sends none.</param>
         public BoardOption(BoardFilter filter, string value, string title, int count, string detail = null,
-            int order = -1)
+            int order = -1, int colour = -1)
         {
             Filter = filter;
             Value = value ?? string.Empty;
@@ -187,6 +188,7 @@ namespace ExamCards.Exam
             Count = count;
             Detail = detail ?? string.Empty;
             Order = order;
+            Colour = colour;
         }
 
         public BoardFilter Filter { get; }
@@ -199,8 +201,11 @@ namespace ExamCards.Exam
         /// <summary>A second line, such as an objective's section; empty when there is none.</summary>
         public string Detail { get; }
 
-        /// <summary>A problem's place in the vault's list, which picks its colour; -1 for other filters.</summary>
+        /// <summary>A problem's place in the vault's list; -1 for other filters.</summary>
         public int Order { get; }
+
+        /// <summary>A problem's permanent colour slot (see <see cref="ProblemRef.Colour"/>); -1 when there is none.</summary>
+        public int Colour { get; }
 
         public BoardRequest ToRequest(int count, BoardMode mode = BoardMode.Classic,
             ExamKind kind = ExamKind.Architect) =>
