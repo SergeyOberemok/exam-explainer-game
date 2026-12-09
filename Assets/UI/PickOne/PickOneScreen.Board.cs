@@ -30,7 +30,6 @@ namespace ExamCards.UI
         const string BoardMissingText =
             "The board is not set up. In the Editor, run Tools ▸ ExamCards ▸ Setup PickOne Scene.";
         const string BoardClass = "screen--board";
-        const string OptionsLoadingText = "Loading what boards can hold…";
         const string OptionsFailedText = "Couldn't load the problems, chapters and tags from the server.";
         const string ResumingText = "Resuming your board…";
         const string ResumeFailedText =
@@ -122,7 +121,7 @@ namespace ExamCards.UI
             _legendButton.RegisterCallback<ClickEvent>(OnLegendClicked);
             _legend = new LegendView(root);
             _legend.CloseRequested += CloseLegend;
-            _newBoard = new NewBoardView(root);
+            _newBoard = new NewBoardView(root, BoardChoiceStore.LoadNewOnly());
             _newBoard.StartRequested += StartNewBoard;
             _newBoard.CloseRequested += CloseNewBoard;
             _newBoard.RetryRequested += LoadBoardOptions;
@@ -556,10 +555,28 @@ namespace ExamCards.UI
             CloseSettings();
             // The modal takes the finished board's results' place; closing it brings them back.
             _resultsOverlay.AddToClassList(ResultsHiddenClass);
+            _newBoard.SetCanLearn(CanLearn());
             _newBoard.Open(_boardRequest);
             // Freeflow needs no lists; an exam's load when it is chosen.
             if (!_newBoard.HasOptions && !_newBoard.IsFreeflow)
                 LoadBoardOptions();
+        }
+
+        /// <summary>
+        /// The question service keeps learned questions, so new-only boards work. A service that fails to start
+        /// counts as one that can: the options load then shows why.
+        /// </summary>
+        bool CanLearn()
+        {
+            try
+            {
+                EnsureQuestionService();
+            }
+            catch (Exception)
+            {
+                return true;
+            }
+            return _questionService is ILearnedQuestions { CanLearn: true };
         }
 
         /// <summary>The player dismissed the modal: back to what it covered.</summary>
@@ -589,6 +606,8 @@ namespace ExamCards.UI
                 _newBoard.ToggleMode();
             if (keyboard[Key.E].wasPressedThisFrame)
                 _newBoard.ToggleKind();
+            if (keyboard[Key.L].wasPressedThisFrame)
+                _newBoard.ToggleNewOnly();
             _newBoard.HandleKeys(keyboard[Key.LeftArrow].wasPressedThisFrame, keyboard[Key.RightArrow].wasPressedThisFrame,
                 keyboard[Key.UpArrow].wasPressedThisFrame, keyboard[Key.DownArrow].wasPressedThisFrame,
                 WasNextKeyPressed(keyboard));
@@ -601,7 +620,10 @@ namespace ExamCards.UI
             _optionsCancellation = null;
         }
 
-        /// <summary>The new-board modal switched exams: load that exam's lists unless it has them.</summary>
+        /// <summary>
+        /// The new-board modal switched exams, or between every question and the new ones: load those lists unless it
+        /// has them.
+        /// </summary>
         void OnNewBoardKindChanged()
         {
             if (_newBoard.IsOpen && !_newBoard.HasOptions)
@@ -618,12 +640,13 @@ namespace ExamCards.UI
             _optionsCancellation = new CancellationTokenSource();
             var token = _optionsCancellation.Token;
             var kind = _newBoard.Kind;
-            _newBoard.ShowLoading(OptionsLoadingText);
+            var newOnly = _newBoard.NewOnly;
+            _newBoard.ShowLoading(_newBoard.LoadingText);
             BoardOptions options;
             try
             {
                 EnsureQuestionService();
-                options = await _questionService.GetBoardOptionsAsync(kind, token);
+                options = await _questionService.GetBoardOptionsAsync(kind, newOnly, token);
             }
             catch (OperationCanceledException)
             {
@@ -636,7 +659,7 @@ namespace ExamCards.UI
                 Debug.LogException(e, this);
                 // The player switched back to an exam that has its lists: this failure isn't what the modal shows.
                 // The failed exam loads again when it is chosen, since it has no options.
-                if (_newBoard.Kind != kind)
+                if (_newBoard.Kind != kind || _newBoard.NewOnly != newOnly)
                     return;
                 _newBoard.ShowFailure(OptionsFailedText);
                 return;
@@ -646,7 +669,7 @@ namespace ExamCards.UI
             if (options.Unavailable.Count > 0)
                 Debug.LogWarning($"Couldn't load the board lists for: {string.Join(", ", options.Unavailable)}.", this);
             WarnIfProblemColoursRepeat(options);
-            _newBoard.ShowOptions(kind, options);
+            _newBoard.ShowOptions(kind, newOnly, options);
         }
 
         /// <summary>
@@ -723,8 +746,10 @@ namespace ExamCards.UI
             if (_session?.Current.Id == question.Id)
                 return SearchResultState.Current;
             // A question found by search and opened before is in the round too, though not on the board.
-            return _run.IndexOf(question.Id) >= 0 || _run.Has(question.Id)
-                ? SearchResultState.InRound
+            if (_run.IndexOf(question.Id) >= 0 || _run.Has(question.Id))
+                return SearchResultState.InRound;
+            return _questionService is ILearnedQuestions learned && learned.IsLearned(question.Id)
+                ? SearchResultState.Learned
                 : SearchResultState.New;
         }
 

@@ -16,7 +16,11 @@ namespace ExamCards.Exam
         /// <exception cref="NoQuestionsException">No playable question matches.</exception>
         Task<IExamRound> StartRoundAsync(BoardRequest request, CancellationToken cancellationToken = default);
 
-        /// <summary>What a board of one exam's questions can be filtered by, with counts.</summary>
-        Task<BoardOptions> GetBoardOptionsAsync(ExamKind kind, CancellationToken cancellationToken = default);
+        /// <summary>
+        /// What a board of one exam's questions can be filtered by, with counts; with <paramref name="newOnly"/>,
+        /// counts of the questions the player hasn't learned (<see cref="BoardRequest.NewOnly"/>).
+        /// </summary>
+        Task<BoardOptions> GetBoardOptionsAsync(ExamKind kind, bool newOnly = false,
+            CancellationToken cancellationToken = default);
     }
 }

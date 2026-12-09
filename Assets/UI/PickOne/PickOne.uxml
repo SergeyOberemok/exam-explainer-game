@@ -345,6 +345,8 @@
                             <ui:VisualElement name="newBoardModes" class="new-board__chips" />
                         </ui:VisualElement>
                         <ui:VisualElement class="new-board__footer">
+                            <ui:Label name="newBoardNewOnlyLabel" text="QUESTIONS [L]" class="new-board__label" />
+                            <ui:VisualElement name="newBoardNewOnly" class="new-board__chips new-board__questions" />
                             <ui:Label name="newBoardCountsLabel" text="CRATES" class="new-board__label" />
                             <ui:VisualElement name="newBoardCounts" class="new-board__chips" />
                             <ui:Button name="newBoardStartButton" text="Start [Enter]" focusable="false" class="action-button action-button--primary new-board__start" />
@@ -373,6 +375,9 @@
                         <ui:VisualElement name="settingsServerRow" class="settings__row">
                             <ui:Label text="API server…" class="settings__row-text" picking-mode="Ignore" />
                         </ui:VisualElement>
+                        <ui:VisualElement name="settingsLearnedRow" class="settings__row">
+                            <ui:Label text="Learned questions…" class="settings__row-text" picking-mode="Ignore" />
+                        </ui:VisualElement>
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
@@ -394,6 +399,28 @@
                             <ui:Button name="serverTestButton" text="Test connection" focusable="false" class="server__button" />
                             <ui:Button name="serverSaveButton" text="Save" focusable="false" class="server__button" />
                             <ui:Button name="serverResetButton" text="Use default" focusable="false" class="server__button" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:VisualElement name="learnedOverlay" class="search search--hidden">
+                <ui:VisualElement class="search__wrap brutal brutal--s4">
+                    <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
+                    <ui:VisualElement class="box search__panel">
+                        <ec:GradientElement class="search__strip" start-color="#FFDEAD" mid-color="#A83223" end-color="#FFDEAD" picking-mode="Ignore" />
+                        <ui:VisualElement class="search__header">
+                            <ui:Label text="Learned questions" class="search__title" />
+                            <ui:VisualElement name="learnedCloseButton" tooltip="Close [Esc]" class="icon-button icon-button--close">
+                                <ui:VisualElement class="icon icon--exit" picking-mode="Ignore" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:Label text="A question you answer correctly is learned, and NEW ONLY boards leave it out. Reset to play learned questions on those boards again." enable-rich-text="false" class="search__status" />
+                        <ui:Label name="learnedStatus" enable-rich-text="false" class="search__status server__status" />
+                        <ui:VisualElement class="server__actions">
+                            <ui:Button name="learnedResetArchitectButton" text="Reset Architect" focusable="false" class="server__button" />
+                            <ui:Button name="learnedResetDeveloperButton" text="Reset Developer" focusable="false" class="server__button" />
+                            <ui:Button name="learnedResetAllButton" text="Reset all" focusable="false" class="server__button" />
                         </ui:VisualElement>
                     </ui:VisualElement>
                 </ui:VisualElement>

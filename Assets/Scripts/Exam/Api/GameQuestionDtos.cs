@@ -41,6 +41,28 @@ namespace ExamCards.Exam.Api
         /// exam. The count and filters are then ignored, and the round serves no batches.
         /// </summary>
         public bool empty;
+
+        /// <summary>The device's anonymous player id: a correct scored answer in the round marks the question learned.</summary>
+        public string player_id = string.Empty;
+
+        /// <summary>Leave out the questions the player has learned, in the round and its batches.</summary>
+        public bool new_only;
+    }
+
+    /// <summary>Response of <c>GET /v2/game/players/{player_id}/learned</c> and of its reset.</summary>
+    [Serializable]
+    public sealed class GameLearnedDto
+    {
+        public int total;
+        public int architect;
+        public int developer;
+    }
+
+    /// <summary>Body of <c>POST /v2/game/players/{player_id}/learned/reset</c>: one exam, or both ("").</summary>
+    [Serializable]
+    public sealed class GameLearnedResetRequestDto
+    {
+        public string kind = string.Empty;
     }
 
     /// <summary>The <c>assessment_type</c> values the game sends.</summary>
@@ -207,6 +229,12 @@ namespace ExamCards.Exam.Api
     {
         public string company;
         public GameChapterDto[] chapters;
+
+        /// <summary>
+        /// Every playable question the counts cover, with a chapter or without (a developer question has none);
+        /// -1 from an older backend that doesn't send it.
+        /// </summary>
+        public int total = -1;
     }
 
     /// <summary>Response of <c>GET /v2/game/sections</c>: the exact section names.</summary>
@@ -517,6 +545,9 @@ namespace ExamCards.Exam.Api
 
         /// <summary>See <see cref="GameRoundRequestDto.max_answers"/>. The search sends no exam, so it finds both.</summary>
         public int max_answers = Question.MaxAnswers;
+
+        /// <summary>The player, so the response names the results they have learned.</summary>
+        public string player_id = string.Empty;
     }
 
     /// <summary>Response of <c>POST /v2/search/game-questions</c>: playable matches, best first, without their key.</summary>
@@ -525,6 +556,9 @@ namespace ExamCards.Exam.Api
     {
         public GameCardDto[] items;
         public int total;
+
+        /// <summary>A search with a player: the ids of the results they have learned (none from an older backend).</summary>
+        public string[] learned_ids;
     }
 
     /// <summary>The backend's error body: a message and a machine-readable <c>code</c> such as <c>already_answered</c>.</summary>

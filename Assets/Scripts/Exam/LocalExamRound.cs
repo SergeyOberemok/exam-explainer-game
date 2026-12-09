@@ -28,17 +28,22 @@ namespace ExamCards.Exam
         readonly int _batchSize;
         readonly Random _random;
         readonly int _maxCharges;
+        readonly Action<string> _onLearned;
         int _chargesLeft;
         int _streak;
 
         /// <param name="catalog">Questions that <see cref="AddQuestionAsync"/> may add; none if null.</param>
         /// <param name="more">Questions <see cref="FetchMoreAsync"/> hands out, in order; none if null.</param>
         /// <param name="batchSize">How many questions one <see cref="FetchMoreAsync"/> returns at most.</param>
+        /// <param name="onLearned">
+        /// Called with a question's id when its scored answer is correct, as the backend marks it learned.
+        /// </param>
         /// <exception cref="FormatException">A question or its review is inconsistent, or an id repeats.</exception>
         public LocalExamRound(IReadOnlyList<KeyedQuestion> questions, Random random = null,
             int fiftyFiftyCharges = ExamSession.DefaultFiftyFiftyCharges, IEnumerable<KeyedQuestion> catalog = null,
-            IEnumerable<KeyedQuestion> more = null, int batchSize = 10)
+            IEnumerable<KeyedQuestion> more = null, int batchSize = 10, Action<string> onLearned = null)
         {
+            _onLearned = onLearned;
             if (questions == null)
                 throw new ArgumentNullException(nameof(questions));
             if (fiftyFiftyCharges < 0)
@@ -95,7 +100,7 @@ namespace ExamCards.Exam
                 throw new InvalidOperationException("That answer was eliminated by 50/50.");
 
             _answers[questionId] = answerIndex;
-            Count(keyed.Review.IsCorrectAnswer(answerIndex));
+            Count(questionId, keyed.Review.IsCorrectAnswer(answerIndex));
             return Task.FromResult(Review(keyed, answerIndex));
         }
 
@@ -118,7 +123,7 @@ namespace ExamCards.Exam
             if (picks.Count == keyed.Question.PickCount)
             {
                 _answers[questionId] = picks[0];
-                Count(PickReview(keyed, picks, answerIndex).IsCorrect);
+                Count(questionId, PickReview(keyed, picks, answerIndex).IsCorrect);
             }
             return PickReview(keyed, picks, answerIndex);
         }
@@ -131,9 +136,13 @@ namespace ExamCards.Exam
             return review;
         }
 
-        /// <summary>Counts a newly recorded answer into the streak, which a wrong one restarts.</summary>
-        void Count(bool correct)
+        /// <summary>
+        /// Counts a newly recorded answer into the streak, which a wrong one restarts; a correct one is learned.
+        /// </summary>
+        void Count(string questionId, bool correct)
         {
+            if (correct)
+                _onLearned?.Invoke(questionId);
             _streak = correct ? _streak + 1 : 0;
             if (_streak < ExamSession.StreakForCharge)
                 return;

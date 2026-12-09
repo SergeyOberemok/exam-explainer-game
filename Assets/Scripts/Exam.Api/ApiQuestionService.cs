@@ -12,8 +12,10 @@ namespace ExamCards.Exam.Api
     /// as composed cards, without the answer key; answers, 50/50 and later batches then go to that round. Search
     /// uses <c>POST /v2/search/game-questions</c>, which also leaves the key out.
     /// With the default transport, call it from the main thread (see <see cref="UnityWebRequestTransport"/>).
+    /// With a player id (<see cref="PlayerIdStore"/>) the backend marks the questions the player learns, and "new
+    /// only" boards and counts leave them out (<see cref="ILearnedQuestions"/>); without one nothing is learned.
     /// </summary>
-    public sealed class ApiQuestionService : IQuestionService, IQuestionSearch, IRoundResumer
+    public sealed class ApiQuestionService : IQuestionService, IQuestionSearch, IRoundResumer, ILearnedQuestions
     {
         /// <summary>The API version the game speaks; a breaking backend change moves to a new prefix.</summary>
         public const string Prefix = "/v2";
@@ -24,11 +26,16 @@ namespace ExamCards.Exam.Api
         readonly GameApiClient _client;
         readonly int _questionCount;
         readonly int _searchLimit;
+        readonly string _playerId;
+        readonly LearnedSearchMarks _searchMarks = new LearnedSearchMarks();
 
+        /// <param name="playerId">The device's player id; null or invalid for none.</param>
         /// <exception cref="ArgumentException">The base URL is not an absolute http(s) URL.</exception>
         public ApiQuestionService(string baseUrl, int questionCount, int timeoutSeconds, IHttpTransport transport = null,
-            int searchLimit = ExamApiSettings.DefaultSearchLimit, float retryDelaySeconds = DefaultRetryDelaySeconds)
+            int searchLimit = ExamApiSettings.DefaultSearchLimit, float retryDelaySeconds = DefaultRetryDelaySeconds,
+            string playerId = null)
         {
+            _playerId = PlayerIdStore.IsValid(playerId) ? playerId : string.Empty;
             if (!ExamApiSettings.TryValidateBaseUrl(baseUrl, out var error))
                 throw new ArgumentException(error, nameof(baseUrl));
 
@@ -88,14 +95,16 @@ namespace ExamCards.Exam.Api
             var settings = ExamApiSettings.Load();
             // Resolved on each call, so a URL the player saves on the device applies to the next round.
             QuestionServices.Factory = () => new ApiQuestionService(ApiEndpointStore.Resolve(settings),
-                settings.QuestionCount, settings.TimeoutSeconds, null, settings.SearchLimit);
+                settings.QuestionCount, settings.TimeoutSeconds, null, settings.SearchLimit,
+                playerId: PlayerIdStore.GetOrCreate());
         }
 
         /// <exception cref="NoQuestionsException">No playable question matches.</exception>
         /// <exception cref="ApiException">The request failed.</exception>
         /// <exception cref="FormatException">The round is inconsistent.</exception>
         public Task<IExamRound> StartRoundAsync(CancellationToken cancellationToken = default) =>
-            StartRoundAsync(new GameRoundRequestDto { count = _questionCount }, _questionCount, cancellationToken);
+            StartRoundAsync(new GameRoundRequestDto { count = _questionCount, player_id = _playerId }, _questionCount,
+                cancellationToken);
 
         /// <summary>
         /// A round of the board's questions. The first request and each later batch ask for as many as the board
@@ -109,10 +118,18 @@ namespace ExamCards.Exam.Api
             if (board == null)
                 throw new ArgumentNullException(nameof(board));
             // Freeflow: an empty round of either exam; the backend ignores the count.
+            // The player id goes with every round, freeflow too: it is what marks a question learned.
             if (board.IsFreeflow)
-                return StartRoundAsync(new GameRoundRequestDto { count = 1, empty = true }, 1, cancellationToken);
+                return StartRoundAsync(new GameRoundRequestDto { count = 1, empty = true, player_id = _playerId }, 1,
+                    cancellationToken);
             var count = Mathf.Clamp(board.Target, 1, ExamApiSettings.MaxQuestionCount);
-            var request = new GameRoundRequestDto { count = count, kind = ExamKinds.Key(board.Kind) };
+            var request = new GameRoundRequestDto
+            {
+                count = count,
+                kind = ExamKinds.Key(board.Kind),
+                player_id = _playerId,
+                new_only = board.NewOnly && _playerId.Length > 0,
+            };
             switch (board.Filter)
             {
                 case BoardFilter.Problem: request.problem = board.Value; break;
@@ -151,14 +168,15 @@ namespace ExamCards.Exam.Api
         /// </summary>
         /// <exception cref="ApiException">Every request failed.</exception>
         /// <exception cref="FormatException">Every request failed, one with a bad body.</exception>
-        public async Task<BoardOptions> GetBoardOptionsAsync(ExamKind kind,
+        public async Task<BoardOptions> GetBoardOptionsAsync(ExamKind kind, bool newOnly = false,
             CancellationToken cancellationToken = default)
         {
-            var problemsTask = Get<GameProblemListDto>("problems", kind, cancellationToken);
-            var storyTask = Get<GameStoryDto>("story", kind, cancellationToken);
-            var objectivesTask = Get<GameObjectiveListDto>("objectives", kind, cancellationToken);
-            var sectionsTask = Get<GameSectionListDto>("sections", kind, cancellationToken);
-            var tagsTask = Get<GameTagListDto>("tags", kind, cancellationToken);
+            var query = OptionsQuery(kind, newOnly ? _playerId : null);
+            var problemsTask = Get<GameProblemListDto>("problems", query, cancellationToken);
+            var storyTask = Get<GameStoryDto>("story", query, cancellationToken);
+            var objectivesTask = Get<GameObjectiveListDto>("objectives", query, cancellationToken);
+            var sectionsTask = Get<GameSectionListDto>("sections", query, cancellationToken);
+            var tagsTask = Get<GameTagListDto>("tags", query, cancellationToken);
             await Task.WhenAll(problemsTask, storyTask, objectivesTask, sectionsTask, tagsTask);
 
             var results = new (BoardFilter Filter, Exception Error)[]
@@ -178,14 +196,12 @@ namespace ExamCards.Exam.Api
         }
 
         /// <summary>One list of <see cref="GetBoardOptionsAsync"/>: its value, or why it has none.</summary>
-        async Task<(T Value, Exception Error)> Get<T>(string path, ExamKind kind, CancellationToken cancellationToken)
+        async Task<(T Value, Exception Error)> Get<T>(string path, string query, CancellationToken cancellationToken)
             where T : class
         {
             try
             {
-                // The counts match what a round of the exam serves: every assessment type, multi-select included,
-                // and no question with more answers than the game lays out.
-                var url = Prefix + "/game/" + path + "?" + OptionsQuery(kind);
+                var url = Prefix + "/game/" + path + "?" + query;
                 return (await _client.GetAsync<T>(url, cancellationToken, retry: false), null);
             }
             catch (Exception e) when (!(e is OperationCanceledException))
@@ -194,9 +210,19 @@ namespace ExamCards.Exam.Api
             }
         }
 
-        /// <summary>The query string of the option lists: <c>assessment_type</c>, <c>kind</c> and <c>max_answers</c>.</summary>
-        internal static string OptionsQuery(ExamKind kind) =>
-            "assessment_type=" + GameAssessment.Any + "&kind=" + ExamKinds.Key(kind) + "&max_answers=" + Question.MaxAnswers;
+        /// <summary>
+        /// The query string of the option lists: <c>assessment_type</c>, <c>kind</c> and <c>max_answers</c>, so the
+        /// counts match what a round of the exam serves (every assessment type, multi-select included, and no
+        /// question with more answers than the game lays out); with a player, "new only" counts.
+        /// </summary>
+        internal static string OptionsQuery(ExamKind kind, string newOnlyPlayer = null)
+        {
+            var query = "assessment_type=" + GameAssessment.Any + "&kind=" + ExamKinds.Key(kind)
+                + "&max_answers=" + Question.MaxAnswers;
+            if (!string.IsNullOrEmpty(newOnlyPlayer))
+                query += "&player_id=" + Uri.EscapeDataString(newOnlyPlayer) + "&new_only=true";
+            return query;
+        }
 
         /// <exception cref="ArgumentException">The text is too short.</exception>
         /// <exception cref="ApiException">The request failed.</exception>
@@ -207,10 +233,50 @@ namespace ExamCards.Exam.Api
                 ?? throw new ArgumentException($"Search for at least {IQuestionSearch.MinTextLength} characters.", nameof(text));
             // A body, not a query string: a pasted question can be too long for a URL. Searching changes nothing,
             // so a transient failure is retried.
-            var request = new GameSearchRequestDto { q = text, limit = _searchLimit };
+            var request = new GameSearchRequestDto { q = text, limit = _searchLimit, player_id = _playerId };
             var list = await _client.PostAsync<GameCardListDto>(Prefix + "/search/game-questions", request,
                 true, cancellationToken);
-            return GameQuestionMapper.ToSearchResults(list);
+            var results = GameQuestionMapper.ToSearchResults(list);
+            _searchMarks.Replace(list?.learned_ids);
+            return results;
         }
+
+        // ---------- learned questions ----------
+
+        string LearnedPath => Prefix + "/game/players/" + Uri.EscapeDataString(_playerId) + "/learned";
+
+        /// <exception cref="InvalidOperationException">The service has no player id.</exception>
+        /// <exception cref="ApiException">The request failed (an older backend without the route is a 404).</exception>
+        public async Task<LearnedCounts> GetCountsAsync(CancellationToken cancellationToken = default)
+        {
+            RequirePlayer();
+            var counts = await _client.GetAsync<GameLearnedDto>(LearnedPath, cancellationToken);
+            return ToCounts(counts);
+        }
+
+        /// <exception cref="InvalidOperationException">The service has no player id.</exception>
+        /// <exception cref="ApiException">The request failed.</exception>
+        public async Task<LearnedCounts> ResetAsync(ExamKind? kind, CancellationToken cancellationToken = default)
+        {
+            RequirePlayer();
+            var body = new GameLearnedResetRequestDto { kind = kind == null ? string.Empty : ExamKinds.Key(kind.Value) };
+            // Forgetting twice forgets the same, so a transient failure is retried.
+            var counts = await _client.PostAsync<GameLearnedDto>(LearnedPath + "/reset", body, true, cancellationToken);
+            _searchMarks.Clear();
+            return ToCounts(counts);
+        }
+
+        public bool CanLearn => _playerId.Length > 0;
+
+        public bool IsLearned(string questionId) => _searchMarks.Contains(questionId);
+
+        void RequirePlayer()
+        {
+            if (_playerId.Length == 0)
+                throw new InvalidOperationException("No player id: nothing is learned.");
+        }
+
+        static LearnedCounts ToCounts(GameLearnedDto dto) =>
+            dto == null ? throw new FormatException("No learned counts.") : new LearnedCounts(dto.architect, dto.developer);
     }
 }

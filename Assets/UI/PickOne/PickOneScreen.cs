@@ -90,6 +90,10 @@ namespace ExamCards.UI
         ServerSettingsView _server;
         CancellationTokenSource _serverCancellation;
 
+        // The learned questions modal (Settings ▸ Learned questions…) and its request.
+        LearnedResetView _learned;
+        CancellationTokenSource _learnedCancellation;
+
         // The settings dropdown (font size, server); the font step is a class on the screen element.
         SettingsMenuView _settings;
         VisualElement _settingsButton;
@@ -257,7 +261,11 @@ namespace ExamCards.UI
             _settings = new SettingsMenuView(root);
             _settings.FontStepChosen += OnFontStepChosen;
             _settings.ServerRequested += OnSettingsServerRequested;
+            _settings.LearnedRequested += OnSettingsLearnedRequested;
             _settings.CloseRequested += CloseSettings;
+            _learned = new LearnedResetView(root);
+            _learned.ResetRequested += OnLearnedResetRequested;
+            _learned.CloseRequested += CloseLearned;
             _server = new ServerSettingsView(root);
             _server.TestRequested += OnServerTestRequested;
             _server.Saved += OnServerSaved;
@@ -299,15 +307,24 @@ namespace ExamCards.UI
             CancelRound();
             CancelSearch();
             CancelServerTest();
+            CancelLearned();
             DisableBoard();
             _settingsButton?.UnregisterCallback<ClickEvent>(OnSettingsClicked);
             if (_settings != null)
             {
                 _settings.FontStepChosen -= OnFontStepChosen;
                 _settings.ServerRequested -= OnSettingsServerRequested;
+                _settings.LearnedRequested -= OnSettingsLearnedRequested;
                 _settings.CloseRequested -= CloseSettings;
                 _settings.Dispose();
                 _settings = null;
+            }
+            if (_learned != null)
+            {
+                _learned.ResetRequested -= OnLearnedResetRequested;
+                _learned.CloseRequested -= CloseLearned;
+                _learned.Dispose();
+                _learned = null;
             }
             if (_server != null)
             {
@@ -396,6 +413,13 @@ namespace ExamCards.UI
             {
                 if (keyboard[Key.Escape].wasPressedThisFrame)
                     CloseServer();
+                return;
+            }
+
+            if (_learned.IsOpen)
+            {
+                if (keyboard[Key.Escape].wasPressedThisFrame)
+                    CloseLearned();
                 return;
             }
 
@@ -624,7 +648,10 @@ namespace ExamCards.UI
                 if (token.IsCancellationRequested)
                     return;
                 Debug.LogWarning(e.Message, this);
-                ShowLoadFailure(_boardRequest.Filter == BoardFilter.All
+                ShowLoadFailure(_boardRequest.NewOnly
+                    ? "You've learned every question this board could hold. Choose ALL [L] in New Game [N], " +
+                      "or reset what you learned in Settings."
+                    : _boardRequest.Filter == BoardFilter.All
                     ? NoQuestionsText
                     : $"No playable questions match {_boardRequest.Describe()}. Choose another board with New Game [N].");
                 return;
@@ -1227,6 +1254,101 @@ namespace ExamCards.UI
             OpenServer();
         }
 
+        // ---------- learned questions ----------
+
+        void OnSettingsLearnedRequested()
+        {
+            CloseSettings();
+            OpenLearned();
+        }
+
+        /// <summary>Opens the learned questions modal and loads the counts from the server in use.</summary>
+        async void OpenLearned()
+        {
+            CloseSearch();
+            CloseMap();
+            CloseCriteria();
+            CloseAnswerInfo();
+            CancelLearned();
+            _learned.Open();
+            _learnedCancellation = new CancellationTokenSource();
+            var token = _learnedCancellation.Token;
+            try
+            {
+                EnsureQuestionService();
+                if (!(_questionService is ILearnedQuestions { CanLearn: true } learned))
+                {
+                    _learned.ShowFailure(_questionService is ILearnedQuestions ? NoPlayerText : LearnedUnsupportedText);
+                    return;
+                }
+                var counts = await learned.GetCountsAsync(token);
+                if (!token.IsCancellationRequested)
+                    _learned.ShowCounts(counts);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception e)
+            {
+                if (token.IsCancellationRequested)
+                    return;
+                Debug.LogException(e, this);
+                _learned.ShowFailure(LearnedFailureText(e));
+            }
+        }
+
+        /// <summary>The player confirmed a reset: the server forgets, and "new only" counts load afresh.</summary>
+        async void OnLearnedResetRequested(ExamKind? kind)
+        {
+            if (!(_questionService is ILearnedQuestions learned))
+                return;
+            CancelLearned();
+            _learnedCancellation = new CancellationTokenSource();
+            var token = _learnedCancellation.Token;
+            try
+            {
+                var counts = await learned.ResetAsync(kind, token);
+                if (token.IsCancellationRequested)
+                    return;
+                // The new-board modal counts new-only boards afresh on each open, so it shows the reset by itself.
+                _learned.ShowCounts(counts, "Reset. " + LearnedResetView.Describe(counts));
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception e)
+            {
+                if (token.IsCancellationRequested)
+                    return;
+                Debug.LogException(e, this);
+                _learned.ShowFailure(LearnedFailureText(e));
+            }
+        }
+
+        static string LearnedFailureText(Exception e) =>
+            IsRateLimited(e) ? RateLimitedText
+            : e is ApiException { StatusCode: 404 } ? LearnedUnsupportedText
+            : "Couldn't reach the server. Try again in a moment.";
+
+        const string NoPlayerText =
+            "This device couldn't keep a player id, so no question is marked learned.";
+
+        const string LearnedUnsupportedText =
+            "This server doesn't keep learned questions. Update the backend to use NEW ONLY boards.";
+
+        void CloseLearned()
+        {
+            CancelLearned();
+            _learned?.Close();
+        }
+
+        void CancelLearned()
+        {
+            _learnedCancellation?.Cancel();
+            _learnedCancellation?.Dispose();
+            _learnedCancellation = null;
+        }
+
         void OnFontStepChosen(FontStep step)
         {
             _fontStep = step;
@@ -1249,6 +1371,7 @@ namespace ExamCards.UI
 
         void OpenServer(string message = null)
         {
+            CloseLearned();
             CloseSearch();
             CloseMap();
             CloseCriteria();

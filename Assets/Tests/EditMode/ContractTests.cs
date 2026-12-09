@@ -104,6 +104,8 @@ namespace ExamCards.Exam.Tests
             CollectionAssert.AreEquivalent(new[] { "domain-2", "tools-and-mcps" }, options.For(BoardFilter.Tag).Select(o => o.Value));
             Assert.IsTrue(options.For(BoardFilter.Chapter).All(o => o.Count > 0));
             Assert.IsTrue(options.For(BoardFilter.Objective).All(o => o.Count > 0 && o.Detail.Length > 0));
+            // The story's total of playable questions, chapter or not.
+            Assert.AreEqual(1, options.Total);
         }
 
         [Test]
@@ -397,6 +399,26 @@ namespace ExamCards.Exam.Tests
             CollectionAssert.AreEqual(new[] { 2 }, session.CurrentPicks);
             Assert.IsFalse(session.IsCurrentAnswered);
             Assert.IsFalse(session.CanEliminate);
+        }
+
+        [Test]
+        public void Learned_CountsResetAndSearchMarks_AreRead()
+        {
+            const string player = "0123456789abcdef0123456789abcdef";
+            var transport = new FakeTransport()
+                .Reply(200, Contract("v2_learned.json"))
+                .Reply(200, Contract("v2_learned_reset.json"))
+                .Reply(200, Contract("v2_search_learned.json"));
+            var service = new ApiQuestionService("http://api.test", 10, 7, transport, playerId: player);
+
+            var counts = Run(service.GetCountsAsync());
+            var reset = Run(service.ResetAsync(null));
+            var found = Run(service.SearchAsync("key"));
+
+            Assert.AreEqual((1, 0, 1), (counts.Architect, counts.Developer, counts.Total));
+            Assert.AreEqual(0, reset.Total);
+            Assert.AreEqual(Q1, found.Single().Id);
+            Assert.IsTrue(service.IsLearned(Q1));
         }
 
         [Test]

@@ -822,6 +822,12 @@
     margin-right: 16px;
 }
 
+/* ALL / NEW ONLY share the CRATES row the same way. */
+.new-board__questions {
+    flex-grow: 0;
+    margin-right: 16px;
+}
+
 .hud__group > .show-answer {
     margin: 0 0 0 12px;
 }

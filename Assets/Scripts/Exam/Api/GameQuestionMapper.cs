@@ -241,8 +241,21 @@ namespace ExamCards.Exam.Api
                 if (key != null && tag.count > 0)
                     options.Add(new BoardOption(BoardFilter.Tag, key, key, tag.count));
             }
-            var total = story?.chapters == null ? -1 : story.chapters.Where(c => c != null).Sum(c => Math.Max(0, c.count));
-            return new BoardOptions(options, total > 0 ? total : -1, unavailable);
+            return new BoardOptions(options, TotalOf(story), unavailable);
+        }
+
+        /// <summary>
+        /// The story's <c>total</c> (0 too: a "new only" board with everything learned), or from an older backend the
+        /// chapters' sum, which leaves out questions without a chapter, so 0 there means unknown (-1).
+        /// </summary>
+        static int TotalOf(GameStoryDto story)
+        {
+            if (story == null)
+                return -1;
+            if (story.total >= 0)
+                return story.total;
+            var sum = story.chapters == null ? 0 : story.chapters.Where(c => c != null).Sum(c => Math.Max(0, c.count));
+            return sum > 0 ? sum : -1;
         }
 
         /// <summary>The answers in index order; indices must be 0..n-1 (the validator checks the count).</summary>

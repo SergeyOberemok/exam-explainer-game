@@ -17,6 +17,9 @@ namespace ExamCards.UI
 
         /// <summary>Answered wrong in exploration and neither solved nor given up: it can still be tried.</summary>
         Unsolved,
+
+        /// <summary>Not in this game, and the player learned it before (answered it correctly).</summary>
+        Learned,
     }
 
     /// <summary>
@@ -221,6 +224,7 @@ namespace ExamCards.UI
                 SearchResultState.InRound => MakeChip("IN THIS ROUND", "chip--peach-2"),
                 SearchResultState.Answered => MakeChip("ANSWERED", "chip--dark"),
                 SearchResultState.Unsolved => MakeChip("TRY AGAIN", "chip--pink"),
+                SearchResultState.Learned => MakeChip("LEARNED", "chip--mint"),
                 _ => MakeChip("NEW", "chip--gold"),
             });
             row.Add(meta);

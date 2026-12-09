@@ -20,13 +20,17 @@ namespace ExamCards.Exam.Tests
         /// most answers the game lays out.
         /// </summary>
         static string RoundBody(int count, string section = "", string objective = "", string scenario = "",
-            string problem = "", string tag = "", string kind = "") =>
+            string problem = "", string tag = "", string kind = "", string player = "", bool newOnly = false) =>
             $"{{\"count\":{count},\"section\":\"{section}\",\"objective\":\"{objective}\",\"scenario\":\"{scenario}\","
             + $"\"problem\":\"{problem}\",\"tag\":\"{tag}\",\"assessment_type\":\"any\",\"kind\":\"{kind}\","
-            + $"\"max_answers\":{Question.MaxAnswers},\"empty\":false}}";
+            + $"\"max_answers\":{Question.MaxAnswers},\"empty\":false,\"player_id\":\"{player}\","
+            + $"\"new_only\":{(newOnly ? "true" : "false")}}}";
 
-        static ApiQuestionService MakeService(FakeTransport transport, int count = 10) =>
-            new ApiQuestionService(BaseUrl, count, timeoutSeconds: 7, transport, retryDelaySeconds: 0f);
+        const string Player = "0123456789abcdef0123456789abcdef";
+
+        static ApiQuestionService MakeService(FakeTransport transport, int count = 10, string playerId = null) =>
+            new ApiQuestionService(BaseUrl, count, timeoutSeconds: 7, transport, retryDelaySeconds: 0f,
+                playerId: playerId);
 
         [Test]
         public void StartRound_PostsTheCount_AndBuildsTheRound()
@@ -79,6 +83,104 @@ namespace ExamCards.Exam.Tests
             Run(MakeService(transport).StartRoundAsync(BoardRequest.All(12, kind: ExamKind.Developer)));
 
             Assert.AreEqual(RoundBody(12, kind: "developer"), transport.Requests[0].Body);
+        }
+
+        [Test]
+        public void StartBoardRound_SendsThePlayer_AndNewOnly()
+        {
+            var transport = new FakeTransport()
+                .Reply(201, GameQuestionMapperTests.RoundJson)
+                .Reply(201, GameQuestionMapperTests.RoundJson);
+            var service = MakeService(transport, playerId: Player);
+
+            Run(service.StartRoundAsync(BoardRequest.All(12, newOnly: true)));
+            Run(service.StartRoundAsync(BoardRequest.All(12)));
+
+            Assert.AreEqual(RoundBody(12, kind: "architect", player: Player, newOnly: true), transport.Requests[0].Body);
+            Assert.AreEqual(RoundBody(12, kind: "architect", player: Player), transport.Requests[1].Body);
+        }
+
+        [Test]
+        public void StartBoardRound_WithoutAPlayer_IsNeverNewOnly()
+        {
+            var transport = new FakeTransport().Reply(201, GameQuestionMapperTests.RoundJson);
+
+            Run(MakeService(transport, playerId: "not valid").StartRoundAsync(BoardRequest.All(12, newOnly: true)));
+
+            Assert.AreEqual(RoundBody(12, kind: "architect"), transport.Requests[0].Body);
+        }
+
+        [Test]
+        public void BoardOptions_NewOnly_CountsWithoutWhatThePlayerLearned()
+        {
+            var transport = new FakeTransport();
+            for (var i = 0; i < 5; i++)
+                transport.Reply(200, "{\"items\":[]}");
+
+            Run(MakeService(transport, playerId: Player).GetBoardOptionsAsync(ExamKind.Architect, newOnly: true));
+
+            StringAssert.EndsWith($"&player_id={Player}&new_only=true", transport.Requests[0].Url);
+        }
+
+        [Test]
+        public void Learned_ReadsTheCounts_AndResetsOneExam()
+        {
+            var transport = new FakeTransport()
+                .Reply(200, "{\"total\":5,\"architect\":3,\"developer\":2}")
+                .Reply(200, "{\"total\":3,\"architect\":3,\"developer\":0}");
+            var service = MakeService(transport, playerId: Player);
+
+            var counts = Run(service.GetCountsAsync());
+            var after = Run(service.ResetAsync(ExamKind.Developer));
+
+            Assert.AreEqual($"http://api.test/v2/game/players/{Player}/learned", transport.Requests[0].Url);
+            Assert.AreEqual((3, 2, 5), (counts.Architect, counts.Developer, counts.Total));
+            Assert.AreEqual("POST", transport.Requests[1].Method);
+            Assert.AreEqual($"http://api.test/v2/game/players/{Player}/learned/reset", transport.Requests[1].Url);
+            Assert.AreEqual("{\"kind\":\"developer\"}", transport.Requests[1].Body);
+            Assert.AreEqual(0, after.Developer);
+        }
+
+        [Test]
+        public void Learned_WithoutAPlayer_Throws()
+        {
+            var service = MakeService(new FakeTransport());
+
+            Assert.IsFalse(service.CanLearn);
+            Assert.IsTrue(MakeService(new FakeTransport(), playerId: Player).CanLearn);
+            Assert.Throws<InvalidOperationException>(() => Run(service.GetCountsAsync()));
+        }
+
+        [TestCase("{\"chapters\":[{\"key\":\"front-desk\",\"title\":\"Front Desk\",\"count\":4}],\"total\":0}", 0)]
+        [TestCase("{\"chapters\":[{\"key\":\"front-desk\",\"title\":\"Front Desk\",\"count\":4}],\"total\":9}", 9)]
+        [TestCase("{\"chapters\":[{\"key\":\"front-desk\",\"title\":\"Front Desk\",\"count\":4}]}", 4)]
+        [TestCase("{\"chapters\":[]}", -1)]
+        public void BoardOptions_Total_IsTheStorysTotal_ElseTheChaptersSum(string story, int total)
+        {
+            var transport = new FakeTransport()
+                .Reply(200, "{\"items\":[]}")
+                .Reply(200, story)
+                .Reply(200, "{\"items\":[]}")
+                .Reply(200, "{\"items\":[]}")
+                .Reply(200, "{\"items\":[]}");
+
+            var options = Run(MakeService(transport, playerId: Player).GetBoardOptionsAsync(ExamKind.Developer, newOnly: true));
+
+            // 0 from a backend that sends the total is a new-only board with everything learned; without one, unknown.
+            Assert.AreEqual(total, options.Total);
+        }
+
+        [Test]
+        public void Search_MarksTheResultsThePlayerLearned()
+        {
+            var transport = new FakeTransport().Reply(200, SearchJson.TrimEnd().TrimEnd('}') + ",\"learned_ids\":[\"s2\"]}");
+            var service = MakeService(transport, playerId: Player);
+
+            Run(service.SearchAsync("query"));
+
+            StringAssert.Contains($"\"player_id\":\"{Player}\"", transport.Requests[0].Body);
+            Assert.IsFalse(service.IsLearned("s1"));
+            Assert.IsTrue(service.IsLearned("s2"));
         }
 
         [Test]
@@ -293,7 +395,7 @@ namespace ExamCards.Exam.Tests
             var request = transport.Requests[0];
             Assert.AreEqual("POST", request.Method);
             Assert.AreEqual("http://api.test/v2/search/game-questions", request.Url);
-            Assert.AreEqual("{\"q\":\"a&b c/d \\\"x\\\"\",\"limit\":3,\"assessment_type\":\"any\",\"max_answers\":" + Question.MaxAnswers + "}",
+            Assert.AreEqual("{\"q\":\"a&b c/d \\\"x\\\"\",\"limit\":3,\"assessment_type\":\"any\",\"max_answers\":" + Question.MaxAnswers + ",\"player_id\":\"\"}",
                 request.Body);
             Assert.AreEqual(new[] { "s1", "s2" }, new[] { results[0].Id, results[1].Id });
             CollectionAssert.AreEqual(new[] { "A", "B" }, results[0].Answers);

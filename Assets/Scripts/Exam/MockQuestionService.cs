@@ -11,14 +11,16 @@ namespace ExamCards.Exam
     /// starts a <see cref="LocalExamRound"/> over a fixed set of questions after a short fake latency.
     /// Search looks through those and a few more, which can be added to the round.
     /// The questions have the shape of the backend's composed cards: a briefing, the ask, a cast, the answers as
-    /// tools, and one outcome per answer.
+    /// tools, and one outcome per answer. What the player learns in its rounds is kept for the service's lifetime.
     /// </summary>
-    public sealed class MockQuestionService : IQuestionService, IQuestionSearch
+    public sealed class MockQuestionService : IQuestionService, IQuestionSearch, ILearnedQuestions
     {
         /// <summary>The chapter every sample question belongs to.</summary>
         public const string SampleScenario = "sample-service";
 
         readonly int _latencyMs;
+        readonly HashSet<string> _learned = new HashSet<string>();
+        readonly LearnedSearchMarks _searchMarks = new LearnedSearchMarks();
 
         public MockQuestionService(int latencyMs = 300)
         {
@@ -29,7 +31,7 @@ namespace ExamCards.Exam
         {
             if (_latencyMs > 0)
                 await Task.Delay(_latencyMs, cancellationToken);
-            return new LocalExamRound(BuildQuestions(), catalog: BuildCatalog());
+            return new LocalExamRound(BuildQuestions(), catalog: BuildCatalog(), onLearned: Learn);
         }
 
         /// <summary>
@@ -46,14 +48,17 @@ namespace ExamCards.Exam
 
             // Freeflow starts empty, like the backend's empty round; search adds from either exam.
             if (request.IsFreeflow)
-                return new LocalExamRound(new List<KeyedQuestion>(), catalog: BuildCatalog());
+                return new LocalExamRound(new List<KeyedQuestion>(), catalog: BuildCatalog(), onLearned: Learn);
 
-            var pool = BuildCatalog().Where(keyed => Matches(keyed.Question, request)).ToList();
+            var pool = BuildCatalog()
+                .Where(keyed => Matches(keyed.Question, request))
+                .Where(keyed => !request.NewOnly || !IsLearnedId(keyed.Question.Id))
+                .ToList();
             if (pool.Count == 0)
                 throw new NoQuestionsException($"No sample question matches {request.Describe()}.");
             var first = Math.Min(BatchSize, request.Target);
             return new LocalExamRound(pool.Take(first).ToList(), catalog: BuildCatalog(), more: pool.Skip(first),
-                batchSize: BatchSize);
+                batchSize: BatchSize, onLearned: Learn);
         }
 
         /// <summary>Questions per request of a board round: small, so the sample board shows its batches.</summary>
@@ -71,13 +76,16 @@ namespace ExamCards.Exam
         };
 
         /// <summary>What the sample questions of one exam can be filtered by, counted like the backend counts.</summary>
-        public async Task<BoardOptions> GetBoardOptionsAsync(ExamKind kind, CancellationToken cancellationToken = default)
+        public async Task<BoardOptions> GetBoardOptionsAsync(ExamKind kind, bool newOnly = false,
+            CancellationToken cancellationToken = default)
         {
             if (_latencyMs > 0)
                 await Task.Delay(_latencyMs, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
 
-            var questions = BuildCatalog().Select(keyed => keyed.Question).Where(q => q.Kind == kind).ToList();
+            var questions = BuildCatalog().Select(keyed => keyed.Question)
+                .Where(q => q.Kind == kind && (!newOnly || !IsLearnedId(q.Id)))
+                .ToList();
             var options = new List<BoardOption>();
             options.AddRange(questions.SelectMany(q => q.Problems)
                 .GroupBy(problem => problem.Key)
@@ -108,10 +116,59 @@ namespace ExamCards.Exam
 
             bool Matches(string value) => value != null && value.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0;
             // Like the backend's search results: whole cards, without their key.
-            return BuildCatalog()
+            var found = BuildCatalog()
                 .Select(keyed => keyed.Question)
                 .Where(q => Matches(q.Text) || Matches(q.Section) || q.Answers.Any(Matches))
                 .ToList();
+            _searchMarks.Replace(found.Select(q => q.Id).Where(IsLearnedId));
+            return found;
+        }
+
+        // ---------- learned questions ----------
+
+        void Learn(string questionId)
+        {
+            lock (_learned)
+                _learned.Add(questionId);
+        }
+
+        bool IsLearnedId(string questionId)
+        {
+            lock (_learned)
+                return _learned.Contains(questionId);
+        }
+
+        public async Task<LearnedCounts> GetCountsAsync(CancellationToken cancellationToken = default)
+        {
+            if (_latencyMs > 0)
+                await Task.Delay(_latencyMs, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            return Counts();
+        }
+
+        public async Task<LearnedCounts> ResetAsync(ExamKind? kind, CancellationToken cancellationToken = default)
+        {
+            if (_latencyMs > 0)
+                await Task.Delay(_latencyMs, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            var kinds = BuildCatalog().ToDictionary(keyed => keyed.Question.Id, keyed => keyed.Question.Kind);
+            lock (_learned)
+                _learned.RemoveWhere(id => kind == null || (kinds.TryGetValue(id, out var k) && k == kind));
+            _searchMarks.Clear();
+            return Counts();
+        }
+
+        public bool CanLearn => true;
+
+        public bool IsLearned(string questionId) => _searchMarks.Contains(questionId);
+
+        LearnedCounts Counts()
+        {
+            var kinds = BuildCatalog().ToDictionary(keyed => keyed.Question.Id, keyed => keyed.Question.Kind);
+            lock (_learned)
+                return new LearnedCounts(
+                    _learned.Count(id => kinds.TryGetValue(id, out var k) && k == ExamKind.Architect),
+                    _learned.Count(id => kinds.TryGetValue(id, out var k) && k == ExamKind.Developer));
         }
 
         // ---------- builders ----------

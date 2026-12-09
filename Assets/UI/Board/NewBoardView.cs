@@ -11,7 +11,8 @@ namespace ExamCards.UI
     /// values, with how many questions each has), how many crates and the game's type. <see cref="PickOneScreen"/>
     /// loads each exam's options (they are counted per exam) and starts the board the player asks for through
     /// <see cref="StartRequested"/>. The exam row's third chip is the freeflow game, which has no board: no filter,
-    /// list or crate count, only the game's type.
+    /// list or crate count, only the game's type. The questions chips choose every question or only the ones the
+    /// player hasn't learned (<see cref="BoardRequest.NewOnly"/>), whose counts are loaded apart.
     /// </summary>
     sealed class NewBoardView : IDisposable
     {
@@ -41,15 +42,21 @@ namespace ExamCards.UI
         readonly VisualElement _countsRow;
         readonly VisualElement _countsLabel;
         readonly VisualElement _freeflowChip;
+        readonly VisualElement _newOnlyRow;
+        readonly VisualElement _newOnlyLabel;
         readonly Button _startButton;
         readonly List<VisualElement> _filterChips = new();
         readonly List<VisualElement> _countChips = new();
         readonly List<VisualElement> _modeChips = new();
         readonly List<VisualElement> _kindChips = new();
+        readonly List<VisualElement> _newOnlyChips = new();
         readonly List<(BoardOption Option, VisualElement Row)> _rows = new();
 
-        /// <summary>Each exam's options, once loaded; the lists and their counts differ per exam.</summary>
-        readonly Dictionary<ExamKind, BoardOptions> _optionsByKind = new();
+        /// <summary>
+        /// Each exam's options, every question's or only the new ones', once loaded; the lists and their counts differ
+        /// per exam, and the new ones' counts drop as the player learns.
+        /// </summary>
+        readonly Dictionary<(ExamKind Kind, bool NewOnly), BoardOptions> _optionsByKind = new();
 
         BoardOptions _options;
         BoardFilter _filter;
@@ -58,6 +65,9 @@ namespace ExamCards.UI
 
         /// <summary>The freeflow chip is chosen instead of an exam.</summary>
         bool _freeflow;
+
+        /// <summary>Only questions the player hasn't learned.</summary>
+        bool _newOnly;
 
         int _count = BoardRequest.DefaultCount;
         int _selected = -1;
@@ -68,8 +78,13 @@ namespace ExamCards.UI
         string _preferredValue;
         bool _canRetry;
 
-        public NewBoardView(VisualElement root)
+        /// <summary>The service keeps learned questions (it has a player id); without, there are no new-only boards.</summary>
+        bool _canLearn = true;
+
+        /// <param name="lastNewOnly">The player's last choice of every question or only new ones.</param>
+        public NewBoardView(VisualElement root, bool lastNewOnly = false)
         {
+            _newOnly = lastNewOnly;
             _overlay = root.Q("newBoardOverlay");
             _closeButton = root.Q("newBoardCloseButton");
             _filtersRow = root.Q("newBoardFilters");
@@ -115,6 +130,16 @@ namespace ExamCards.UI
             _freeflowChip.RegisterCallback<ClickEvent>(_ => SetFreeflow());
             kindsRow.Add(_freeflowChip);
 
+            _newOnlyRow = root.Q("newBoardNewOnly");
+            _newOnlyLabel = root.Q("newBoardNewOnlyLabel");
+            foreach (var newOnly in new[] { false, true })
+            {
+                var chip = Chip(newOnly ? "NEW ONLY" : "ALL", "new-board__chip");
+                chip.RegisterCallback<ClickEvent>(_ => SetNewOnly(newOnly));
+                _newOnlyRow.Add(chip);
+                _newOnlyChips.Add(chip);
+            }
+
             _overlay.RegisterCallback<ClickEvent>(OnOverlayClicked);
             _closeButton.RegisterCallback<ClickEvent>(OnCloseClicked);
             _startButton.clicked += OnStartClicked;
@@ -128,11 +153,17 @@ namespace ExamCards.UI
         /// <summary>Loading the options failed and the player asked to try again.</summary>
         public event Action RetryRequested;
 
-        /// <summary>The player switched to another exam; its options may need loading (<see cref="HasOptions"/>).</summary>
+        /// <summary>
+        /// The player switched to another exam, or between every question and the new ones; its options may need
+        /// loading (<see cref="HasOptions"/>).
+        /// </summary>
         public event Action KindChanged;
 
         /// <summary>The exam whose options are shown (the last one chosen, while freeflow is).</summary>
         public ExamKind Kind => _kind;
+
+        /// <summary>The options shown count only the questions the player hasn't learned.</summary>
+        public bool NewOnly => IsNewOnly;
 
         /// <summary>The freeflow game is chosen: it needs no options.</summary>
         public bool IsFreeflow => _freeflow;
@@ -155,6 +186,14 @@ namespace ExamCards.UI
             SetCount(current.IsFreeflow ? _count : current.Count);
             SetMode(current.Mode);
             _freeflow = current.IsFreeflow;
+            // New-only counts drop with every question learned since they were loaded: load them afresh.
+            foreach (var key in _optionsByKind.Keys.Where(key => key.NewOnly).ToList())
+                _optionsByKind.Remove(key);
+            // Freeflow has none: a board chosen from it keeps the last choice, and so does one started without a
+            // player id, which couldn't be new only.
+            if (!current.IsFreeflow && _canLearn)
+                _newOnly = current.NewOnly;
+            ShowNewOnly();
             ShowKind(current.Kind);
             _overlay.RemoveFromClassList(HiddenClass);
             Render();
@@ -196,10 +235,10 @@ namespace ExamCards.UI
         }
 
         /// <summary>Keeps <paramref name="kind"/>'s options, and shows them when that exam is the one shown.</summary>
-        public void ShowOptions(ExamKind kind, BoardOptions options)
+        public void ShowOptions(ExamKind kind, bool newOnly, BoardOptions options)
         {
-            _optionsByKind[kind] = options;
-            if (kind != _kind)
+            _optionsByKind[(kind, newOnly)] = options;
+            if (kind != _kind || newOnly != IsNewOnly)
                 return;
             _options = options;
             _canRetry = false;
@@ -232,6 +271,50 @@ namespace ExamCards.UI
         /// <summary>Switches between the classic game and exploration (T).</summary>
         public void ToggleMode() => SetMode(_mode == BoardMode.Classic ? BoardMode.Explore : BoardMode.Classic);
 
+        /// <summary>Switches between every question and only the ones not learned yet (L).</summary>
+        public void ToggleNewOnly() => SetNewOnly(!_newOnly);
+
+        void SetNewOnly(bool newOnly)
+        {
+            if (newOnly == _newOnly || _freeflow || !_canLearn)
+                return;
+            _newOnly = newOnly;
+            ShowNewOnly();
+            ShowKind(_kind);
+            _canRetry = false;
+            Render();
+            KindChanged?.Invoke();
+        }
+
+        /// <summary>
+        /// Whether the service keeps learned questions. Without (no player id), the questions chips are hidden and
+        /// every board is of all questions; the choice shown before is kept while the modal is.
+        /// </summary>
+        public void SetCanLearn(bool canLearn)
+        {
+            if (canLearn == _canLearn)
+                return;
+            _canLearn = canLearn;
+            ShowNewOnly();
+            ShowKind(_kind);
+            if (IsOpen)
+                Render();
+        }
+
+        /// <summary>The questions shown and started are only the ones the player hasn't learned.</summary>
+        bool IsNewOnly => _newOnly && _canLearn;
+
+        /// <summary>What the list says while the shown exam's options load.</summary>
+        public string LoadingText => IsNewOnly
+            ? "Counting the " + ExamKinds.Label(_kind).ToLowerInvariant() + " questions you haven't learned\u2026"
+            : "Loading the " + ExamKinds.Label(_kind).ToLowerInvariant() + " exam's lists\u2026";
+
+        void ShowNewOnly()
+        {
+            for (var i = 0; i < _newOnlyChips.Count; i++)
+                _newOnlyChips[i].EnableInClassList(ActiveChipClass, (i == 1) == IsNewOnly);
+        }
+
         /// <summary>Goes from the architect exam to the developer exam to freeflow, and round again (E).</summary>
         public void ToggleKind()
         {
@@ -263,8 +346,6 @@ namespace ExamCards.UI
             _preferredValue = null;
             _canRetry = false;
             Render();
-            if (!HasOptions)
-                ShowLoading("Loading the " + ExamKinds.Label(kind).ToLowerInvariant() + " exam's lists\u2026");
             KindChanged?.Invoke();
         }
 
@@ -272,7 +353,7 @@ namespace ExamCards.UI
         void ShowKind(ExamKind kind)
         {
             _kind = kind;
-            _options = _optionsByKind.TryGetValue(kind, out var options) ? options : null;
+            _options = _optionsByKind.TryGetValue((kind, IsNewOnly), out var options) ? options : null;
             for (var i = 0; i < _kindChips.Count; i++)
                 _kindChips[i].EnableInClassList(ActiveChipClass, !_freeflow && Kinds[i] == kind);
             _freeflowChip.EnableInClassList(ActiveChipClass, _freeflow);
@@ -310,6 +391,8 @@ namespace ExamCards.UI
             _list.EnableInClassList(HiddenClass, _freeflow);
             _countsRow.EnableInClassList(HiddenClass, _freeflow);
             _countsLabel.EnableInClassList(HiddenClass, _freeflow);
+            _newOnlyRow.EnableInClassList(HiddenClass, _freeflow || !_canLearn);
+            _newOnlyLabel.EnableInClassList(HiddenClass, _freeflow || !_canLearn);
             if (_freeflow)
             {
                 _rows.Clear();
@@ -353,14 +436,14 @@ namespace ExamCards.UI
                 : options.Length == 0
                     ? $"The server lists no {label}s to choose from."
                     : _filter == BoardFilter.All
-                        ? "Any playable question, at random."
+                        ? IsNewOnly ? "Questions you haven't learned yet, at random." : "Any playable question, at random."
                         : $"Choose a {label}. Crates show the problem as their colour.";
             _startButton.text = retry ? RetryText : StartText;
-            _startButton.SetEnabled(retry || options.Length > 0);
 
             var preferred = _preferredValue == null ? -1 : _rows.FindIndex(r => r.Option.Value == _preferredValue);
             _selected = -1;
             Select(preferred >= 0 ? preferred : 0);
+            UpdateStart();
             _list.scrollOffset = UnityEngine.Vector2.zero;
         }
 
@@ -377,6 +460,7 @@ namespace ExamCards.UI
                 _rows[_selected].Row.RemoveFromClassList(SelectedClass);
             _selected = index >= 0 && index < _rows.Count ? index : -1;
             _selectedByPlayer = byPlayer && _selected >= 0;
+            UpdateStart();
             if (_selected < 0)
                 return;
             var row = _rows[_selected].Row;
@@ -391,6 +475,20 @@ namespace ExamCards.UI
             });
         }
 
+        /// <summary>
+        /// Start works with a row to start from; on new only, not one whose questions are all learned (it would start
+        /// an empty board). Retry always works.
+        /// </summary>
+        void UpdateStart()
+        {
+            if (_freeflow || _options == null)
+                return;
+            _startButton.SetEnabled(IsRetry || CanStartSelected);
+        }
+
+        bool CanStartSelected => _selected >= 0 && _selected < _rows.Count
+            && (!IsNewOnly || _rows[_selected].Option.Count != 0);
+
         void OnStartClicked()
         {
             if (IsRetry)
@@ -403,12 +501,12 @@ namespace ExamCards.UI
                 StartRequested?.Invoke(BoardRequest.Freeflow(_mode));
                 return;
             }
-            if (_selected < 0 || _selected >= _rows.Count)
+            if (!CanStartSelected)
                 return;
             var option = _rows[_selected].Option;
             StartRequested?.Invoke(option.Filter == BoardFilter.All
-                ? BoardRequest.All(_count, _mode, _kind)
-                : option.ToRequest(_count, _mode, _kind));
+                ? BoardRequest.All(_count, _mode, _kind, IsNewOnly)
+                : option.ToRequest(_count, _mode, _kind, IsNewOnly));
         }
 
         void OnOverlayClicked(ClickEvent evt)

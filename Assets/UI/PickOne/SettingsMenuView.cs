@@ -4,7 +4,8 @@ using UnityEngine.UIElements;
 namespace ExamCards.UI
 {
     /// <summary>
-    /// The settings dropdown under the header: the font size steps and a row that opens the server modal.
+    /// The settings dropdown under the header: the font size steps and rows that open the server modal and the
+    /// learned questions modal.
     /// A click outside the panel closes it. <see cref="PickOneScreen"/> applies the chosen step.
     /// </summary>
     sealed class SettingsMenuView
@@ -14,6 +15,7 @@ namespace ExamCards.UI
 
         readonly VisualElement _menu;
         readonly VisualElement _serverRow;
+        readonly VisualElement _learnedRow;
         readonly VisualElement[] _stepButtons;
         readonly EventCallback<ClickEvent>[] _stepHandlers;
 
@@ -21,6 +23,7 @@ namespace ExamCards.UI
         {
             _menu = root.Q("settingsMenu");
             _serverRow = root.Q("settingsServerRow");
+            _learnedRow = root.Q("settingsLearnedRow");
             _stepButtons = new[]
             {
                 root.Q("fontStepDefault"),
@@ -30,6 +33,7 @@ namespace ExamCards.UI
 
             _menu.RegisterCallback<ClickEvent>(OnMenuClicked);
             _serverRow.RegisterCallback<ClickEvent>(OnServerClicked);
+            _learnedRow.RegisterCallback<ClickEvent>(OnLearnedClicked);
             _stepHandlers = new EventCallback<ClickEvent>[_stepButtons.Length];
             for (var i = 0; i < _stepButtons.Length; i++)
             {
@@ -43,6 +47,8 @@ namespace ExamCards.UI
 
         public event Action ServerRequested;
 
+        public event Action LearnedRequested;
+
         public event Action CloseRequested;
 
         public bool IsOpen => !_menu.ClassListContains(HiddenClass);
@@ -51,6 +57,7 @@ namespace ExamCards.UI
         {
             _menu.UnregisterCallback<ClickEvent>(OnMenuClicked);
             _serverRow.UnregisterCallback<ClickEvent>(OnServerClicked);
+            _learnedRow.UnregisterCallback<ClickEvent>(OnLearnedClicked);
             for (var i = 0; i < _stepButtons.Length; i++)
                 _stepButtons[i].UnregisterCallback(_stepHandlers[i]);
         }
@@ -78,5 +85,7 @@ namespace ExamCards.UI
         }
 
         void OnServerClicked(ClickEvent evt) => ServerRequested?.Invoke();
+
+        void OnLearnedClicked(ClickEvent evt) => LearnedRequested?.Invoke();
     }
 }
