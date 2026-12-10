@@ -297,7 +297,10 @@ namespace ExamCards.Exam.Api
         public string icon;
     }
 
-    /// <summary>One answer as a tool: its text, what it proposes in a few words, and the cast it is made of.</summary>
+    /// <summary>
+    /// One answer as a tool: its text, what it proposes in a few words, the cast it is made of and the steps it
+    /// performs (drawn key-free; empty lists without).
+    /// </summary>
     [Serializable]
     public sealed class GameToolDto
     {
@@ -306,6 +309,7 @@ namespace ExamCards.Exam.Api
         public string label;
         public string icon;
         public string[] components;
+        public GameFlowDto steps;
     }
 
     /// <summary>A flow chart, flat and null-free; every list is empty when the question has none.</summary>

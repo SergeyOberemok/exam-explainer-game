@@ -112,6 +112,9 @@ namespace ExamCards.UI
         /// <summary>Which map the modal shows; set when it opens and by its tabs.</summary>
         FlowMapKind _mapKind;
 
+        /// <summary>The answer whose steps the modal shows while <see cref="_mapKind"/> is <see cref="FlowMapKind.Answer"/>.</summary>
+        int _mapAnswer = -1;
+
         Label _categoryLabel;
         VisualElement _chapterChip;
         VisualElement _devIdChip;
@@ -869,6 +872,7 @@ namespace ExamCards.UI
                     question.Tools[i].Label);
                 _cards[i].BindIcon(question.IconForAnswer(i));
                 _cards[i].BindEntities(question.ToolComponents(i));
+                _cards[i].BindSteps(!question.Tools[i].Steps.IsEmpty);
                 // A multi-select pick before the score, or a card tried while exploring, shows a held-back outcome.
                 _cards[i].BindResolution(_session.ShownOutcome(i), _session.IsExploring);
                 _cards[i].SetState(GetCardState(i), FlipDelayMs(i));
@@ -1037,6 +1041,7 @@ namespace ExamCards.UI
                 last.Selected -= OnCardSelected;
                 last.ExpandRequested -= OnCardExpandRequested;
                 last.InfoRequested -= OpenAnswerInfo;
+                last.StepsRequested -= OpenAnswerMap;
                 last.Root.RemoveFromHierarchy();
                 _cards.RemoveAt(_cards.Count - 1);
             }
@@ -1051,6 +1056,7 @@ namespace ExamCards.UI
                 view.Selected += OnCardSelected;
                 view.ExpandRequested += OnCardExpandRequested;
                 view.InfoRequested += OpenAnswerInfo;
+                view.StepsRequested += OpenAnswerMap;
                 _cards.Add(view);
             }
         }
@@ -1540,6 +1546,9 @@ namespace ExamCards.UI
                 return false;
             if (kind == FlowMapKind.Question)
                 return !question.Flow.IsEmpty;
+            // An answer's steps don't judge it, so they show whenever they exist.
+            if (kind == FlowMapKind.Answer)
+                return _mapAnswer >= 0 && _mapAnswer < question.Tools.Count && !question.Tools[_mapAnswer].Steps.IsEmpty;
             return _session.IsRevealed && _session.CurrentReview?.Resolution?.Flow.IsEmpty == false;
         }
 
@@ -1560,11 +1569,31 @@ namespace ExamCards.UI
             RefreshMap();
         }
 
+        /// <summary>
+        /// The info button of an unanswered card: the map modal shows that answer's steps, which don't judge it,
+        /// so they can show before answering.
+        /// </summary>
+        void OpenAnswerMap(int index)
+        {
+            if (_session is not { IsFinished: false, Current: not null })
+                return;
+            _mapAnswer = index;
+            if (!HasMap(FlowMapKind.Answer))
+                return;
+            // Like the question's map, it stands in for the question, so the question shows whole.
+            if (_typing.IsPlaying)
+                _typing.Complete();
+            _mapKind = FlowMapKind.Answer;
+            _map.Open();
+            RefreshMap();
+        }
+
         void CloseMap() => _map?.Close();
 
+        /// <summary>Switches between the question's map and the resolution; an answer's steps have no tabs.</summary>
         void ShowMapKind(FlowMapKind kind)
         {
-            if (!_map.IsOpen || !HasMap(kind))
+            if (!_map.IsOpen || _mapKind == FlowMapKind.Answer || !HasMap(kind))
                 return;
             _mapKind = kind;
             RefreshMap();
@@ -1594,7 +1623,12 @@ namespace ExamCards.UI
 
             FlowMapModel model;
             string key;
-            if (_mapKind == FlowMapKind.Resolution)
+            if (_mapKind == FlowMapKind.Answer)
+            {
+                model = FlowMapModel.ForAnswer(question, _mapAnswer);
+                key = $"{question.Id}|answer|{_mapAnswer}";
+            }
+            else if (_mapKind == FlowMapKind.Resolution)
             {
                 model = FlowMapModel.ForResolution(question, _session.CurrentReview);
                 key = $"{question.Id}|resolution";
@@ -1607,6 +1641,7 @@ namespace ExamCards.UI
                 key = $"{question.Id}|question|{eliminated}";
             }
             _map.SetTabs(HasMap(FlowMapKind.Resolution) && HasMap(FlowMapKind.Question), _mapKind);
+            _map.SetTitle(_mapKind == FlowMapKind.Answer ? $"Answer {(char)('A' + _mapAnswer)}" : "Map");
             _map.Bind(model, key);
         }
 

@@ -220,7 +220,7 @@
                     <ui:VisualElement class="box map__panel">
                         <ec:GradientElement class="map__strip" start-color="#FFDEAD" mid-color="#A83223" end-color="#FFDEAD" picking-mode="Ignore" />
                         <ui:VisualElement class="map__header">
-                            <ui:Label text="Map" class="map__title" />
+                            <ui:Label name="mapTitle" text="Map" class="map__title" />
                             <ui:VisualElement name="mapTabs" class="map__tabs is-hidden">
                                 <ui:VisualElement name="mapQuestionTab" class="chip chip--raised map__tab">
                                     <ui:Label text="[←] QUESTION" class="chip__text" picking-mode="Ignore" />

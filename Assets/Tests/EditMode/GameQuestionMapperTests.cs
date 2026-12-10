@@ -36,7 +36,17 @@ namespace ExamCards.Exam.Tests
                 ""tools"": [
                     { ""index"": 2, ""text"": ""C"", ""label"": ""Third"", ""icon"": """", ""components"": [] },
                     { ""index"": 0, ""text"": ""A"", ""label"": "" First "", ""icon"": ""Not A Key"", ""components"": [""e1""] },
-                    { ""index"": 1, ""text"": ""B"", ""label"": ""Second"", ""icon"": ""cache"", ""components"": [""e2"", ""ghost""] },
+                    { ""index"": 1, ""text"": ""B"", ""label"": ""Second"", ""icon"": ""cache"", ""components"": [""e2"", ""ghost""],
+                      ""steps"": { ""primary"": ""process_flow"", ""secondary"": [], ""reason"": """", ""trigger"": "" The app starts. "",
+                        ""nodes"": [
+                            { ""id"": ""s1"", ""type"": ""start"", ""label"": "" Open the app "", ""entity_ids"": [""e1"", ""ghost""], ""icon"": ""run"", ""condition_id"": """", ""source_status"": ""explicit"", ""is_question"": false, ""added"": false },
+                            { ""id"": ""s2"", ""type"": ""process"", ""label"": ""Read the cache"", ""entity_ids"": [""e2""], ""icon"": ""Not A Key"", ""condition_id"": """", ""source_status"": ""inferred"", ""is_question"": false, ""added"": false },
+                            { ""id"": ""s3"", ""type"": ""teleport"", ""label"": ""Dropped"", ""entity_ids"": [], ""icon"": """", ""condition_id"": """", ""source_status"": ""explicit"", ""is_question"": false, ""added"": false }
+                        ],
+                        ""edges"": [
+                            { ""source"": ""s1"", ""target"": ""s2"", ""type"": ""yes"", ""label"": """", ""source_status"": ""explicit"", ""added"": false },
+                            { ""source"": ""s2"", ""target"": ""s3"", ""type"": ""next"", ""label"": """", ""source_status"": ""explicit"", ""added"": false }
+                        ] } },
                     { ""index"": 3, ""text"": ""D"", ""label"": """", ""icon"": """", ""components"": [] }
                 ],
                 ""map"": { ""primary"": """", ""secondary"": [], ""reason"": """", ""trigger"": """", ""nodes"": [], ""edges"": [] }
@@ -128,6 +138,27 @@ namespace ExamCards.Exam.Tests
             CollectionAssert.AreEqual(new[] { 0, 1, 2, 3 }, question.Tools.Select(t => t.Index));
             Assert.AreEqual("First", question.Tools[0].Label);
             Assert.AreEqual("q0", questions[1].Id);
+        }
+
+        [Test]
+        public void BuildQuestions_MapsEachToolsSteps_Leniently()
+        {
+            var question = First();
+
+            var steps = question.Tools[1].Steps;
+            Assert.AreEqual("The app starts.", steps.Trigger);
+            // The node of an unknown type is dropped, and with it the edge to it; so is a ref that names no member.
+            CollectionAssert.AreEqual(new[] { "s1", "s2" }, steps.Nodes.Select(node => node.Id));
+            Assert.AreEqual("Open the app", steps.Nodes[0].Label);
+            CollectionAssert.AreEqual(new[] { "e1" }, steps.Nodes[0].EntityRefs);
+            Assert.AreEqual("run", steps.Nodes[0].Icon);
+            Assert.IsNull(steps.Nodes[1].Icon);
+            Assert.AreEqual(FlowStatus.Inferred, steps.Nodes[1].Status);
+            Assert.AreEqual(1, steps.Edges.Count);
+            Assert.AreEqual(FlowEdgeType.Yes, steps.Edges[0].Type);
+            // A tool without steps (an older backend) or with empty lists has none.
+            Assert.IsTrue(question.Tools[0].Steps.IsEmpty);
+            Assert.IsTrue(GameQuestionMapper.BuildQuestions(ParseRound())[1].Tools[0].Steps.IsEmpty);
         }
 
         [Test]

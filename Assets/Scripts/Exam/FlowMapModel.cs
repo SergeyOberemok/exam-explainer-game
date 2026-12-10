@@ -12,6 +12,9 @@ namespace ExamCards.Exam
 
         /// <summary>After answering: the flow continued with the correct steps.</summary>
         Resolution,
+
+        /// <summary>One answer's own steps, drawn without judging them, so it can show before answering.</summary>
+        Answer,
     }
 
     public enum MapEdgeStyle
@@ -92,7 +95,7 @@ namespace ExamCards.Exam
             if (flow == null || flow.IsEmpty)
                 return Empty(FlowMapKind.Question);
 
-            var nodes = flow.Nodes.Select(node => ToMapNode(node, question, sceneOnly: true)).ToList();
+            var nodes = flow.Nodes.Select(node => ToMapNode(node, question, member => member.InScene)).ToList();
             var edges = flow.Edges.Select(ToMapEdge).ToList();
 
             // Mermaid draws the answers off the decision (n6 -.-> opt0…); the flow itself doesn't list them.
@@ -138,16 +141,42 @@ namespace ExamCards.Exam
             {
                 Kind = FlowMapKind.Resolution,
                 Caption = string.IsNullOrEmpty(resolution.Rule) ? flow.Trigger : resolution.Rule,
-                Nodes = flow.Nodes.Select(node => ToMapNode(node, question, sceneOnly: false)).ToList(),
+                Nodes = flow.Nodes.Select(node => ToMapNode(node, question, null)).ToList(),
                 Edges = flow.Edges.Select(ToMapEdge).ToList(),
             };
         }
 
-        static MapNode ToMapNode(FlowNode node, Question question, bool sceneOnly)
+        /// <summary>
+        /// One answer's steps (<see cref="AnswerTool.Steps"/>), which are drawn without judging the answer, so the
+        /// map can show before answering. Its boxes show the scene's cast and the members this answer is made of
+        /// (its card shows them already), never a member only another answer names.
+        /// </summary>
+        public static FlowMapModel ForAnswer(Question question, int index)
+        {
+            if (question == null || index < 0 || index >= question.Tools.Count)
+                return Empty(FlowMapKind.Answer);
+            var tool = question.Tools[index];
+            var flow = tool.Steps;
+            if (flow == null || flow.IsEmpty)
+                return Empty(FlowMapKind.Answer);
+
+            var own = new HashSet<string>(question.ToolCast(index).Select(member => member.Ref));
+            return new FlowMapModel
+            {
+                Kind = FlowMapKind.Answer,
+                Caption = !string.IsNullOrEmpty(flow.Trigger) ? flow.Trigger
+                    : !string.IsNullOrWhiteSpace(tool.Label) ? tool.Label : string.Empty,
+                Nodes = flow.Nodes.Select(node => ToMapNode(node, question, member => member.InScene || own.Contains(member.Ref))).ToList(),
+                Edges = flow.Edges.Select(ToMapEdge).ToList(),
+            };
+        }
+
+        /// <param name="keep">Which cast members a box may show; null shows them all.</param>
+        static MapNode ToMapNode(FlowNode node, Question question, Func<CastMember, bool> keep)
         {
             var cast = question.CastFor(node.EntityRefs);
-            if (sceneOnly)
-                cast = cast.Where(member => member.InScene).ToArray();
+            if (keep != null)
+                cast = cast.Where(keep).ToArray();
             return new MapNode
             {
                 Id = node.Id,

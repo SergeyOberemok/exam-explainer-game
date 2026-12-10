@@ -34,6 +34,7 @@ namespace ExamCards.UI
         readonly VisualElement _tabs;
         readonly VisualElement _questionTab;
         readonly VisualElement _resolutionTab;
+        readonly Label _title;
         readonly Label _caption;
         readonly Label _empty;
         readonly Label _hint;
@@ -57,6 +58,7 @@ namespace ExamCards.UI
             _tabs = root.Q("mapTabs");
             _questionTab = root.Q("mapQuestionTab");
             _resolutionTab = root.Q("mapResolutionTab");
+            _title = root.Q<Label>("mapTitle");
             _caption = root.Q<Label>("mapCaption");
             _empty = root.Q<Label>("mapEmpty");
             _hint = root.Q<Label>("mapHint");
@@ -111,14 +113,21 @@ namespace ExamCards.UI
             _model = null;
         }
 
-        /// <summary>The tabs show only once both maps exist, that is, after answering a resolved question.</summary>
+        /// <summary>
+        /// The tabs show only once both maps exist, that is, after answering a resolved question, and never over
+        /// an answer's steps.
+        /// </summary>
         public void SetTabs(bool hasResolution, FlowMapKind active)
         {
+            hasResolution &= active != FlowMapKind.Answer;
             _tabs.EnableInClassList(IsHiddenClass, !hasResolution);
             _hint.text = hasResolution ? "[M] or [Esc] Close   ·   [←] [→] Switch map" : "[M] or [Esc] Close";
             _questionTab.EnableInClassList(ActiveTabClass, active == FlowMapKind.Question);
             _resolutionTab.EnableInClassList(ActiveTabClass, active == FlowMapKind.Resolution);
         }
+
+        /// <summary>The modal's title: "Map", or which answer's steps it shows.</summary>
+        public void SetTitle(string title) => _title.text = title;
 
         /// <param name="key">What the model shows; the same key again keeps the boxes already laid out.</param>
         public void Bind(FlowMapModel model, string key)

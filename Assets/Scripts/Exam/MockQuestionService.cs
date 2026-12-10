@@ -182,6 +182,13 @@ namespace ExamCards.Exam
         static AnswerTool Tool(int index, string text, string label, string icon, params string[] components) =>
             new AnswerTool { Index = index, Text = text, Label = label, Icon = icon, ComponentRefs = components };
 
+        /// <summary>Gives a tool the steps applying it takes, drawn without judging it, as the backend does.</summary>
+        static AnswerTool WithSteps(AnswerTool tool, FlowNode[] nodes, FlowEdge[] edges)
+        {
+            tool.Steps = new DecisionFlow { Primary = "process_flow", Nodes = nodes, Edges = edges };
+            return tool;
+        }
+
         static AnswerOutcome Outcome(int index, bool correct, AnswerImpact impact, string consequence, string reason,
             string misconception = "", string[] meets = null, string[] gaps = null, PlayoutBeat[] beats = null,
             string finding = "", string nextMove = "") =>
@@ -343,10 +350,41 @@ namespace ExamCards.Exam
                     },
                     Tools = new[]
                     {
-                        Tool(0, "400 Bad Request", "Blame the request's format", "send", "e4"),
-                        Tool(1, "401 Unauthorized", "Ask for valid credentials", "permission", "e5", "e3"),
-                        Tool(2, "403 Forbidden", "Refuse the known identity", "policy", "e6"),
-                        Tool(3, "404 Not Found", "Say the resource is missing", "web", "e2"),
+                        // Each answer's steps say what it does, never whether it works.
+                        WithSteps(Tool(0, "400 Bad Request", "Blame the request's format", "send", "e4"),
+                            new[]
+                            {
+                                Node("s1", FlowNodeType.Start, "Expired token arrives", refs: new[] { "e3", "e4" }),
+                                Node("s2", FlowNodeType.Process, "Answer 400 Bad Request", refs: new[] { "e2" }),
+                                Node("s3", FlowNodeType.End, "The client reads the request as malformed", refs: new[] { "e4" }),
+                            },
+                            new[] { Edge("s1", "s2"), Edge("s2", "s3") }),
+                        WithSteps(Tool(1, "401 Unauthorized", "Ask for valid credentials", "permission", "e5", "e3"),
+                            new[]
+                            {
+                                Node("s1", FlowNodeType.Start, "Expired token arrives", refs: new[] { "e3" }),
+                                Node("s2", FlowNodeType.Process, "Answer 401 Unauthorized", refs: new[] { "e2" }),
+                                Node("s3", FlowNodeType.Decision, "Does the client handle 401?", refs: new[] { "e2" }),
+                                Node("s4", FlowNodeType.Output, "The client asks for credentials", refs: new[] { "e5" }),
+                                Node("s5", FlowNodeType.End, "The client shows the error", refs: new[] { "e1" }),
+                            },
+                            new[] { Edge("s1", "s2"), Edge("s2", "s3"), Edge("s3", "s4", label: "yes"), Edge("s3", "s5", label: "no") }),
+                        WithSteps(Tool(2, "403 Forbidden", "Refuse the known identity", "policy", "e6"),
+                            new[]
+                            {
+                                Node("s1", FlowNodeType.Start, "Expired token arrives", refs: new[] { "e3" }),
+                                Node("s2", FlowNodeType.Process, "Answer 403 Forbidden", refs: new[] { "e2", "e6" }),
+                                Node("s3", FlowNodeType.End, "The client reads the identity as refused", refs: new[] { "e1" }),
+                            },
+                            new[] { Edge("s1", "s2"), Edge("s2", "s3") }),
+                        WithSteps(Tool(3, "404 Not Found", "Say the resource is missing", "web", "e2"),
+                            new[]
+                            {
+                                Node("s1", FlowNodeType.Start, "Expired token arrives", refs: new[] { "e3" }),
+                                Node("s2", FlowNodeType.Process, "Answer 404 Not Found", refs: new[] { "e2" }),
+                                Node("s3", FlowNodeType.End, "The client reads the page as gone", refs: new[] { "e1" }),
+                            },
+                            new[] { Edge("s1", "s2"), Edge("s2", "s3") }),
                     },
                     Flow = new DecisionFlow
                     {

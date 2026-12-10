@@ -277,6 +277,8 @@ namespace ExamCards.Exam.Api
                 Label = tool.label?.Trim() ?? string.Empty,
                 Icon = EntityIconResolver.CleanKey(tool.icon),
                 ComponentRefs = KnownRefs(tool.components, refs),
+                // Like the map, the steps only describe an answer: bad pieces are dropped, a missing flow is empty.
+                Steps = ToFlow(tool.steps, refs),
             }).ToArray();
         }
 

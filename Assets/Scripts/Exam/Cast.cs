@@ -88,5 +88,11 @@ namespace ExamCards.Exam
 
         /// <summary>The <see cref="CastMember.Ref"/>s the answer is made of.</summary>
         public IReadOnlyList<string> ComponentRefs { get; set; } = Array.Empty<string>();
+
+        /// <summary>
+        /// The steps applying the answer takes, drawn as a small flow without judging it (so it doesn't give the
+        /// key away); <see cref="DecisionFlow.Empty"/> when the backend has none.
+        /// </summary>
+        public DecisionFlow Steps { get; set; } = DecisionFlow.Empty;
     }
 }

@@ -142,6 +142,67 @@ namespace ExamCards.Exam.Tests
             Assert.IsTrue(FlowMapModel.ForResolution(MakeQuestion(), null).IsEmpty);
         }
 
+        /// <summary>The question with steps for answer 2, which name the scene, its own Session ID and answer 0's member.</summary>
+        static Question MakeQuestionWithSteps()
+        {
+            var question = MakeQuestion();
+            question.Cast = question.Cast.Append(new CastMember { Ref = "e8", Name = "Memory File", InScene = false }).ToArray();
+            question.Tools[0].ComponentRefs = new[] { "e8" };
+            var resume = Node("s2", FlowNodeType.Process, "e3", "e7", "e8");
+            resume.Icon = "session";
+            question.Tools[2].Steps = new DecisionFlow
+            {
+                Nodes = new[] { Node("s1", FlowNodeType.Start, "e1"), resume, Node("s3", FlowNodeType.End) },
+                Edges = new[] { Edge("s1", "s2"), Edge("s2", "s3", FlowStatus.Inferred, type: FlowEdgeType.Yes) },
+            };
+            return question;
+        }
+
+        [Test]
+        public void ForAnswer_IsTheToolsSteps_CaptionedByItsLabel()
+        {
+            var model = FlowMapModel.ForAnswer(MakeQuestionWithSteps(), 2);
+
+            Assert.AreEqual(FlowMapKind.Answer, model.Kind);
+            Assert.AreEqual("Resume by ID", model.Caption);
+            CollectionAssert.AreEqual(new[] { "s1", "s2", "s3" }, model.Nodes.Select(node => node.Id));
+            Assert.IsFalse(model.Nodes.Any(node => node.IsAnswer || node.IsQuestion));
+            Assert.AreEqual("session", model.Nodes[1].Icon);
+            Assert.AreEqual(MapEdgeStyle.Normal, model.Edges[0].Style);
+            Assert.AreEqual(MapEdgeStyle.Inferred, model.Edges[1].Style);
+            Assert.AreEqual("yes", model.Edges[1].Label);
+        }
+
+        [Test]
+        public void ForAnswer_PrefersTheStepsTrigger_AsCaption()
+        {
+            var question = MakeQuestionWithSteps();
+            question.Tools[2].Steps.Trigger = "The second job starts.";
+
+            Assert.AreEqual("The second job starts.", FlowMapModel.ForAnswer(question, 2).Caption);
+        }
+
+        [Test]
+        public void ForAnswer_ShowsTheSceneAndItsOwnCast_NeverAnotherAnswersMember()
+        {
+            var model = FlowMapModel.ForAnswer(MakeQuestionWithSteps(), 2);
+
+            // e7 is this answer's own member; e8 is named only by answer 0.
+            CollectionAssert.AreEqual(new[] { "e3", "e7" }, model.Nodes[1].Cast.Select(member => member.Ref));
+        }
+
+        [Test]
+        public void ForAnswer_WithoutSteps_OrOutOfRange_IsEmpty()
+        {
+            var question = MakeQuestionWithSteps();
+
+            Assert.IsTrue(FlowMapModel.ForAnswer(question, 0).IsEmpty);
+            Assert.IsTrue(FlowMapModel.ForAnswer(question, -1).IsEmpty);
+            Assert.IsTrue(FlowMapModel.ForAnswer(question, 3).IsEmpty);
+            Assert.IsTrue(FlowMapModel.ForAnswer(null, 0).IsEmpty);
+            Assert.AreEqual(FlowMapKind.Answer, FlowMapModel.ForAnswer(question, 0).Kind);
+        }
+
         [Test]
         public void MockMaps_LayOutWithoutOverlaps_AndHideTheAnswerOnlyCast()
         {
@@ -149,7 +210,9 @@ namespace ExamCards.Exam.Tests
             var question = round.Questions.Single(q => q.Id == "q1");
             var review = round.SubmitAnswerAsync(question.Id, 1).GetAwaiter().GetResult();
 
-            foreach (var model in new[] { FlowMapModel.ForQuestion(question), FlowMapModel.ForResolution(question, review) })
+            var models = new[] { FlowMapModel.ForQuestion(question), FlowMapModel.ForResolution(question, review) }
+                .Concat(question.Tools.Select(tool => FlowMapModel.ForAnswer(question, tool.Index)));
+            foreach (var model in models)
             {
                 Assert.IsFalse(model.IsEmpty, model.Kind.ToString());
                 var layout = model.Layout(
@@ -175,6 +238,10 @@ namespace ExamCards.Exam.Tests
             // "Log In" (e5) is named only by the correct answer: on the resolution's map, never on the question's.
             Assert.IsFalse(FlowMapModel.ForQuestion(question).Nodes.SelectMany(n => n.Cast).Any(m => m.Ref == "e5"));
             Assert.IsTrue(FlowMapModel.ForResolution(question, review).Nodes.SelectMany(n => n.Cast).Any(m => m.Ref == "e5"));
+            // ...and on its own steps, which the card already shows, but on no other answer's.
+            Assert.IsTrue(FlowMapModel.ForAnswer(question, 1).Nodes.SelectMany(n => n.Cast).Any(m => m.Ref == "e5"));
+            foreach (var index in new[] { 0, 2, 3 })
+                Assert.IsFalse(FlowMapModel.ForAnswer(question, index).Nodes.SelectMany(n => n.Cast).Any(m => m.Ref == "e5"));
         }
 
         [Test]
