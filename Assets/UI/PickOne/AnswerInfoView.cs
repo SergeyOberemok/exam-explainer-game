@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using ExamCards.Exam;
 using UnityEngine.UIElements;
 
@@ -7,7 +8,8 @@ namespace ExamCards.UI
     /// <summary>What the answer modal shows for one answer of an answered question.</summary>
     readonly struct AnswerInfo
     {
-        public AnswerInfo(int index, string answerText, AnswerOutcome outcome, string feedback, int met, int total, string misconception)
+        public AnswerInfo(int index, string answerText, AnswerOutcome outcome, string feedback, int met, int total, string misconception,
+            IReadOnlyList<CastMember> components)
         {
             Index = index;
             AnswerText = answerText;
@@ -16,6 +18,7 @@ namespace ExamCards.UI
             Met = met;
             Total = total;
             Misconception = misconception;
+            Components = components;
         }
 
         public int Index { get; }
@@ -29,10 +32,13 @@ namespace ExamCards.UI
 
         /// <summary>Why a wrong answer was tempting; empty for the correct one.</summary>
         public string Misconception { get; }
+
+        /// <summary>The cast members the answer is made of; may be empty.</summary>
+        public IReadOnlyList<CastMember> Components { get; }
     }
 
     /// <summary>
-    /// The answer modal: the full explanation of one answer (its consequences, why, the source's feedback, the
+    /// The answer modal: the full explanation of one answer (its cast, consequences, why, the source's feedback, the
     /// requirements it meets and misses), opened from the info button on its card. It reuses the criteria
     /// modal's frame. <see cref="PickOneScreen"/> decides what to bind.
     /// </summary>
@@ -92,6 +98,7 @@ namespace ExamCards.UI
 
             _body.Clear();
             AddSection("ANSWER", info.AnswerText, "answer-info__text--strong");
+            AddComponents(info.Components);
             AddConsequences(outcome);
             AddSection("WHY", outcome?.Reason);
             AddSection("EXPLANATION", info.Feedback);
@@ -110,6 +117,17 @@ namespace ExamCards.UI
             if (string.IsNullOrWhiteSpace(text))
                 return;
             NewSection(label).Add(NewText(text, textClass));
+        }
+
+        /// <summary>The answer's cast, each with its icon and name.</summary>
+        void AddComponents(IReadOnlyList<CastMember> components)
+        {
+            if (components == null || components.Count == 0)
+                return;
+            var chips = new VisualElement();
+            chips.AddToClassList("answer-info__entities");
+            new EntityStripView(chips, compact: false, maxShown: components.Count).Bind(components);
+            NewSection("COMPONENTS").Add(chips);
         }
 
         /// <summary>

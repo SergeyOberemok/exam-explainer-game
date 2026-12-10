@@ -1711,7 +1711,8 @@ namespace ExamCards.UI
                     feedback,
                     resolution?.MetCount(_infoIndex) ?? 0,
                     total,
-                    review.MisconceptionFor(_infoIndex)),
+                    review.MisconceptionFor(_infoIndex),
+                    question.ToolComponents(_infoIndex)),
                 keepScroll);
         }
 

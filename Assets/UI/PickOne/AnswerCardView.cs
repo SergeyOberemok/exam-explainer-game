@@ -21,6 +21,7 @@ namespace ExamCards.UI
     /// <summary>
     /// Binds one AnswerCard.uxml instance to one answer. The front shows the answer, its icon and cast; once
     /// answered the card flips to its back, which shows what the answer leads to, and a click flips it again.
+    /// Once its info button shows, the cast chips are in the answer modal instead.
     /// In a compact row (<c>cards-row--compact</c>, while the question has the room) the card shows only its
     /// letter, icon and what it proposes, and a click asks for room (<see cref="ExpandRequested"/>) instead.
     /// </summary>
@@ -38,6 +39,7 @@ namespace ExamCards.UI
         const string FlipOutClass = "answer-card--flip-out";
         const string BackClass = "answer-card--back";
         const string CompactRowClass = "cards-row--compact";
+        const string ExplainedClass = "answer-card--explained";
 
         /// <summary>Half a flip: the time the card takes to squash to its edge (the USS transition-duration).</summary>
         const long FlipHalfMs = 140;
@@ -84,7 +86,8 @@ namespace ExamCards.UI
             _back = root.Q("cardBack");
             _selectLabel = root.Q<Label>("selectLabel");
             _icon = root.Q("cardIcon");
-            _entities = new EntityStripView(root.Q("cardEntities"), compact: false, maxShown: MaxEntities);
+            _entities = new EntityStripView(root.Q("cardEntities"), compact: false, maxShown: MaxEntities,
+                expandable: true);
 
             root.Q<Button>("selectButton").clicked += () => Selected?.Invoke(Index);
             // Noted before the button sees the press, so the click that answers doesn't also flip the card back.
@@ -339,7 +342,10 @@ namespace ExamCards.UI
             var hasOutcome = _outcome != null;
             // The feedback is the back's fallback; with an outcome it lives in the answer modal.
             _feedbackText.EnableInClassList(HiddenClass, !answered || hasOutcome || string.IsNullOrEmpty(_feedbackText.text));
-            _infoButton.EnableInClassList(HiddenClass, !answered || !HasBack || _playedOut);
+            // With the info button, the cast chips leave the card: the answer modal shows them.
+            var explained = answered && HasBack && !_playedOut;
+            _infoButton.EnableInClassList(HiddenClass, !explained);
+            _card.EnableInClassList(ExplainedClass, explained);
             _outcomeSection.EnableInClassList(HiddenClass, !answered || !hasOutcome);
             _impactChip.EnableInClassList(HiddenClass, !answered || !hasOutcome);
             _consequenceText.EnableInClassList(HiddenClass, string.IsNullOrEmpty(_consequenceText.text));

@@ -1235,6 +1235,11 @@
     margin-bottom: 14px;
 }
 
+.answer-info__entities {
+    flex-direction: row;
+    flex-wrap: wrap;
+}
+
 .answer-info__label {
     margin-bottom: 3px;
     font-size: 12px;
@@ -1356,6 +1361,27 @@
     height: 14px;
 }
 
+/* On an answer card: the icon until clicked, then the name too. Roomy enough to tap. */
+.entity--expandable {
+    padding: 5px;
+}
+
+.entity--expandable > .entity__name {
+    display: none;
+}
+
+.entity--expandable.entity--expanded {
+    padding-right: 8px;
+}
+
+.entity--expandable.entity--expanded > .entity__name {
+    display: flex;
+}
+
+.entity--expandable:hover {
+    border-color: var(--brand);
+}
+
 .entity--actor { background-color: var(--pink); }
 .entity--actor > .entity__icon { -unity-background-image-tint-color: var(--brand); }
 .entity--actor > .entity__name { color: var(--pink-ink); }
@@ -1422,12 +1448,23 @@
 .answer-card--dimmed .hero-icon__image,
 .answer-card--eliminated .hero-icon__image { -unity-background-image-tint-color: var(--muted); }
 
-/* Between the icon and the key chip in a card's header. */
+/* At the right of a card's header, before the impact chip and info button. In a crowded header the chips wrap. */
 .card__entities {
     flex-direction: row;
     flex-wrap: wrap;
-    flex-shrink: 0;
-    margin: 8px 0 4px 0;
+    flex-shrink: 1;
+    justify-content: flex-end;
+    align-items: center;
+}
+
+.card__entities > .entity {
+    flex-shrink: 1;
+    margin: 2px 0 2px 4px;
+}
+
+.card__entities .entity__name {
+    flex-shrink: 1;
+    white-space: normal;
 }
 
 /* ---------- answer cards ---------- */
@@ -1509,8 +1546,10 @@
     scale: 0 1;
 }
 
-/* The back is what the answer leads to; the cast chips describe the option, so they stay on the front. */
-.answer-card--back .card__entities {
+/* The back is what the answer leads to; the cast chips describe the option, so they stay on the front. Once the
+   card has its info button, the answer modal shows them instead. */
+.answer-card--back .card__entities,
+.answer-card--explained .card__entities {
     display: none;
 }
 
@@ -1540,6 +1579,7 @@
 .card__letter {
     width: 28px;
     height: 28px;
+    flex-shrink: 0;
     align-items: center;
     justify-content: center;
     background-color: var(--white);
@@ -1586,6 +1626,14 @@
 .card__header-end {
     flex-direction: row;
     align-items: center;
+    flex-shrink: 1;
+    min-width: 0;
+}
+
+.card__header-end > .card__impact,
+.card__header-end > .card__info {
+    flex-shrink: 0;
+    margin-left: 6px;
 }
 
 .card__info {
