@@ -576,14 +576,18 @@
     color: var(--heading);
 }
 
+/* Wraps, so the heading can shrink and the chips beside it keep their room. */
 .capmap__summary {
     font-size: 12px;
     color: var(--muted);
+    white-space: normal;
 }
 
+/* They keep their width; the heading beside them shrinks and its summary wraps. */
 .capmap__kinds,
 .capmap__zoom {
     flex-direction: row;
+    flex-shrink: 0;
     margin-right: 14px;
 }
 
@@ -598,6 +602,7 @@
 }
 
 .capmap__action {
+    flex-shrink: 0;
     margin-left: 8px;
 }
 
@@ -822,6 +827,239 @@
 
 .capmap__tray-chip {
     margin-left: 4px;
+}
+
+/* ---------- capability map: mastery, layers and the domain panel ---------- */
+
+/* What the player has learned: a bar along the bottom edge of a box, absolute so it changes nothing measured. */
+.capmap__mastery {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 4px;
+    background-color: rgba(42, 23, 15, 0.15);
+}
+
+.capmap__mastery-fill {
+    height: 100%;
+    width: 0;
+    background-color: var(--latin);
+}
+
+.capmap__node--problem.capmap__node--mastered .capmap__problem-count {
+    color: var(--mint-ink);
+    background-color: var(--mint);
+}
+
+/* A domain box's "i": in its padding, top right; it opens the domain panel instead of picking. */
+.capmap__node--domain {
+    width: 190px;
+    padding-left: 20px;
+    padding-right: 20px;
+}
+
+.capmap__info {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: var(--ink);
+    background-color: var(--white);
+    align-items: center;
+    justify-content: center;
+}
+
+.capmap__info:hover {
+    background-color: var(--gold);
+}
+
+.capmap__info-text {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    font-size: 11px;
+    -unity-font-style: bold;
+    color: var(--ink);
+    -unity-text-align: middle-center;
+    padding: 0;
+    margin: 0;
+}
+
+/* Painter2D layers over the branches, under the boxes; CapabilityMapLayerOverlay reads the colours. */
+.capmap__layers {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    --capmap-relation-color: rgba(50, 101, 86, 0.85);
+    --capmap-shared-color: rgba(168, 50, 35, 0.8);
+}
+
+.capmap__canvas--picking .capmap__layers,
+.capmap__canvas--focusing .capmap__layers {
+    opacity: 0.35;
+}
+
+/* Centred on the link's midpoint (its left/top). */
+.capmap__layer-label {
+    position: absolute;
+    translate: -50% -50%;
+    max-width: 180px;
+    padding: 1px 5px;
+    font-size: var(--fs-11);
+    white-space: normal;
+    -unity-text-align: middle-center;
+    background-color: var(--page);
+    border-width: 1px;
+}
+
+.capmap__layer-label--relation {
+    color: var(--latin);
+    border-color: var(--latin);
+}
+
+.capmap__layer-label--shared {
+    color: var(--brand);
+    border-color: var(--brand);
+    -unity-font-style: bold;
+}
+
+/* A layer that names fixes (principles) while play is unsettled: shown, but it does nothing. */
+.capmap__layer-chip--locked {
+    opacity: 0.4;
+}
+
+/* The viewport with what floats over it: the layer chips and the principles list. */
+.capmap__stage {
+    flex-grow: 1;
+}
+
+.capmap__layer-bar {
+    position: absolute;
+    left: 10px;
+    top: 10px;
+    flex-direction: row;
+    align-items: center;
+    padding: 4px 8px;
+    background-color: var(--white);
+    border-width: 2px;
+    border-right-width: 3px;
+    border-bottom-width: 3px;
+    border-color: var(--ink);
+}
+
+.capmap__layer-chips {
+    flex-direction: row;
+}
+
+.capmap__layer-chips > .chip {
+    margin-left: 4px;
+}
+
+/* The principles layer: a list over the map's right side; a row highlights the problems resting on it. */
+.capmap__principles {
+    position: absolute;
+    right: 14px;
+    top: 10px;
+    width: 270px;
+    max-height: 85%;
+    padding: 8px 10px;
+    background-color: var(--white);
+    border-width: 2px;
+    border-right-width: 4px;
+    border-bottom-width: 4px;
+    border-color: var(--ink);
+}
+
+.capmap__principles-scroll {
+    flex-shrink: 1;
+    margin-top: 4px;
+}
+
+.capmap__principle {
+    flex-direction: row;
+    align-items: center;
+    padding: 3px 4px;
+    border-bottom-width: 1px;
+    border-color: rgba(42, 23, 15, 0.12);
+}
+
+.capmap__principle:hover {
+    background-color: var(--cream);
+}
+
+.capmap__principle--active {
+    background-color: var(--sand);
+}
+
+.capmap__principle-title {
+    flex-grow: 1;
+    flex-shrink: 1;
+    font-size: var(--fs-12);
+    color: var(--heading);
+    white-space: normal;
+}
+
+.capmap__principle-count {
+    flex-shrink: 0;
+    margin-left: 6px;
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: var(--muted);
+}
+
+.capmap__canvas--focusing .capmap__node--problem {
+    opacity: 0.3;
+}
+
+.capmap__canvas--focusing .capmap__node--problem.capmap__node--focus {
+    opacity: 1;
+    border-color: var(--latin);
+}
+
+/* The domain panel (the legend's frame). */
+.capmap-domain__heading {
+    margin-top: 10px;
+    margin-bottom: 6px;
+    font-size: 11px;
+    -unity-font-style: bold;
+    letter-spacing: 0.5px;
+    color: var(--muted);
+}
+
+.capmap-domain__problem-title {
+    flex-grow: 1;
+}
+
+.capmap-domain__problem-count {
+    flex-shrink: 0;
+    margin-left: 10px;
+    font-size: var(--fs-12);
+    color: var(--muted);
+}
+
+.capmap-domain__item {
+    margin-bottom: 6px;
+}
+
+.capmap-domain__item-title {
+    font-size: var(--fs-14);
+    color: var(--heading);
+    white-space: normal;
+}
+
+.capmap-domain__item-detail {
+    font-size: var(--fs-12);
+    -unity-font-style: italic;
+    color: var(--muted);
+    white-space: normal;
 }
 
 /* ---------- crates: drawn over the floor tiles, one per question ---------- */

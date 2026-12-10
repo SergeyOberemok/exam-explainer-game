@@ -61,11 +61,13 @@ It takes the same scope query as `/problems`: `assessment_type`, `kind`, `max_an
   - The new-board modal opens a `Problems` board on the Problem tab at its first problem, and a `Domain` board on All.
 - An older backend ignores `problems` and `domain` (pydantic drops unknown fields) and serves a board of any question.
 
-## Iteration 3: progress and insight layers
+## Iteration 3: progress and insight layers (done)
 
-- **Mastery per problem**: learned out of served. It comes either from two scoped fetches (all and `new_only`) or from a new per-problem learned count on the route.
-- **Toggleable layers**: domain relations (labelled arcs), principles, and shared-question links.
-- **A domain details panel**: its problem and question counts. Not the route's `summary`: it names fixes ("`auto` with a `strict` tool is the fix"), so the client doesn't read it. A panel text needs a key-safe field from the backend first.
+- [x] **Mastery per problem**: learned out of served, per problem and per domain, from two scoped fetches of the map (all, and `new_only`), so no backend change. `MapMastery` is learned = all − new; a key the new-only map dropped is wholly learned. Fetched each time the map shows and after a learned reset, hidden without a player or on a failure. A bar along the bottom of each box (absolute, so nothing is measured again), and a mint count on a problem wholly learned.
+- [x] **Toggleable layers**: Relations [R] (arcs with an arrowhead at the domain building on the other, labelled), Shared [S] (dashed chords with the count) and Principles [P] (a list that highlights a principle's problems). The geometry is pure (`CapabilityMapLayers`) and computed from the finished layout, so it never moves a box. The choice is kept between launches.
+- [x] **Answer-key rule for the layers.** Principles name fixes, and so do some relation labels. While capabilities are hidden, the principles layer is locked and relations show no labels.
+- [x] **A domain details panel**, opened by the domain box's "i": problem, question and learned counts, its problems with learned / total, the domains it builds on and leads to, and (outside play) its principles and relation labels. Not the route's `summary`: it names fixes. A key-safe text field from the backend would still be needed for a description.
+- [x] **Fixed on the way:** `RadialMapLayout` grew without end at view aspects around 2.3 and 2.9. A capability on the same ray as its only problem kept a fixed distance from it, and near a wide ring's corners the inset along the ray didn't clear the boxes. Insets now also take the box clearance; a sweep test covers aspects 0.8–3.2.
 
 ## Iteration 4: polish
 

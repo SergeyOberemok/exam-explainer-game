@@ -22,9 +22,21 @@ namespace ExamCards.UI
         const string CapabilityMapLoadingText = "Loading the capability map…";
         const string CapabilityMapFailedText = "Couldn't load the capability map from the server.";
 
+        const string MapLayersPrefsKey = "examcards.mapLayers";
+
         CapabilityMapView _capabilityMap;
         CapabilityMapTray _capabilityMapTray;
+        CapabilityMapDomainView _domainPanel;
         CancellationTokenSource _capabilityMapCancellation;
+        CancellationTokenSource _masteryCancellation;
+
+        /// <summary>What the player has learned on <see cref="_masteryMap"/>; fetched afresh each time a map shows.</summary>
+        MapMastery _mapMastery = MapMastery.None;
+
+        CapabilityMap _masteryMap;
+
+        /// <summary>The layers the player turned on, kept between launches; relations by default.</summary>
+        MapLayers _mapLayers;
 
         /// <summary>The problems picked on the map shown; a new exam drops them.</summary>
         readonly MapSelection _mapSelection = new();
@@ -43,18 +55,34 @@ namespace ExamCards.UI
             _capabilityMap.KindRequested += OnCapabilityMapKindRequested;
             _capabilityMap.ProblemTapped += OnMapProblemTapped;
             _capabilityMap.DomainTapped += OnMapDomainTapped;
+            _capabilityMap.DomainInfoRequested += OpenDomainPanel;
+            _capabilityMap.LayerRequested += ToggleMapLayer;
             _capabilityMapTray = new CapabilityMapTray(root);
             _capabilityMapTray.StartRequested += StartMapBoard;
             _capabilityMapTray.ClearRequested += ClearMapSelection;
             _capabilityMapTray.Changed += RenderMapSelection;
+            _domainPanel = new CapabilityMapDomainView(root);
+            _domainPanel.CloseRequested += CloseDomainPanel;
             _capabilityMapKind = _boardRequest?.Kind ?? ExamKind.Architect;
+            _mapLayers = (MapLayers)PlayerPrefs.GetInt(MapLayersPrefsKey, (int)MapLayers.Relations)
+                         & (MapLayers.Relations | MapLayers.Shared | MapLayers.Principles);
+            _capabilityMap.SetLayers(_mapLayers);
         }
 
         void DisableCapabilityMap()
         {
             CancelCapabilityMap();
+            CancelMapMastery();
+            if (_domainPanel != null)
+            {
+                _domainPanel.CloseRequested -= CloseDomainPanel;
+                _domainPanel.Dispose();
+                _domainPanel = null;
+            }
             if (_capabilityMap == null)
                 return;
+            _capabilityMap.DomainInfoRequested -= OpenDomainPanel;
+            _capabilityMap.LayerRequested -= ToggleMapLayer;
             _capabilityMap.RetryRequested -= LoadCapabilityMap;
             _capabilityMap.ChooseBoardRequested -= OnChooseBoardRequested;
             _capabilityMap.ResumeRequested -= OnResumeRequested;
@@ -109,6 +137,8 @@ namespace ExamCards.UI
             if (_view != ScreenView.CapabilityMap || _run == null)
                 return;
             CancelCapabilityMap();
+            CancelMapMastery();
+            CloseDomainPanel();
             SetView(ScreenView.Board);
             UpdateBoard();
             if (_boardFinished)
@@ -199,9 +229,98 @@ namespace ExamCards.UI
         /// <summary>Draws the map with the pick on it; a problem the map no longer has drops out of the pick.</summary>
         void BindCapabilityMap(CapabilityMap map, bool showCapabilities)
         {
+            // What was learned on another map means nothing on this one; this map's is fetched afresh below.
+            _capabilityMap.ShowMastery(ReferenceEquals(map, _masteryMap) ? _mapMastery : MapMastery.None);
             _capabilityMap.Bind(map, showCapabilities);
             _mapSelection.Bind(map);
             RenderMapSelection();
+            LoadMapMastery(_capabilityMapKind, map);
+        }
+
+        /// <summary>
+        /// Fetches what the player has learned on <paramref name="map"/>: the same map counted new-only
+        /// (<see cref="MapMastery"/>). Every time the map shows, since each answer and reset changes it. Without a
+        /// player (nothing can be learned) or on a failure, the bars stay hidden; the map itself stands.
+        /// </summary>
+        async void LoadMapMastery(ExamKind kind, CapabilityMap map)
+        {
+            CancelMapMastery();
+            if (_capabilityMap == null || map == null || map.IsEmpty || !CanLearn()
+                || !(_questionService is ICapabilityMapSource source))
+            {
+                SetMapMastery(null, MapMastery.None);
+                return;
+            }
+            _masteryCancellation = new CancellationTokenSource();
+            var token = _masteryCancellation.Token;
+            MapMastery mastery;
+            try
+            {
+                mastery = MapMastery.From(map, await source.GetCapabilityMapAsync(kind, newOnly: true, token));
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception e)
+            {
+                if (token.IsCancellationRequested)
+                    return;
+                Debug.LogWarning("Couldn't count what was learned on the capability map: " + e.Message, this);
+                mastery = MapMastery.None;
+            }
+            if (token.IsCancellationRequested || _capabilityMap == null || !ReferenceEquals(_capabilityMap.Map, map))
+                return;
+            SetMapMastery(mastery.IsKnown ? map : null, mastery);
+        }
+
+        void SetMapMastery(CapabilityMap map, MapMastery mastery)
+        {
+            _masteryMap = map;
+            _mapMastery = mastery;
+            _capabilityMap?.ShowMastery(mastery);
+            if (_domainPanel is { IsOpen: true })
+                _domainPanel.Refresh(DomainDetailsFor(_domainPanel.DomainKey));
+        }
+
+        void CancelMapMastery()
+        {
+            _masteryCancellation?.Cancel();
+            _masteryCancellation?.Dispose();
+            _masteryCancellation = null;
+        }
+
+        /// <summary>After a learned reset: the map on show counts again.</summary>
+        void RefreshMapMastery()
+        {
+            if (_view == ScreenView.CapabilityMap && _capabilityMap?.Map != null)
+                LoadMapMastery(_capabilityMapKind, _capabilityMap.Map);
+        }
+
+        DomainDetails DomainDetailsFor(string domainKey)
+        {
+            var map = _capabilityMap?.Map;
+            return DomainDetails.For(map, domainKey, ReferenceEquals(map, _masteryMap) ? _mapMastery : MapMastery.None,
+                _capabilityMap?.ShowsCapabilities ?? false);
+        }
+
+        void OpenDomainPanel(string domainKey)
+        {
+            if (_view == ScreenView.CapabilityMap)
+                _domainPanel.Open(DomainDetailsFor(domainKey));
+        }
+
+        void CloseDomainPanel() => _domainPanel?.Close();
+
+        void ToggleMapLayer(MapLayers layer)
+        {
+            // A layer that names fixes can't be turned on while play is unsettled.
+            if (_capabilityMap == null || !CapabilityMapLayers.Allows(layer, _capabilityMap.ShowsCapabilities))
+                return;
+            _mapLayers ^= layer;
+            PlayerPrefs.SetInt(MapLayersPrefsKey, (int)_mapLayers);
+            PlayerPrefs.Save();
+            _capabilityMap.SetLayers(_mapLayers);
         }
 
         void RenderMapSelection()
@@ -255,6 +374,8 @@ namespace ExamCards.UI
         void ResetCapabilityMaps()
         {
             CancelCapabilityMap();
+            CancelMapMastery();
+            CloseDomainPanel();
             _capabilityMaps.Clear();
             _capabilityMap?.Reset();
         }
@@ -264,6 +385,7 @@ namespace ExamCards.UI
             if (kind == _capabilityMapKind)
                 return;
             _capabilityMapKind = kind;
+            CloseDomainPanel();
             // A board is one exam: the other exam's problems aren't on this map.
             _mapSelection.Clear();
             LoadCapabilityMap();
@@ -290,13 +412,21 @@ namespace ExamCards.UI
         {
             if (keyboard[Key.Escape].wasPressedThisFrame)
             {
-                // A pick on show goes first; then back to the board.
+                // A pick on show goes first, then a highlighted principle; then back to the board.
                 if (_capabilityMapTray.IsVisible)
                     ClearMapSelection();
+                else if (_capabilityMap.HasFocus)
+                    _capabilityMap.FocusPrinciple(null);
                 else
                     LeaveCapabilityMap();
                 return;
             }
+            if (keyboard[Key.R].wasPressedThisFrame)
+                ToggleMapLayer(MapLayers.Relations);
+            if (keyboard[Key.S].wasPressedThisFrame)
+                ToggleMapLayer(MapLayers.Shared);
+            if (keyboard[Key.P].wasPressedThisFrame)
+                ToggleMapLayer(MapLayers.Principles);
             if (_capabilityMapTray.IsVisible)
             {
                 if (keyboard[Key.T].wasPressedThisFrame)

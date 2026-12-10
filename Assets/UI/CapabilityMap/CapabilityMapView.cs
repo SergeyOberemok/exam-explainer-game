@@ -48,13 +48,40 @@ namespace ExamCards.UI
         // The nodes a tap picks: a domain's or a problem's box, by its key.
         readonly Dictionary<VisualElement, string> _domainKeys = new();
         readonly Dictionary<VisualElement, string> _problemKeys = new();
+        // A domain box's "i", which opens its panel instead of picking it.
+        readonly Dictionary<VisualElement, string> _infoButtons = new();
+        // Each box's mastery bar fill, by problem or domain key.
+        readonly Dictionary<string, VisualElement> _problemMastery = new();
+        readonly Dictionary<string, VisualElement> _domainMastery = new();
+        readonly CapabilityMapLayerOverlay _layers = new();
+        readonly Dictionary<MapLayers, VisualElement> _layerChips = new();
+        readonly VisualElement _principlesPanel;
+        readonly VisualElement _principleList;
+        readonly Dictionary<string, VisualElement> _principleRows = new();
 
         const string PickingClass = "capmap__canvas--picking";
         const string SelectedClass = "capmap__node--selected";
         const string PartialClass = "capmap__node--partial";
+        const string FocusingClass = "capmap__canvas--focusing";
+        const string FocusClass = "capmap__node--focus";
+        const string MasteredClass = "capmap__node--mastered";
+        const string LockedChipClass = "capmap__layer-chip--locked";
+        const string ActiveRowClass = "capmap__principle--active";
+
+        static readonly (MapLayers Layer, string Text)[] LayerChoices =
+        {
+            (MapLayers.Relations, "RELATIONS [R]"),
+            (MapLayers.Shared, "SHARED [S]"),
+            (MapLayers.Principles, "PRINCIPLES [P]"),
+        };
 
         CapabilityMap _map;
         MapSelection _selection;
+        MapMastery _mastery = MapMastery.None;
+        RadialMapLayoutResult _layout;
+        MapLayers _wantedLayers;
+        IReadOnlyList<MapPrinciple> _principles = Array.Empty<MapPrinciple>();
+        string _focusedPrinciple;
         bool _showCapabilities;
         bool _laidOut;
         int _layoutAttempts;
@@ -99,6 +126,22 @@ namespace ExamCards.UI
                 kinds.Add(chip);
                 _kindChips[kind] = chip;
             }
+
+            var layers = root.Q("capabilityMapLayers");
+            foreach (var (layer, text) in LayerChoices)
+            {
+                var chip = new VisualElement();
+                chip.AddToClassList("chip");
+                chip.AddToClassList("chip--raised");
+                var label = new Label(text) { pickingMode = PickingMode.Ignore };
+                label.AddToClassList("chip__text");
+                chip.Add(label);
+                chip.RegisterCallback<ClickEvent>(_ => LayerRequested?.Invoke(layer));
+                layers.Add(chip);
+                _layerChips[layer] = chip;
+            }
+            _principlesPanel = root.Q("capabilityMapPrinciples");
+            _principleList = root.Q("capabilityMapPrincipleList");
         }
 
         public event Action RetryRequested;
@@ -111,6 +154,21 @@ namespace ExamCards.UI
 
         /// <summary>A domain's box was tapped (its key).</summary>
         public event Action<string> DomainTapped;
+
+        /// <summary>A domain box's "i" was tapped (its key): open its panel.</summary>
+        public event Action<string> DomainInfoRequested;
+
+        /// <summary>A layer's chip was clicked.</summary>
+        public event Action<MapLayers> LayerRequested;
+
+        /// <summary>A principle is highlighted in the principles layer.</summary>
+        public bool HasFocus => _focusedPrinciple != null;
+
+        /// <summary>The map on show (null while none is).</summary>
+        public CapabilityMap Map => _map;
+
+        /// <summary>Whether the map on show has its capabilities (and with them principles and relation labels).</summary>
+        public bool ShowsCapabilities => _showCapabilities;
 
         public bool IsVisible { get; private set; }
 
@@ -158,6 +216,7 @@ namespace ExamCards.UI
 
         void ShowMessage(string text, bool canRetry)
         {
+            _principlesPanel.AddToClassList(HiddenClass);
             _status.text = text;
             _retryButton.EnableInClassList(HiddenClass, !canRetry);
             _message.RemoveFromClassList(HiddenClass);
@@ -181,19 +240,25 @@ namespace ExamCards.UI
             _message.AddToClassList(HiddenClass);
             _canvas.RemoveFromClassList(HiddenClass);
             if (ReferenceEquals(map, _map) && showCapabilities == _showCapabilities)
+            {
+                RenderLayers();
                 return;
+            }
 
             Clear();
             _map = map;
             _showCapabilities = showCapabilities;
             _canvas.Add(_edges);
+            _canvas.Add(_layers);
             _canvas.AddToClassList(MeasuringClass);
             _nodes[RadialMapLayout.RootId] = AddNode(RootNode(map.Root));
             foreach (var domain in map.Domains)
             {
-                var domainNode = AddNode(DomainNode(domain));
+                var domainNode = AddNode(DomainNode(domain, out var info, out var domainFill));
                 _nodes[RadialMapLayout.DomainId(domain.Key)] = domainNode;
                 _domainKeys[domainNode] = domain.Key;
+                _infoButtons[info] = domain.Key;
+                _domainMastery[domain.Key] = domainFill;
                 for (var c = 0; c < domain.Capabilities.Count; c++)
                 {
                     var capability = domain.Capabilities[c];
@@ -201,15 +266,118 @@ namespace ExamCards.UI
                         AddNode(showCapabilities ? CapabilityNode(capability) : BranchNode());
                     foreach (var problem in capability.Problems)
                     {
-                        var problemNode = AddNode(ProblemNode(problem));
+                        var problemNode = AddNode(ProblemNode(problem, out var problemFill));
                         _nodes[RadialMapLayout.ProblemId(problem.Key)] = problemNode;
                         _problemKeys[problemNode] = problem.Key;
+                        _problemMastery[problem.Key] = problemFill;
                     }
                 }
             }
+            // A principle names the fix: the list is built only when capabilities show.
+            _principles = showCapabilities ? CapabilityMapLayers.Principles(map) : Array.Empty<MapPrinciple>();
+            BuildPrinciples();
             ShowSelection(_selection);
+            ShowMastery(_mastery);
+            RenderLayers();
             if (IsVisible)
                 ScheduleLayout();
+        }
+
+        /// <summary>
+        /// Fills each box's mastery bar from <paramref name="mastery"/>, or hides the bars when it isn't known. The bars
+        /// are in the boxes from the start, absolute, so nothing is measured again.
+        /// </summary>
+        public void ShowMastery(MapMastery mastery)
+        {
+            _mastery = mastery ?? MapMastery.None;
+            if (_map == null)
+                return;
+            foreach (var domain in _map.Domains)
+            {
+                if (_domainMastery.TryGetValue(domain.Key, out var fill))
+                    SetFill(fill, _mastery.IsKnown, _mastery.ShareOf(domain));
+                foreach (var problem in domain.Capabilities.SelectMany(c => c.Problems))
+                {
+                    if (!_problemMastery.TryGetValue(problem.Key, out var problemFill))
+                        continue;
+                    SetFill(problemFill, _mastery.IsKnown, _mastery.ShareOf(problem));
+                    problemFill.parent.parent.EnableInClassList(MasteredClass, _mastery.IsMastered(problem));
+                }
+            }
+        }
+
+        static void SetFill(VisualElement fill, bool known, float share)
+        {
+            fill.parent.EnableInClassList(HiddenClass, !known);
+            // A data-driven width, like the progress bar's.
+            fill.style.width = Length.Percent(Mathf.Clamp01(share) * 100f);
+        }
+
+        /// <summary>
+        /// The layers asked for (<paramref name="wanted"/>); those the answer-key rule doesn't allow now stay off, and
+        /// their chips locked, until capabilities show.
+        /// </summary>
+        public void SetLayers(MapLayers wanted)
+        {
+            _wantedLayers = wanted;
+            RenderLayers();
+        }
+
+        /// <summary>Highlights the problems resting on <paramref name="principle"/>, or none with null.</summary>
+        public void FocusPrinciple(string principle)
+        {
+            _focusedPrinciple = principle != null && _principles.Any(p => p.Title == principle) ? principle : null;
+            var keys = _focusedPrinciple == null
+                ? null
+                : new HashSet<string>(_principles.First(p => p.Title == _focusedPrinciple).ProblemKeys);
+            _canvas.EnableInClassList(FocusingClass, keys != null);
+            foreach (var (node, key) in _problemKeys)
+                node.EnableInClassList(FocusClass, keys != null && keys.Contains(key));
+            foreach (var (title, row) in _principleRows)
+                row.EnableInClassList(ActiveRowClass, title == _focusedPrinciple);
+        }
+
+        void RenderLayers()
+        {
+            var shown = CapabilityMapLayers.Shown(_wantedLayers, _showCapabilities);
+            foreach (var (layer, chip) in _layerChips)
+            {
+                chip.EnableInClassList(ActiveChipClass, (shown & layer) != 0);
+                chip.EnableInClassList(LockedChipClass, !CapabilityMapLayers.Allows(layer, _showCapabilities));
+            }
+            var principles = (shown & MapLayers.Principles) != 0 && _map != null && _principles.Count > 0;
+            _principlesPanel.EnableInClassList(HiddenClass, !principles);
+            if (!principles && _focusedPrinciple != null)
+                FocusPrinciple(null);
+            if (_map == null || _layout == null)
+            {
+                _layers.SetLinks(null);
+                return;
+            }
+            var links = new List<MapLink>();
+            if ((shown & MapLayers.Relations) != 0)
+                links.AddRange(CapabilityMapLayers.Relations(_map, _layout, showLabels: _showCapabilities));
+            if ((shown & MapLayers.Shared) != 0)
+                links.AddRange(CapabilityMapLayers.Shared(_map, _layout));
+            _layers.SetLinks(links);
+        }
+
+        void BuildPrinciples()
+        {
+            _principleList.Clear();
+            _principleRows.Clear();
+            foreach (var principle in _principles)
+            {
+                var row = new VisualElement();
+                row.AddToClassList("capmap__principle");
+                row.Add(TextLabel(principle.Title, "capmap__principle-title"));
+                row.Add(TextLabel(principle.ProblemKeys.Count.ToString(CultureInfo.InvariantCulture),
+                    "capmap__principle-count"));
+                var title = principle.Title;
+                row.RegisterCallback<ClickEvent>(_ => FocusPrinciple(_focusedPrinciple == title ? null : title));
+                _principleList.Add(row);
+                _principleRows[title] = row;
+            }
         }
 
         /// <summary>
@@ -245,8 +413,10 @@ namespace ExamCards.UI
             if (map.IsEmpty)
                 return string.Empty;
             var text = $"{map.Domains.Count} domains · {map.ProblemCount} problems · click problems or a domain " +
-                "to play them · drag to move, wheel or +/− to zoom";
-            return showCapabilities ? text : text + " · capabilities show once your board is finished";
+                "to play them, its i for details · drag to move, wheel or +/− to zoom";
+            return showCapabilities
+                ? text
+                : text + " · capabilities, principles and relation labels show once your board is finished";
         }
 
         void Clear()
@@ -257,7 +427,18 @@ namespace ExamCards.UI
             _nodes.Clear();
             _domainKeys.Clear();
             _problemKeys.Clear();
+            _infoButtons.Clear();
+            _problemMastery.Clear();
+            _domainMastery.Clear();
             _edges.SetEdges(null);
+            _layers.SetLinks(null);
+            _layout = null;
+            _principles = Array.Empty<MapPrinciple>();
+            _focusedPrinciple = null;
+            _canvas.RemoveFromClassList(FocusingClass);
+            _principleList.Clear();
+            _principleRows.Clear();
+            _principlesPanel.AddToClassList(HiddenClass);
             _map = null;
             _laidOut = false;
             _panZoom.SetContentSize(Vector2.zero);
@@ -278,7 +459,7 @@ namespace ExamCards.UI
             return node;
         }
 
-        static VisualElement DomainNode(CapabilityDomain domain)
+        static VisualElement DomainNode(CapabilityDomain domain, out VisualElement info, out VisualElement masteryFill)
         {
             var node = new VisualElement();
             node.AddToClassList("capmap__node--domain");
@@ -287,7 +468,27 @@ namespace ExamCards.UI
                 ? " · " + domain.QuestionCount.ToString(CultureInfo.InvariantCulture) + " questions"
                 : string.Empty;
             node.Add(TextLabel(Plural(domain.ProblemCount, "problem") + questions, "capmap__domain-counts"));
+            // In the box's padding, so it changes nothing measured; a tap on it opens the panel, not the pick.
+            info = new VisualElement();
+            info.AddToClassList("capmap__info");
+            var mark = TextLabel("i", "capmap__info-text");
+            mark.pickingMode = PickingMode.Ignore;
+            info.Add(mark);
+            node.Add(info);
+            node.Add(MasteryBar(out masteryFill));
             return node;
+        }
+
+        /// <summary>A box's mastery bar: absolute along its bottom edge, hidden until mastery is known.</summary>
+        static VisualElement MasteryBar(out VisualElement fill)
+        {
+            var bar = new VisualElement { pickingMode = PickingMode.Ignore };
+            bar.AddToClassList("capmap__mastery");
+            bar.AddToClassList(HiddenClass);
+            fill = new VisualElement { pickingMode = PickingMode.Ignore };
+            fill.AddToClassList("capmap__mastery-fill");
+            bar.Add(fill);
+            return bar;
         }
 
         static VisualElement CapabilityNode(MapCapability capability)
@@ -304,13 +505,14 @@ namespace ExamCards.UI
             return node;
         }
 
-        static VisualElement ProblemNode(MapProblem problem)
+        static VisualElement ProblemNode(MapProblem problem, out VisualElement masteryFill)
         {
             var node = new VisualElement();
             node.AddToClassList("capmap__node--problem");
             node.AddToClassList(BoardPalette.ClassOf(problem.Colour, problem.Order));
             node.Add(TextLabel(problem.Title, "capmap__problem-title"));
             node.Add(TextLabel(problem.Count.ToString(CultureInfo.InvariantCulture), "capmap__problem-count"));
+            node.Add(MasteryBar(out masteryFill));
             node.tooltip = Plural(problem.Count, "question");
             return node;
         }
@@ -365,6 +567,8 @@ namespace ExamCards.UI
             _canvas.style.width = layout.Width;
             _canvas.style.height = layout.Height;
             _edges.SetEdges(layout.Edges);
+            _layout = layout;
+            RenderLayers();
             _panZoom.SetContentSize(new Vector2(layout.Width, layout.Height));
             _panZoom.Fit();
 
@@ -391,6 +595,11 @@ namespace ExamCards.UI
                 return;
             for (var element = pressed; element != null && element != _canvas; element = element.parent)
             {
+                if (_infoButtons.TryGetValue(element, out var info))
+                {
+                    DomainInfoRequested?.Invoke(info);
+                    return;
+                }
                 if (_problemKeys.TryGetValue(element, out var problem))
                 {
                     ProblemTapped?.Invoke(problem);

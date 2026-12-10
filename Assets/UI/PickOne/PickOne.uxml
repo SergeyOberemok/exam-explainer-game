@@ -221,8 +221,20 @@
                     <ui:Button name="capabilityMapChooseButton" text="Choose board… [N]" focusable="false" class="action-button capmap__action" />
                     <ui:Button name="capabilityMapResumeButton" text="Resume board [Enter]" focusable="false" class="action-button action-button--primary capmap__action is-hidden" />
                 </ui:VisualElement>
-                <ui:VisualElement name="capabilityMapViewport" class="capmap__viewport">
-                    <ui:VisualElement name="capabilityMapCanvas" class="capmap__canvas" />
+                <ui:VisualElement class="capmap__stage">
+                    <ui:VisualElement name="capabilityMapViewport" class="capmap__viewport">
+                        <ui:VisualElement name="capabilityMapCanvas" class="capmap__canvas" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="capmap__layer-bar">
+                        <ui:Label text="LAYERS" class="new-board__label" />
+                        <ui:VisualElement name="capabilityMapLayers" class="capmap__layer-chips" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="capabilityMapPrinciples" class="capmap__principles is-hidden">
+                        <ui:Label text="PRINCIPLES · CLICK TO HIGHLIGHT" class="new-board__label" />
+                        <ui:ScrollView mode="Vertical" horizontal-scroller-visibility="Hidden" class="capmap__principles-scroll">
+                            <ui:VisualElement name="capabilityMapPrincipleList" />
+                        </ui:ScrollView>
+                    </ui:VisualElement>
                 </ui:VisualElement>
                 <ui:VisualElement name="capabilityMapMessage" class="capmap__message is-hidden" picking-mode="Ignore">
                     <ui:VisualElement class="board__notice">
@@ -345,6 +357,26 @@
                         <ui:Label name="legendCaption" enable-rich-text="false" class="map__caption" />
                         <ui:ScrollView name="legendScroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="map__scroll">
                             <ui:VisualElement name="legendList" class="legend__list" />
+                        </ui:ScrollView>
+                        <ui:Label text="[Esc] Close" class="map__hint" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:VisualElement name="domainOverlay" class="map criteria legend map--hidden">
+                <ui:VisualElement class="map__wrap brutal brutal--s4">
+                    <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
+                    <ui:VisualElement class="box map__panel">
+                        <ec:GradientElement class="map__strip" start-color="#FFDEAD" mid-color="#A83223" end-color="#FFDEAD" picking-mode="Ignore" />
+                        <ui:VisualElement class="map__header">
+                            <ui:Label name="domainTitle" text="Domain" enable-rich-text="false" class="map__title" />
+                            <ui:VisualElement name="domainCloseButton" tooltip="Close [Esc]" class="icon-button icon-button--close">
+                                <ui:VisualElement class="icon icon--exit" picking-mode="Ignore" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:Label name="domainCaption" enable-rich-text="false" class="map__caption" />
+                        <ui:ScrollView name="domainScroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="map__scroll">
+                            <ui:VisualElement name="domainBody" class="legend__list" />
                         </ui:ScrollView>
                         <ui:Label text="[Esc] Close" class="map__hint" />
                     </ui:VisualElement>

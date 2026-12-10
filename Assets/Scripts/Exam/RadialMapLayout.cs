@@ -159,11 +159,27 @@ namespace ExamCards.Exam
 
             // How far in from the problems' ring each capability sits: past its own box where it hangs (its width on
             // the sides, its height on the top and bottom), or just the gap for a branch point.
+            // That reach is measured along the ray, which doesn't keep two boxes apart where the ring's side and its ray
+            // disagree (a wide ring's corners: a box hangs below while its ray is shallow). A capability on the same ray
+            // as a problem stays the same distance from it however far the rings grow, so its inset must also clear
+            // the problem's box itself.
             foreach (var capability in capabilities)
-                capability.Inset = (showCapabilities ? Extent(ring, capability.Angle, capability.Size) : 0f) + RingGap;
-            // And each domain, centred, half its box in from its capabilities' innermost point.
+            {
+                var box = Relative(ring, capability.Angle, capability.Size, showCapabilities);
+                var clear = capability.Leaves.Max(leaf =>
+                    Clearance(capability.Angle, box, Relative(ring, leaf.Angle, leaf.Size, true)));
+                capability.Inset = Math.Max(
+                    (showCapabilities ? Extent(ring, capability.Angle, capability.Size) : 0f) + RingGap, clear);
+            }
+            // And each domain, centred, half its box in from its capabilities' innermost point, and clear of their boxes.
             foreach (var domain in domains)
-                domain.Inset = domain.Children.Max(c => c.Inset) + HalfAcross(domain.Angle, domain.Size) + RingGap;
+            {
+                var box = Relative(ring, domain.Angle, domain.Size, false);
+                var clear = domain.Children.Max(child => child.Inset
+                    + Clearance(domain.Angle, box, Relative(ring, child.Angle, child.Size, showCapabilities)));
+                domain.Inset = Math.Max(
+                    domain.Children.Max(c => c.Inset) + HalfAcross(domain.Angle, domain.Size) + RingGap, clear);
+            }
 
             // Big enough for the problems' lengths, and for every domain to clear the root along its ray.
             var scale = totalLength / ring.Perimeter;
@@ -293,6 +309,33 @@ namespace ExamCards.Exam
             var acrossX = cos < 1e-4 ? double.MaxValue : box.Width / 2.0 / cos;
             var acrossY = sin < 1e-4 ? double.MaxValue : box.Height / 2.0 / sin;
             return (float)Math.Min(acrossX, acrossY);
+        }
+
+        /// <summary>A box relative to its point: hanging outwards from it, or centred on it.</summary>
+        static FlowRect Relative(Ring ring, float angle, FlowSize box, bool hanging) =>
+            hanging ? Hanging(ring, angle, 0f, box) : Centered(new FlowPoint(0, 0), box);
+
+        /// <summary>
+        /// How far in along the ray at <paramref name="angle"/> the point of <paramref name="inner"/> must sit from the
+        /// point of <paramref name="outer"/> (both boxes relative to their points) for the two to be
+        /// <see cref="Gap"/> apart, across or along: whichever needs less.
+        /// </summary>
+        static float Clearance(float angle, FlowRect inner, FlowRect outer)
+        {
+            var cos = Math.Cos(angle);
+            var sin = Math.Sin(angle);
+            return Math.Min(Need(inner.X, inner.Right, outer.X, outer.Right, cos),
+                Need(inner.Y, inner.Bottom, outer.Y, outer.Bottom, sin));
+
+            // The inner box moves by -d × component on this axis.
+            static float Need(float innerLow, float innerHigh, float outerLow, float outerHigh, double component)
+            {
+                if (Math.Abs(component) < 1e-4)
+                    return innerHigh + Gap <= outerLow || innerLow >= outerHigh + Gap ? 0f : float.MaxValue;
+                return component > 0
+                    ? Math.Max(0f, (float)((innerHigh + Gap - outerLow) / component))
+                    : Math.Max(0f, (float)((outerHigh + Gap - innerLow) / -component));
+            }
         }
 
         static FlowPoint Polar(float angle, float radius) =>

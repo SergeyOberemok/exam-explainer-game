@@ -440,6 +440,13 @@ namespace ExamCards.UI
                 return;
             }
 
+            if (_domainPanel.IsOpen)
+            {
+                if (keyboard[Key.Escape].wasPressedThisFrame)
+                    CloseDomainPanel();
+                return;
+            }
+
             // While the modal is open, keys belong to it and to its text field, not to the question.
             if (_search.IsOpen)
             {
@@ -1325,6 +1332,7 @@ namespace ExamCards.UI
                     return;
                 // The new-board modal counts new-only boards afresh on each open, so it shows the reset by itself.
                 _learned.ShowCounts(counts, "Reset. " + LearnedResetView.Describe(counts));
+                RefreshMapMastery();
             }
             catch (OperationCanceledException)
             {

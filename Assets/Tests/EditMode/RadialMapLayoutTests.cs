@@ -69,6 +69,44 @@ namespace ExamCards.Exam.Tests
                                                        && r.Bottom <= result.Height));
         }
 
+        /// <summary>
+        /// Any view shape: a capability on the same ray as its only problem keeps the same distance from it however far
+        /// the rings grow, so its inset alone must clear the problem's box, also near a wide ring's corners, where a box
+        /// hangs below or above while its ray is shallow.
+        /// </summary>
+        [Test]
+        public void AnyViewShape_SettlesWithoutOverlaps([Values(true, false)] bool showCapabilities)
+        {
+            var map = FullSizeMap();
+            Func<string, FlowSize> size = showCapabilities ? (Func<string, FlowSize>)SizeOf : DotSize;
+            for (var aspect = 0.8f; aspect <= 3.2f; aspect += 0.04f)
+            {
+                var result = RadialMapLayout.Compute(map, size, showCapabilities, aspect);
+                Assert.Less(result.GrowSteps, 40, $"aspect {aspect}: the rings grew until nothing overlapped");
+                var rects = result.Nodes.ToList();
+                for (var i = 0; i < rects.Count; i++)
+                for (var j = i + 1; j < rects.Count; j++)
+                    Assert.IsFalse(rects[i].Value.Overlaps(rects[j].Value),
+                        $"aspect {aspect}: {rects[i].Key} overlaps {rects[j].Key}");
+            }
+        }
+
+        /// <summary>The real map's shape that grew without end at a 2.32 view: wide boxes on a shallow ray.</summary>
+        [Test]
+        public void SingleProblemCapability_NearAWideRingsCorner_StaysClear()
+        {
+            var problems = Enumerable.Range(0, 40).Select(i => new MapProblem($"p{i}", $"Problem {i}", i, i, 3)).ToArray();
+            var domains = Enumerable.Range(0, 10).Select(d => new CapabilityDomain($"d{d}", $"Domain {d}", d, 4, 12,
+                Enumerable.Range(0, 4).Select(c => new MapCapability($"Capability {d}.{c}",
+                    new[] { problems[d * 4 + c] })).ToArray())).ToArray();
+            var map = new CapabilityMap("Claude", domains);
+            FlowSize Size(string id) => id == RadialMapLayout.RootId ? new FlowSize(141, 56)
+                : id.StartsWith("d:") ? new FlowSize(190, 74)
+                : id.StartsWith("c:") ? new FlowSize(170, 54) : new FlowSize(210, 70);
+            for (var aspect = 2.0f; aspect <= 2.7f; aspect += 0.02f)
+                Assert.Less(RadialMapLayout.Compute(map, Size, true, aspect).GrowSteps, 40, $"aspect {aspect}");
+        }
+
         [TestCase(2.1f)]
         [TestCase(1.3f)]
         public void WideView_MapTakesItsShape_WithoutOverlaps(float aspect)
