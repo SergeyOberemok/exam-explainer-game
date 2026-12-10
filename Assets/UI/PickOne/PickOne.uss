@@ -553,52 +553,39 @@
     display: none;
 }
 
-.capmap {
+/* The exam and zoom chips, in the header between its two groups; only the map has them. */
+.header__map-tools {
+    display: none;
     flex-grow: 1;
-    padding: 10px 24px 14px 24px;
-}
-
-.capmap__bar {
     flex-direction: row;
+    justify-content: center;
     align-items: center;
-    flex-shrink: 0;
-    margin-bottom: 10px;
 }
 
-.capmap__heading {
-    flex-grow: 1;
-    flex-shrink: 1;
+.screen--capmap .header__map-tools {
+    display: flex;
 }
 
-.capmap__title {
-    font-size: 22px;
-    -unity-font-style: bold;
-    color: var(--heading);
-}
-
-/* Wraps, so the heading can shrink and the chips beside it keep their room. */
-.capmap__summary {
-    font-size: 12px;
-    color: var(--muted);
-    white-space: normal;
-}
-
-/* They keep their width; the heading beside them shrinks and its summary wraps. */
 .capmap__kinds,
 .capmap__zoom {
     flex-direction: row;
     flex-shrink: 0;
-    margin-right: 14px;
+    margin: 0 7px;
 }
 
 .capmap__kind,
 .capmap__zoom-button {
-    margin-left: 6px;
+    margin: 0 3px;
 }
 
 .capmap__zoom-button {
     min-width: 26px;
     justify-content: center;
+}
+
+/* The map fills everything under the header. */
+.capmap {
+    flex-grow: 1;
 }
 
 .capmap__action {
@@ -610,10 +597,6 @@
     flex-grow: 1;
     overflow: hidden;
     background-color: var(--page);
-    border-width: 2px;
-    border-right-width: 4px;
-    border-bottom-width: 4px;
-    border-color: var(--ink);
 }
 
 /* CapabilityMapPanZoom moves and scales it from its top-left corner. */
@@ -650,9 +633,13 @@
     --capmap-edge-domain-color: #a83223;
 }
 
-/* Every box is placed by RadialMapLayout; fixed widths, so long titles wrap and the layout knows the sizes. */
+/* Every box is placed by RadialMapLayout; fixed widths, so long titles wrap and the layout knows the sizes.
+   Fades (picking, a principle's highlight) and the opening's growth ease; a scale never moves the layout. */
 .capmap__node {
     position: absolute;
+    transition-property: opacity, scale;
+    transition-duration: 0.22s, 0.28s;
+    transition-timing-function: ease-out, ease-out-back;
 }
 
 .capmap__node--root {
@@ -845,6 +832,9 @@
     height: 100%;
     width: 0;
     background-color: var(--latin);
+    transition-property: width;
+    transition-duration: 0.4s;
+    transition-timing-function: ease-out-cubic;
 }
 
 .capmap__node--problem.capmap__node--mastered .capmap__problem-count {
@@ -905,6 +895,13 @@
 .capmap__canvas--picking .capmap__layers,
 .capmap__canvas--focusing .capmap__layers {
     opacity: 0.35;
+}
+
+.capmap__edges,
+.capmap__layers {
+    transition-property: opacity;
+    transition-duration: 0.35s;
+    transition-timing-function: ease-out;
 }
 
 /* Centred on the link's midpoint (its left/top). */
@@ -1022,6 +1019,51 @@
 .capmap__canvas--focusing .capmap__node--problem.capmap__node--focus {
     opacity: 1;
     border-color: var(--latin);
+}
+
+/* ---------- capability map: animation and the keyboard cursor ---------- */
+
+/* The opening (CapabilityMapView.PlayIntro): out of sight at once, since the class has no transition; each ring
+   grows in as its class comes off. The id outranks the picking and focus rules, which set opacity too. */
+#capabilityMapCanvas .capmap__node.capmap__intro {
+    opacity: 0;
+    scale: 0.8 0.8;
+    transition-duration: 0s;
+}
+
+#capabilityMapCanvas .capmap__intro-fade {
+    opacity: 0;
+    transition-duration: 0s;
+}
+
+/* A box just picked grows a moment, then eases back with the box's own transition. */
+#capabilityMapCanvas .capmap__node.capmap__node--pop {
+    scale: 1.12 1.12;
+    transition-duration: 0.1s;
+}
+
+/* The arrow keys' cursor: a ring around the box, the canvas's last child, placed from the layout
+   (CapabilityMapView.ShowCursor), so it neither fades with an unpicked box nor hides under its neighbours. */
+.capmap__cursor {
+    position: absolute;
+    transition-property: opacity;
+    transition-duration: 0.35s;
+    border-width: 4px;
+    border-color: var(--ink);
+    border-radius: 4px;
+}
+
+/* The tray slides up as it appears (CapabilityMapTray.Show). */
+.capmap__tray {
+    transition-property: opacity, translate;
+    transition-duration: 0.2s;
+    transition-timing-function: ease-out-cubic;
+}
+
+.capmap__tray.capmap__tray--enter {
+    opacity: 0;
+    translate: 0 24px;
+    transition-duration: 0s;
 }
 
 /* The domain panel (the legend's frame). */

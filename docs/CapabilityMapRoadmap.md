@@ -16,7 +16,7 @@ It takes the same scope query as `/problems`: `assessment_type`, `kind`, `max_an
 **Decisions taken:**
 
 - The map is **radial**, like the wiki's mindmap: "Claude" in the centre, domains on a ring, capabilities and problems fanned outwards. Problems take their crate colours.
-- The **map comes first**. The existing new-board dialog stays reachable from it ("Choose board…"), so chapters, objectives, sections, tags and freeflow are still available.
+- The **map comes first**. The existing new-board dialog stays reachable from it ("More options…", once "Choose board…"), so chapters, objectives, sections, tags and freeflow are still available.
 - **Every launch shows the map.** When a board save exists, the map has a **Resume board** button.
 - **Capability titles are hidden while a board is unfinished**, whether the board is loaded or saved for resuming. Domains and problems still show.
 - **Rounds will take several problems or a domain.** This is a backend change in iteration 2.
@@ -69,9 +69,10 @@ It takes the same scope query as `/problems`: `assessment_type`, `kind`, `max_an
 - [x] **A domain details panel**, opened by the domain box's "i": problem, question and learned counts, its problems with learned / total, the domains it builds on and leads to, and (outside play) its principles and relation labels. Not the route's `summary`: it names fixes. A key-safe text field from the backend would still be needed for a description.
 - [x] **Fixed on the way:** `RadialMapLayout` grew without end at view aspects around 2.3 and 2.9. A capability on the same ray as its only problem kept a fixed distance from it, and near a wide ring's corners the inset along the ray didn't clear the boxes. Insets now also take the box clearance; a sweep test covers aspects 0.8–3.2.
 
-## Iteration 4: polish
+## Iteration 4: polish (done)
 
-- **Input**: pinch zoom on Android, and keyboard navigation of the nodes.
-- **Animation**: on opening and on selection.
-- **The new-board dialog**: decide whether its other filters stay behind "More options…" or go.
-- **Docs**: CLAUDE.md sections for everything above.
+- [x] **Pinch zoom.** A second touch during a press turns it into a pinch: the zoom follows the fingers' spread and the point between them stays put, so a pinch pans too. Lifting one finger goes on panning with the other, and a pinch never taps. The maths is pure (`MapView`, with the wheel's zoom and the keyboard's reveal). It isn't tried on a device yet.
+- [x] **Keyboard navigation.** The arrows move a ring over the domains and problems, to the nearest box that way on screen (`MapNavigation`); walking the tree reads worse on a radial map. The view pans to keep it in sight, clear of the layer bar and the tray. Space picks, I opens the domain panel, and Esc hides the ring before it leaves the map. A tap moves the cursor without showing it.
+- [x] **Animation.** On opening, the branches fade in and the boxes grow in ring by ring from the centre; a picked box pops; fades, mastery bars and the tray ease in. Opacity and scale only, through USS transitions, so the layout never moves.
+- [x] **The new-board dialog stays**, behind **More options… [N]**: chapters, objectives, sections, tags, all questions and Freeflow are only there. Its Problem tab stays too, since a `Problems` board opens on it.
+- [x] **Docs**: CLAUDE.md covers all four iterations.

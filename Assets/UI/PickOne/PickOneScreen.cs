@@ -1449,10 +1449,7 @@ namespace ExamCards.UI
             _newBoard.ResetOptions();
             ResetCapabilityMaps();
             if (_view == ScreenView.CapabilityMap && _run == null)
-            {
-                RenderResume();
                 LoadCapabilityMap();
-            }
             else
                 LoadRound();
         }

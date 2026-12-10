@@ -11,8 +11,8 @@ namespace ExamCards.UI
 {
     /// <summary>
     /// The capability map page (<see cref="CapabilityMapView"/>): what the launch shows, and where New Game goes. It
-    /// draws <c>GET /v2/game/capability-map</c> for one exam. From it the player resumes a saved board, goes back to
-    /// the board loaded, or chooses a new one in the new-board modal.
+    /// draws <c>GET /v2/game/capability-map</c> for one exam. From it the player resumes a saved board (Enter), goes
+    /// back to the board loaded (Enter or Esc), or chooses a new one: on the map, or in the new-board modal.
     /// Capability titles name the fix, so they are hidden while a board is unfinished, loaded or saved
     /// (<see cref="CapabilityMapVisibility"/>).
     /// </summary>
@@ -23,6 +23,14 @@ namespace ExamCards.UI
         const string CapabilityMapFailedText = "Couldn't load the capability map from the server.";
 
         const string MapLayersPrefsKey = "examcards.mapLayers";
+
+        static readonly (Key Key, MapDirection Direction)[] CursorKeys =
+        {
+            (Key.LeftArrow, MapDirection.Left),
+            (Key.RightArrow, MapDirection.Right),
+            (Key.UpArrow, MapDirection.Up),
+            (Key.DownArrow, MapDirection.Down),
+        };
 
         CapabilityMapView _capabilityMap;
         CapabilityMapTray _capabilityMapTray;
@@ -50,8 +58,6 @@ namespace ExamCards.UI
         {
             _capabilityMap = new CapabilityMapView(root);
             _capabilityMap.RetryRequested += LoadCapabilityMap;
-            _capabilityMap.ChooseBoardRequested += OnChooseBoardRequested;
-            _capabilityMap.ResumeRequested += OnResumeRequested;
             _capabilityMap.KindRequested += OnCapabilityMapKindRequested;
             _capabilityMap.ProblemTapped += OnMapProblemTapped;
             _capabilityMap.DomainTapped += OnMapDomainTapped;
@@ -84,8 +90,6 @@ namespace ExamCards.UI
             _capabilityMap.DomainInfoRequested -= OpenDomainPanel;
             _capabilityMap.LayerRequested -= ToggleMapLayer;
             _capabilityMap.RetryRequested -= LoadCapabilityMap;
-            _capabilityMap.ChooseBoardRequested -= OnChooseBoardRequested;
-            _capabilityMap.ResumeRequested -= OnResumeRequested;
             _capabilityMap.KindRequested -= OnCapabilityMapKindRequested;
             _capabilityMap.ProblemTapped -= OnMapProblemTapped;
             _capabilityMap.DomainTapped -= OnMapDomainTapped;
@@ -127,7 +131,6 @@ namespace ExamCards.UI
             _capabilityMapTray.SetCanLearn(CanLearn());
             SetView(ScreenView.CapabilityMap);
             RenderGameKind();
-            RenderResume();
             LoadCapabilityMap();
         }
 
@@ -143,16 +146,6 @@ namespace ExamCards.UI
             UpdateBoard();
             if (_boardFinished)
                 _resultsOverlay.RemoveFromClassList(ResultsHiddenClass);
-        }
-
-        /// <summary>The bar's resume button: back to the board loaded, or the saved one resumed.</summary>
-        void RenderResume()
-        {
-            // While problems are picked, Enter starts their board and Esc drops the pick.
-            var picking = _capabilityMapTray.IsVisible;
-            _capabilityMap.SetResume(_run != null ? (picking ? "Back to board" : "Back to board [Esc]")
-                : IsResumable(SavedBoard()) ? (picking ? "Resume board" : "Resume board [Enter]")
-                : null);
         }
 
         /// <summary>The save waiting to be resumed, read once per use; null with a board loaded or none saved.</summary>
@@ -194,8 +187,6 @@ namespace ExamCards.UI
             _capabilityMap.ShowLoading(CapabilityMapLoadingText);
             // Nothing to start from until the map is there; the pick waits (it is kept for the same exam).
             _capabilityMapTray.Show(null);
-            if (_view == ScreenView.CapabilityMap)
-                RenderResume();
             CapabilityMap map;
             try
             {
@@ -329,8 +320,6 @@ namespace ExamCards.UI
                 return;
             _capabilityMap.ShowSelection(_mapSelection);
             _capabilityMapTray.Show(_mapSelection);
-            if (_view == ScreenView.CapabilityMap)
-                RenderResume();
         }
 
         void OnMapProblemTapped(string key)
@@ -394,9 +383,8 @@ namespace ExamCards.UI
         void ToggleCapabilityMapKind() =>
             OnCapabilityMapKindRequested(_capabilityMapKind == ExamKind.Architect ? ExamKind.Developer : ExamKind.Architect);
 
-        void OnChooseBoardRequested() => OpenNewBoard();
-
-        void OnResumeRequested()
+        /// <summary>Enter with nothing picked: back to the board loaded, or the saved one resumed.</summary>
+        void ResumeBoard()
         {
             if (_run != null)
                 LeaveCapabilityMap();
@@ -412,13 +400,29 @@ namespace ExamCards.UI
         {
             if (keyboard[Key.Escape].wasPressedThisFrame)
             {
-                // A pick on show goes first, then a highlighted principle; then back to the board.
+                // A pick on show goes first, then a highlighted principle, then the cursor; then back to the board.
                 if (_capabilityMapTray.IsVisible)
                     ClearMapSelection();
                 else if (_capabilityMap.HasFocus)
                     _capabilityMap.FocusPrinciple(null);
-                else
+                else if (!_capabilityMap.HideCursor())
                     LeaveCapabilityMap();
+                return;
+            }
+            // The arrows move a cursor over the domains and problems; Space picks under it, I opens its domain.
+            foreach (var (key, direction) in CursorKeys)
+            {
+                if (keyboard[key].wasPressedThisFrame)
+                {
+                    _capabilityMap.MoveCursor(direction);
+                    return;
+                }
+            }
+            if (keyboard[Key.Space].wasPressedThisFrame && _capabilityMap.ToggleCursor())
+                return;
+            if (keyboard[Key.I].wasPressedThisFrame)
+            {
+                _capabilityMap.OpenCursorInfo();
                 return;
             }
             if (keyboard[Key.R].wasPressedThisFrame)
@@ -459,8 +463,8 @@ namespace ExamCards.UI
             {
                 if (_capabilityMap.CanRetry)
                     LoadCapabilityMap();
-                else if (_capabilityMap.CanResume)
-                    OnResumeRequested();
+                else if (_run != null || IsResumable(SavedBoard()))
+                    ResumeBoard();
                 else
                     OpenNewBoard();
             }

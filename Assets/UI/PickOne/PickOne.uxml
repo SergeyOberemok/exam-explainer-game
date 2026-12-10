@@ -24,6 +24,20 @@
                         </ui:VisualElement>
                     </ui:VisualElement>
                 </ui:VisualElement>
+                <ui:VisualElement name="capabilityMapTools" class="header__map-tools">
+                    <ui:VisualElement name="capabilityMapKinds" tooltip="Exam [E]" class="capmap__kinds" />
+                    <ui:VisualElement class="capmap__zoom">
+                        <ui:VisualElement name="capabilityMapZoomOut" tooltip="Zoom out [-]" class="chip chip--raised capmap__zoom-button">
+                            <ui:Label text="−" class="chip__text" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="capabilityMapZoomIn" tooltip="Zoom in [+]" class="chip chip--raised capmap__zoom-button">
+                            <ui:Label text="+" class="chip__text" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="capabilityMapFit" tooltip="Show the whole map [0]" class="chip chip--raised capmap__zoom-button">
+                            <ui:Label text="FIT [0]" class="chip__text" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                </ui:VisualElement>
                 <ui:VisualElement class="header__group">
                     <ui:VisualElement class="progress">
                         <ui:Label name="progressLabel" text="Question 1 of 1" class="progress__label" />
@@ -201,26 +215,6 @@
             </ui:VisualElement>
 
             <ui:VisualElement name="capabilityMapView" class="capmap is-hidden">
-                <ui:VisualElement class="capmap__bar">
-                    <ui:VisualElement class="capmap__heading">
-                        <ui:Label text="Capability map" class="capmap__title" />
-                        <ui:Label name="capabilityMapSummary" enable-rich-text="false" class="capmap__summary" />
-                    </ui:VisualElement>
-                    <ui:VisualElement name="capabilityMapKinds" tooltip="Exam [E]" class="capmap__kinds" />
-                    <ui:VisualElement class="capmap__zoom">
-                        <ui:VisualElement name="capabilityMapZoomOut" tooltip="Zoom out [-]" class="chip chip--raised capmap__zoom-button">
-                            <ui:Label text="−" class="chip__text" picking-mode="Ignore" />
-                        </ui:VisualElement>
-                        <ui:VisualElement name="capabilityMapZoomIn" tooltip="Zoom in [+]" class="chip chip--raised capmap__zoom-button">
-                            <ui:Label text="+" class="chip__text" picking-mode="Ignore" />
-                        </ui:VisualElement>
-                        <ui:VisualElement name="capabilityMapFit" tooltip="Show the whole map [0]" class="chip chip--raised capmap__zoom-button">
-                            <ui:Label text="FIT [0]" class="chip__text" picking-mode="Ignore" />
-                        </ui:VisualElement>
-                    </ui:VisualElement>
-                    <ui:Button name="capabilityMapChooseButton" text="Choose board… [N]" focusable="false" class="action-button capmap__action" />
-                    <ui:Button name="capabilityMapResumeButton" text="Resume board [Enter]" focusable="false" class="action-button action-button--primary capmap__action is-hidden" />
-                </ui:VisualElement>
                 <ui:VisualElement class="capmap__stage">
                     <ui:VisualElement name="capabilityMapViewport" class="capmap__viewport">
                         <ui:VisualElement name="capabilityMapCanvas" class="capmap__canvas" />

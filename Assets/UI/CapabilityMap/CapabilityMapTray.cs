@@ -16,6 +16,8 @@ namespace ExamCards.UI
     {
         const string HiddenClass = "is-hidden";
         const string ActiveChipClass = "chip--sand";
+        const string EnterClass = "capmap__tray--enter";
+        const long EnterDelayMs = 30;
         static readonly BoardMode[] Modes = { BoardMode.Classic, BoardMode.Explore };
 
         readonly VisualElement _root;
@@ -112,9 +114,16 @@ namespace ExamCards.UI
         public void Show(MapSelection selection)
         {
             var empty = selection == null || selection.IsEmpty;
+            var appearing = !empty && !IsVisible;
             _root.EnableInClassList(HiddenClass, empty);
             if (empty)
                 return;
+            if (appearing)
+            {
+                // Below and clear at once (the class has no transition), then it slides up as the class comes off.
+                _root.AddToClassList(EnterClass);
+                _root.schedule.Execute(() => _root.RemoveFromClassList(EnterClass)).StartingIn(EnterDelayMs);
+            }
             var domain = selection.WholeDomain;
             var problems = selection.Problems;
             _title.text = domain != null && problems.Count > 1
