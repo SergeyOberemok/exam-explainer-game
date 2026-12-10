@@ -23,7 +23,11 @@ namespace ExamCards.UI
         const string CapabilityMapFailedText = "Couldn't load the capability map from the server.";
 
         CapabilityMapView _capabilityMap;
+        CapabilityMapTray _capabilityMapTray;
         CancellationTokenSource _capabilityMapCancellation;
+
+        /// <summary>The problems picked on the map shown; a new exam drops them.</summary>
+        readonly MapSelection _mapSelection = new();
 
         /// <summary>The maps loaded from the current question service, per exam; a new server drops them.</summary>
         readonly Dictionary<ExamKind, CapabilityMap> _capabilityMaps = new();
@@ -37,6 +41,12 @@ namespace ExamCards.UI
             _capabilityMap.ChooseBoardRequested += OnChooseBoardRequested;
             _capabilityMap.ResumeRequested += OnResumeRequested;
             _capabilityMap.KindRequested += OnCapabilityMapKindRequested;
+            _capabilityMap.ProblemTapped += OnMapProblemTapped;
+            _capabilityMap.DomainTapped += OnMapDomainTapped;
+            _capabilityMapTray = new CapabilityMapTray(root);
+            _capabilityMapTray.StartRequested += StartMapBoard;
+            _capabilityMapTray.ClearRequested += ClearMapSelection;
+            _capabilityMapTray.Changed += RenderMapSelection;
             _capabilityMapKind = _boardRequest?.Kind ?? ExamKind.Architect;
         }
 
@@ -49,8 +59,18 @@ namespace ExamCards.UI
             _capabilityMap.ChooseBoardRequested -= OnChooseBoardRequested;
             _capabilityMap.ResumeRequested -= OnResumeRequested;
             _capabilityMap.KindRequested -= OnCapabilityMapKindRequested;
+            _capabilityMap.ProblemTapped -= OnMapProblemTapped;
+            _capabilityMap.DomainTapped -= OnMapDomainTapped;
             _capabilityMap.Dispose();
             _capabilityMap = null;
+            if (_capabilityMapTray != null)
+            {
+                _capabilityMapTray.StartRequested -= StartMapBoard;
+                _capabilityMapTray.ClearRequested -= ClearMapSelection;
+                _capabilityMapTray.Changed -= RenderMapSelection;
+                _capabilityMapTray.Dispose();
+                _capabilityMapTray = null;
+            }
         }
 
         /// <summary>
@@ -69,8 +89,14 @@ namespace ExamCards.UI
             CloseLegend();
             _resultsOverlay.AddToClassList(ResultsHiddenClass);
             // The map opens on the exam of the board loaded or last chosen; freeflow has none of its own.
-            if (_boardRequest is { IsFreeflow: false })
+            if (_boardRequest is { IsFreeflow: false } && _boardRequest.Kind != _capabilityMapKind)
+            {
                 _capabilityMapKind = _boardRequest.Kind;
+                _mapSelection.Clear();
+            }
+            // The tray starts from the last board's game type, count and questions.
+            _capabilityMapTray.Init(_boardRequest, BoardChoiceStore.LoadNewOnly());
+            _capabilityMapTray.SetCanLearn(CanLearn());
             SetView(ScreenView.CapabilityMap);
             RenderGameKind();
             RenderResume();
@@ -92,8 +118,10 @@ namespace ExamCards.UI
         /// <summary>The bar's resume button: back to the board loaded, or the saved one resumed.</summary>
         void RenderResume()
         {
-            _capabilityMap.SetResume(_run != null ? "Back to board [Esc]"
-                : IsResumable(SavedBoard()) ? "Resume board [Enter]"
+            // While problems are picked, Enter starts their board and Esc drops the pick.
+            var picking = _capabilityMapTray.IsVisible;
+            _capabilityMap.SetResume(_run != null ? (picking ? "Back to board" : "Back to board [Esc]")
+                : IsResumable(SavedBoard()) ? (picking ? "Resume board" : "Resume board [Enter]")
                 : null);
         }
 
@@ -127,13 +155,17 @@ namespace ExamCards.UI
             var showCapabilities = ShowsCapabilities();
             if (_capabilityMaps.TryGetValue(kind, out var known))
             {
-                _capabilityMap.Bind(known, showCapabilities);
+                BindCapabilityMap(known, showCapabilities);
                 return;
             }
 
             _capabilityMapCancellation = new CancellationTokenSource();
             var token = _capabilityMapCancellation.Token;
             _capabilityMap.ShowLoading(CapabilityMapLoadingText);
+            // Nothing to start from until the map is there; the pick waits (it is kept for the same exam).
+            _capabilityMapTray.Show(null);
+            if (_view == ScreenView.CapabilityMap)
+                RenderResume();
             CapabilityMap map;
             try
             {
@@ -161,7 +193,55 @@ namespace ExamCards.UI
             // An empty map is the server's answer (no map pushed yet), so it is kept too.
             _capabilityMaps[kind] = map;
             if (kind == _capabilityMapKind)
-                _capabilityMap.Bind(map, showCapabilities);
+                BindCapabilityMap(map, showCapabilities);
+        }
+
+        /// <summary>Draws the map with the pick on it; a problem the map no longer has drops out of the pick.</summary>
+        void BindCapabilityMap(CapabilityMap map, bool showCapabilities)
+        {
+            _capabilityMap.Bind(map, showCapabilities);
+            _mapSelection.Bind(map);
+            RenderMapSelection();
+        }
+
+        void RenderMapSelection()
+        {
+            if (_capabilityMap == null)
+                return;
+            _capabilityMap.ShowSelection(_mapSelection);
+            _capabilityMapTray.Show(_mapSelection);
+            if (_view == ScreenView.CapabilityMap)
+                RenderResume();
+        }
+
+        void OnMapProblemTapped(string key)
+        {
+            if (_mapSelection.ToggleProblem(key))
+                RenderMapSelection();
+        }
+
+        void OnMapDomainTapped(string key)
+        {
+            if (_mapSelection.ToggleDomain(key))
+                RenderMapSelection();
+        }
+
+        void ClearMapSelection()
+        {
+            _mapSelection.Clear();
+            RenderMapSelection();
+        }
+
+        /// <summary>The tray's Start: the picked problems' board, started the way the new-board modal starts one.</summary>
+        void StartMapBoard()
+        {
+            var request = _mapSelection.ToRequest(_capabilityMapTray.Count, _capabilityMapTray.Mode,
+                _capabilityMapKind, _capabilityMapTray.NewOnly);
+            if (request == null || _newBoard.IsOpen)
+                return;
+            _mapSelection.Clear();
+            RenderMapSelection();
+            StartNewBoard(request);
         }
 
         void CancelCapabilityMap()
@@ -184,6 +264,8 @@ namespace ExamCards.UI
             if (kind == _capabilityMapKind)
                 return;
             _capabilityMapKind = kind;
+            // A board is one exam: the other exam's problems aren't on this map.
+            _mapSelection.Clear();
             LoadCapabilityMap();
         }
 
@@ -208,8 +290,24 @@ namespace ExamCards.UI
         {
             if (keyboard[Key.Escape].wasPressedThisFrame)
             {
-                LeaveCapabilityMap();
+                // A pick on show goes first; then back to the board.
+                if (_capabilityMapTray.IsVisible)
+                    ClearMapSelection();
+                else
+                    LeaveCapabilityMap();
                 return;
+            }
+            if (_capabilityMapTray.IsVisible)
+            {
+                if (keyboard[Key.T].wasPressedThisFrame)
+                    _capabilityMapTray.ToggleMode();
+                if (keyboard[Key.L].wasPressedThisFrame)
+                    _capabilityMapTray.ToggleNewOnly();
+                if (WasNextKeyPressed(keyboard))
+                {
+                    StartMapBoard();
+                    return;
+                }
             }
             if (keyboard[Key.N].wasPressedThisFrame)
             {

@@ -50,8 +50,11 @@ namespace ExamCards.Exam
             if (request.IsFreeflow)
                 return new LocalExamRound(new List<KeyedQuestion>(), catalog: BuildCatalog(), onLearned: Learn);
 
+            var domainProblems = request.Filter == BoardFilter.Domain
+                ? SampleDomainProblems(request.Kind, request.Value)
+                : request.ProblemKeys;
             var pool = BuildCatalog()
-                .Where(keyed => Matches(keyed.Question, request))
+                .Where(keyed => Matches(keyed.Question, request, domainProblems))
                 .Where(keyed => !request.NewOnly || !IsLearnedId(keyed.Question.Id))
                 .ToList();
             if (pool.Count == 0)
@@ -64,10 +67,13 @@ namespace ExamCards.Exam
         /// <summary>Questions per request of a board round: small, so the sample board shows its batches.</summary>
         public const int BatchSize = 2;
 
-        static bool Matches(Question question, BoardRequest request) => question.Kind == request.Kind && request.Filter switch
+        /// <param name="problemKeys">The problems a Problem, Problems or Domain request takes questions of.</param>
+        static bool Matches(Question question, BoardRequest request, IReadOnlyList<string> problemKeys) =>
+            question.Kind == request.Kind && request.Filter switch
         {
             BoardFilter.All => true,
-            BoardFilter.Problem => question.Problems.Any(problem => problem.Key == request.Value),
+            BoardFilter.Problem or BoardFilter.Problems or BoardFilter.Domain =>
+                question.Problems.Any(problem => problemKeys.Contains(problem.Key)),
             BoardFilter.Chapter => question.Scenario == request.Value,
             BoardFilter.Objective => question.Objectives.Contains(request.Value),
             BoardFilter.Section => question.Section == request.Value,
@@ -125,7 +131,7 @@ namespace ExamCards.Exam
                 .Select(group => new MapProblem(group.Key, group.First().Title, group.First().Order,
                     group.First().Colour, group.Count()))
                 .ToList();
-            var titles = new[] { ("sample-agents", "Sample agents"), ("sample-tools", "Sample tools") };
+            var titles = SampleDomains;
             var domains = new List<CapabilityDomain>();
             for (var d = 0; d < titles.Length; d++)
             {
@@ -142,6 +148,25 @@ namespace ExamCards.Exam
                 ? new[] { new DomainRelation(domains[1].Key, domains[0].Key, "the loop of tool calls is the agent") }
                 : null;
             return new CapabilityMap("Claude", domains, relations);
+        }
+
+        /// <summary>The sample map's domains (key, title); they take an exam's problems in turn, in problem order.</summary>
+        static readonly (string Key, string Title)[] SampleDomains =
+            { ("sample-agents", "Sample agents"), ("sample-tools", "Sample tools") };
+
+        /// <summary>The problem keys the sample map places under <paramref name="domain"/> in one exam.</summary>
+        static IReadOnlyList<string> SampleDomainProblems(ExamKind kind, string domain)
+        {
+            var d = Array.FindIndex(SampleDomains, entry => entry.Key == domain);
+            if (d < 0)
+                return Array.Empty<string>();
+            return BuildCatalog().Select(keyed => keyed.Question).Where(q => q.Kind == kind)
+                .SelectMany(q => q.Problems)
+                .GroupBy(problem => problem.Key)
+                .OrderBy(group => group.First().Order)
+                .Select(group => group.Key)
+                .Where((_, i) => i % SampleDomains.Length == d)
+                .ToArray();
         }
 
         /// <summary>Case-insensitive match on the question, its answers or its section, like the backend's.</summary>

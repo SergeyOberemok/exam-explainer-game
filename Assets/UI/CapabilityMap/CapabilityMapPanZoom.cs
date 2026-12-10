@@ -7,8 +7,8 @@ namespace ExamCards.UI
     /// Pans and zooms a canvas inside its viewport (the manipulator's target): drag to pan, the wheel zooms around the
     /// pointer, and <see cref="Fit"/> shows the whole canvas. The canvas is moved with inline <c>translate</c> and
     /// <c>scale</c> (data-driven, like a map box's position) from a top-left <c>transform-origin</c> set in USS.
-    /// A press that moves less than <see cref="DragThreshold"/> is left to the element under it, so a click still
-    /// reaches a node.
+    /// A press released having moved less than <see cref="DragThreshold"/> is a tap: <see cref="Tapped"/> names the
+    /// element it pressed, so the map can pick a node without relying on a click that a drag's capture can swallow.
     /// </summary>
     sealed class CapabilityMapPanZoom : PointerManipulator
     {
@@ -25,6 +25,7 @@ namespace ExamCards.UI
         float _fitScale = 1f;
 
         int _pointerId = -1;
+        VisualElement _pressed;
         Vector2 _pressAt;
         Vector2 _offsetAtPress;
         bool _dragging;
@@ -40,6 +41,9 @@ namespace ExamCards.UI
         /// keeping a zoom the player never chose.
         /// </summary>
         public bool IsFitted { get; private set; } = true;
+
+        /// <summary>A press released where it started (not a drag): the element it pressed, the deepest one.</summary>
+        public event System.Action<VisualElement> Tapped;
 
         /// <summary>The canvas's size, unscaled; zero before a map is laid out.</summary>
         public void SetContentSize(Vector2 size) => _contentSize = size;
@@ -120,6 +124,7 @@ namespace ExamCards.UI
             if (_pointerId >= 0 || !CanStartManipulation(evt))
                 return;
             _pointerId = evt.pointerId;
+            _pressed = evt.target as VisualElement;
             _pressAt = evt.position;
             _offsetAtPress = _offset;
             _dragging = false;
@@ -156,10 +161,13 @@ namespace ExamCards.UI
             if (evt.pointerId != _pointerId)
                 return;
             var dragged = _dragging;
+            var pressed = _pressed;
             EndPress();
             // A drag isn't also a click on the node it ended over.
             if (dragged)
                 evt.StopPropagation();
+            else if (pressed != null)
+                Tapped?.Invoke(pressed);
         }
 
         void OnCaptureOut(PointerCaptureOutEvent evt) => EndPress();
@@ -175,6 +183,7 @@ namespace ExamCards.UI
             if (_pointerId >= 0 && target.HasPointerCapture(_pointerId))
                 target.ReleasePointer(_pointerId);
             _pointerId = -1;
+            _pressed = null;
             _dragging = false;
         }
 

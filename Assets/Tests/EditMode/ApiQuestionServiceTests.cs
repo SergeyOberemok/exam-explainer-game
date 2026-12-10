@@ -20,9 +20,11 @@ namespace ExamCards.Exam.Tests
         /// most answers the game lays out.
         /// </summary>
         static string RoundBody(int count, string section = "", string objective = "", string scenario = "",
-            string problem = "", string tag = "", string kind = "", string player = "", bool newOnly = false) =>
+            string problem = "", string tag = "", string kind = "", string player = "", bool newOnly = false,
+            string problems = "", string domain = "") =>
             $"{{\"count\":{count},\"section\":\"{section}\",\"objective\":\"{objective}\",\"scenario\":\"{scenario}\","
-            + $"\"problem\":\"{problem}\",\"tag\":\"{tag}\",\"assessment_type\":\"any\",\"kind\":\"{kind}\","
+            + $"\"problem\":\"{problem}\",\"problems\":[{problems}],\"domain\":\"{domain}\","
+            + $"\"tag\":\"{tag}\",\"assessment_type\":\"any\",\"kind\":\"{kind}\","
             + $"\"max_answers\":{Question.MaxAnswers},\"empty\":false,\"player_id\":\"{player}\","
             + $"\"new_only\":{(newOnly ? "true" : "false")}}}";
 
@@ -73,6 +75,27 @@ namespace ExamCards.Exam.Tests
 
             Assert.AreEqual(RoundBody(24, section, objective, scenario, problem, tag, "architect"),
                 transport.Requests[0].Body);
+        }
+
+        [Test]
+        public void StartBoardRound_SendsSeveralProblems_AsAList()
+        {
+            var transport = new FakeTransport().Reply(201, GameQuestionMapperTests.RoundJson);
+
+            Run(MakeService(transport).StartRoundAsync(
+                new BoardRequest(BoardFilter.Problems, "p-one, p-two,p-one", 24, "P one, P two")));
+
+            Assert.AreEqual(RoundBody(24, kind: "architect", problems: "\"p-one\",\"p-two\""), transport.Requests[0].Body);
+        }
+
+        [Test]
+        public void StartBoardRound_SendsAMapDomain()
+        {
+            var transport = new FakeTransport().Reply(201, GameQuestionMapperTests.RoundJson);
+
+            Run(MakeService(transport).StartRoundAsync(new BoardRequest(BoardFilter.Domain, "tools", 12, "Tool use")));
+
+            Assert.AreEqual(RoundBody(12, kind: "architect", domain: "tools"), transport.Requests[0].Body);
         }
 
         [Test]

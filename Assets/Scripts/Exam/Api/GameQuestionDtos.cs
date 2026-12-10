@@ -21,6 +21,15 @@ namespace ExamCards.Exam.Api
         /// <summary>A problem key from <c>GET /v2/game/problems</c>.</summary>
         public string problem = string.Empty;
 
+        /// <summary>
+        /// Several problem keys (the capability map's selection): the questions of any of them. Empty means none
+        /// (JsonUtility always writes the array). An older backend ignores it and serves any question.
+        /// </summary>
+        public string[] problems = Array.Empty<string>();
+
+        /// <summary>A capability-map domain key: the questions of the problems the map places under it.</summary>
+        public string domain = string.Empty;
+
         /// <summary>A vault tag from <c>GET /v2/game/tags</c>.</summary>
         public string tag = string.Empty;
 

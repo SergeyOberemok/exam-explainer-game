@@ -38,24 +38,28 @@ It takes the same scope query as `/problems`: `assessment_type`, `kind`, `max_an
 - [x] Tests: mapper and contract, layout (no overlaps on a full-size synthetic map), URL and query, the visibility rule.
 - [x] CLAUDE.md: a section on the capability map page.
 
-## Iteration 2: choose and play
+## Iteration 2: choose and play (done)
 
-- **Picking.** A click toggles a problem, and a domain node selects all of its problems. A tray shows:
-  - the selection;
-  - the exam;
+- [x] **Picking.** A tap toggles a problem, and a domain node picks all of its problems (or drops them when all are picked). `CapabilityMapPanZoom.Tapped` reports a press that didn't drag, so a drag never picks. Picked boxes only change colour (`capmap__node--selected`, a domain partly picked `--partial`, the rest faded by `capmap__canvas--picking`), so the layout stays. A tray (`CapabilityMapTray`) shows:
+  - the selection, and how many questions it holds;
   - the game type (Classic / Exploration, T);
+  - every question or new only (L, when the player can learn);
   - the crate count;
-  - Start.
-- **Backend.** `GameRoundRequest` gets two new filters:
-  - `problems: list[str]`: the union of `ids_for_problem`, stored in `filters.ids` as today and intersected with `tag`;
-  - `domain: str`: the map's problems under that domain.
+  - Clear (Esc) and Start (Enter).
 
-  Contract tests cover both.
-- **Counting a selection.** The tray can't add problem counts together, because `shared` overlaps them. Either the map route counts a selection, or the round's `total` is used and the tray says "up to N".
-- **Game.** `BoardFilter.Problems` and `BoardFilter.Domain`:
-  - several keys go in `Value`, joined by commas (keys are kebab-case);
-  - it must round-trip through `BoardProgress` resume, and older 4–8 part lines must still parse;
-  - one problem still sends the old `problem` field.
+  The exam is the map's own (the bar's chips), and switching it drops the pick.
+- [x] **Backend.** `GameRoundRequest` has two new filters:
+  - `problems: list[str]`: the union of `ids_for_problem` with the old `problem`, skipping unknown keys (404 only when none is known), kept in `filters.ids` and intersected with `tag`;
+  - `domain: str`: the problems the map places under that domain, through `map_placement`, the walk the map route uses too. So a domain round's `total` is the node's `question_count`.
+
+  Tests are in `test_game_v2.py`, and the contract files are `v2_round_problems.json` and `v2_round_domain.json`.
+- [x] **Counting a selection.** The count is exact for one problem or one whole domain, and "up to N" otherwise (the sum, since `shared` overlaps them) and for new only.
+- [x] **Game.** `BoardFilter.Problems` and `BoardFilter.Domain`, appended at the end of the enum, because saves hold its number:
+  - several keys go in `Value`, joined by commas, each once (`BoardRequest.ProblemKeys`);
+  - they need no new serialized part, so they round-trip through `BoardProgress`, and older 4–8 part lines still parse;
+  - `MapSelection` makes the request: one problem is the old `Problem` filter (the `problem` field), exactly one whole domain is `Domain`, anything else is `Problems`. It never names a capability.
+  - The new-board modal opens a `Problems` board on the Problem tab at its first problem, and a `Domain` board on All.
+- An older backend ignores `problems` and `domain` (pydantic drops unknown fields) and serves a board of any question.
 
 ## Iteration 3: progress and insight layers
 

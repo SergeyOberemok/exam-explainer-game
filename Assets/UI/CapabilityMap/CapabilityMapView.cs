@@ -45,8 +45,16 @@ namespace ExamCards.UI
         readonly VisualElement _fitButton;
         readonly Dictionary<ExamKind, VisualElement> _kindChips = new();
         readonly Dictionary<string, VisualElement> _nodes = new();
+        // The nodes a tap picks: a domain's or a problem's box, by its key.
+        readonly Dictionary<VisualElement, string> _domainKeys = new();
+        readonly Dictionary<VisualElement, string> _problemKeys = new();
+
+        const string PickingClass = "capmap__canvas--picking";
+        const string SelectedClass = "capmap__node--selected";
+        const string PartialClass = "capmap__node--partial";
 
         CapabilityMap _map;
+        MapSelection _selection;
         bool _showCapabilities;
         bool _laidOut;
         int _layoutAttempts;
@@ -68,6 +76,7 @@ namespace ExamCards.UI
             _fitButton = root.Q("capabilityMapFit");
 
             _panZoom = new CapabilityMapPanZoom(_canvas);
+            _panZoom.Tapped += OnTapped;
             _viewport.AddManipulator(_panZoom);
             _retryButton.clicked += OnRetry;
             _chooseButton.clicked += OnChoose;
@@ -96,6 +105,12 @@ namespace ExamCards.UI
         public event Action ChooseBoardRequested;
         public event Action ResumeRequested;
         public event Action<ExamKind> KindRequested;
+
+        /// <summary>A problem's box was tapped (its key).</summary>
+        public event Action<string> ProblemTapped;
+
+        /// <summary>A domain's box was tapped (its key).</summary>
+        public event Action<string> DomainTapped;
 
         public bool IsVisible { get; private set; }
 
@@ -176,18 +191,43 @@ namespace ExamCards.UI
             _nodes[RadialMapLayout.RootId] = AddNode(RootNode(map.Root));
             foreach (var domain in map.Domains)
             {
-                _nodes[RadialMapLayout.DomainId(domain.Key)] = AddNode(DomainNode(domain));
+                var domainNode = AddNode(DomainNode(domain));
+                _nodes[RadialMapLayout.DomainId(domain.Key)] = domainNode;
+                _domainKeys[domainNode] = domain.Key;
                 for (var c = 0; c < domain.Capabilities.Count; c++)
                 {
                     var capability = domain.Capabilities[c];
                     _nodes[RadialMapLayout.CapabilityId(domain.Key, c)] =
                         AddNode(showCapabilities ? CapabilityNode(capability) : BranchNode());
                     foreach (var problem in capability.Problems)
-                        _nodes[RadialMapLayout.ProblemId(problem.Key)] = AddNode(ProblemNode(problem));
+                    {
+                        var problemNode = AddNode(ProblemNode(problem));
+                        _nodes[RadialMapLayout.ProblemId(problem.Key)] = problemNode;
+                        _problemKeys[problemNode] = problem.Key;
+                    }
                 }
             }
+            ShowSelection(_selection);
             if (IsVisible)
                 ScheduleLayout();
+        }
+
+        /// <summary>
+        /// Marks the picked problems and domains (<c>capmap__node--selected</c>, a domain partly picked
+        /// <c>--partial</c>) and dims the rest while anything is picked. Only colours change, so the layout stays.
+        /// </summary>
+        public void ShowSelection(MapSelection selection)
+        {
+            _selection = selection;
+            var picking = selection is { IsEmpty: false };
+            _canvas.EnableInClassList(PickingClass, picking);
+            foreach (var (node, key) in _problemKeys)
+                node.EnableInClassList(SelectedClass, picking && selection.IsSelected(key));
+            foreach (var (node, key) in _domainKeys)
+            {
+                node.EnableInClassList(SelectedClass, picking && selection.IsDomainSelected(key));
+                node.EnableInClassList(PartialClass, picking && selection.IsDomainPartlySelected(key));
+            }
         }
 
         /// <summary>Forgets the map, so the next bind measures again (a new font size, a new server).</summary>
@@ -204,7 +244,8 @@ namespace ExamCards.UI
         {
             if (map.IsEmpty)
                 return string.Empty;
-            var text = $"{map.Domains.Count} domains · {map.ProblemCount} problems · drag to move, wheel or +/− to zoom";
+            var text = $"{map.Domains.Count} domains · {map.ProblemCount} problems · click problems or a domain " +
+                "to play them · drag to move, wheel or +/− to zoom";
             return showCapabilities ? text : text + " · capabilities show once your board is finished";
         }
 
@@ -214,6 +255,8 @@ namespace ExamCards.UI
             _pendingLayout = null;
             _canvas.Clear();
             _nodes.Clear();
+            _domainKeys.Clear();
+            _problemKeys.Clear();
             _edges.SetEdges(null);
             _map = null;
             _laidOut = false;
@@ -341,6 +384,26 @@ namespace ExamCards.UI
 
         // ---------- input ----------
 
+        /// <summary>A tap on a box, or on a label in it, picks the domain or problem the box is.</summary>
+        void OnTapped(VisualElement pressed)
+        {
+            if (!_laidOut)
+                return;
+            for (var element = pressed; element != null && element != _canvas; element = element.parent)
+            {
+                if (_problemKeys.TryGetValue(element, out var problem))
+                {
+                    ProblemTapped?.Invoke(problem);
+                    return;
+                }
+                if (_domainKeys.TryGetValue(element, out var domain))
+                {
+                    DomainTapped?.Invoke(domain);
+                    return;
+                }
+            }
+        }
+
         void OnRetry() => RetryRequested?.Invoke();
         void OnChoose() => ChooseBoardRequested?.Invoke();
         void OnResume() => ResumeRequested?.Invoke();
@@ -351,6 +414,7 @@ namespace ExamCards.UI
         public void Dispose()
         {
             _pendingLayout?.Pause();
+            _panZoom.Tapped -= OnTapped;
             _viewport.RemoveManipulator(_panZoom);
             _retryButton.clicked -= OnRetry;
             _chooseButton.clicked -= OnChoose;

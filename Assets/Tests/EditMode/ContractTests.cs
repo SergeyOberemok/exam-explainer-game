@@ -92,6 +92,19 @@ namespace ExamCards.Exam.Tests
             Assert.AreEqual("api-keys-leak", question.MainProblem.Key);
         }
 
+        [TestCase("v2_round_problems.json")]
+        [TestCase("v2_round_domain.json")]
+        public void MapRound_HoldsOnlyThePickedProblemsQuestions(string name)
+        {
+            // Several problems (one without a served question, one unknown), or the map domain holding the first.
+            var round = Parse<GameCardRoundDto>(name);
+            var question = GameQuestionMapper.BuildQuestions(round).Single();
+
+            Assert.AreEqual(Q1, question.Id);
+            Assert.AreEqual("api-keys-leak", question.MainProblem.Key);
+            Assert.AreEqual(1, round.total);
+        }
+
         [Test]
         public void BoardOptions_ReadTheBackendsLists()
         {

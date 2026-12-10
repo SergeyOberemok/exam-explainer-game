@@ -24,6 +24,17 @@ namespace ExamCards.Exam
 
         /// <summary>One vault tag.</summary>
         Tag,
+
+        // Saved boards keep the filter as its number: new filters go at the end.
+
+        /// <summary>
+        /// The questions of any of several problems (their keys, comma-separated in <see cref="BoardRequest.Value"/>),
+        /// as picked on the capability map. One problem is <see cref="Problem"/>.
+        /// </summary>
+        Problems,
+
+        /// <summary>The questions of a capability-map domain's problems (a domain key; not the exam's "Domain N").</summary>
+        Domain,
     }
 
     /// <summary>How a board's questions are played.</summary>
@@ -85,7 +96,13 @@ namespace ExamCards.Exam
             if (count < 0)
                 throw new ArgumentOutOfRangeException(nameof(count));
             Filter = filter;
-            Value = filter == BoardFilter.All ? string.Empty : value?.Trim() ?? string.Empty;
+            Value = filter switch
+            {
+                BoardFilter.All => string.Empty,
+                // Each key once, in the order given, so the same pick makes the same request.
+                BoardFilter.Problems => string.Join(KeySeparator.ToString(), SplitKeys(value)),
+                _ => value?.Trim() ?? string.Empty,
+            };
             if (filter != BoardFilter.All && Value.Length == 0)
                 throw new ArgumentException($"A {filter} board needs a value.", nameof(value));
             Count = count;
@@ -101,8 +118,29 @@ namespace ExamCards.Exam
 
         public BoardFilter Filter { get; }
 
-        /// <summary>The key (or section name) to filter by; empty for <see cref="BoardFilter.All"/>.</summary>
+        /// <summary>
+        /// The key (or section name) to filter by; the problem keys joined by <see cref="KeySeparator"/> for
+        /// <see cref="BoardFilter.Problems"/>; empty for <see cref="BoardFilter.All"/>.
+        /// </summary>
         public string Value { get; }
+
+        /// <summary>Joins the keys of a <see cref="BoardFilter.Problems"/> request; problem keys are kebab-case.</summary>
+        public const char KeySeparator = ',';
+
+        /// <summary>
+        /// The problem keys a request names: <see cref="BoardFilter.Problems"/>' keys, a <see cref="BoardFilter.Problem"/>
+        /// request's one; none for other filters.
+        /// </summary>
+        public IReadOnlyList<string> ProblemKeys => Filter switch
+        {
+            BoardFilter.Problems => SplitKeys(Value),
+            BoardFilter.Problem => new[] { Value },
+            _ => Array.Empty<string>(),
+        };
+
+        static string[] SplitKeys(string value) =>
+            (value ?? string.Empty).Split(KeySeparator).Select(key => key.Trim()).Where(key => key.Length > 0)
+                .Distinct(StringComparer.Ordinal).ToArray();
 
         /// <summary>How many crates; <see cref="AllQuestions"/> for every matching question.</summary>
         public int Count { get; }
@@ -169,6 +207,8 @@ namespace ExamCards.Exam
             BoardFilter.Objective => "Objective",
             BoardFilter.Section => "Section",
             BoardFilter.Tag => "Tag",
+            BoardFilter.Problems => "Problems",
+            BoardFilter.Domain => "Domain",
             _ => filter.ToString(),
         };
 
@@ -188,6 +228,7 @@ namespace ExamCards.Exam
             var parts = text.Split('\u001f');
             // Four parts: saved before boards had a mode, so a classic one. Five: before they had an exam, so an
             // architect one. Six: before the freeflow game, so a board. Seven: before "new only", so every question.
+            // The Problems and Domain filters came with no part of their own: an older line never has them.
             if (parts.Length is not (4 or 5 or 6 or 7 or 8) || !int.TryParse(parts[0], out var filter)
                 || !int.TryParse(parts[1], out var count) || !Enum.IsDefined(typeof(BoardFilter), filter) || count < 0)
                 return null;

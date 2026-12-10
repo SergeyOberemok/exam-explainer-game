@@ -133,7 +133,10 @@ namespace ExamCards.Exam.Api
             };
             switch (board.Filter)
             {
+                // One problem goes in the old field, which every backend knows.
                 case BoardFilter.Problem: request.problem = board.Value; break;
+                case BoardFilter.Problems: request.problems = board.ProblemKeys.ToArray(); break;
+                case BoardFilter.Domain: request.domain = board.Value; break;
                 case BoardFilter.Chapter: request.scenario = board.Value; break;
                 case BoardFilter.Objective: request.objective = board.Value; break;
                 case BoardFilter.Section: request.section = board.Value; break;

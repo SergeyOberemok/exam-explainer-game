@@ -180,8 +180,19 @@ namespace ExamCards.UI
         public void Open(BoardRequest current)
         {
             current ??= BoardRequest.All();
-            _filter = current.Filter;
-            _preferredValue = current.Value;
+            // A board picked on the capability map (several problems, a domain) has no tab here: it opens on the
+            // Problem tab at its first problem, or on All.
+            if (Array.IndexOf(Filters, current.Filter) >= 0)
+            {
+                _filter = current.Filter;
+                _preferredValue = current.Value;
+            }
+            else
+            {
+                var keys = current.ProblemKeys;
+                _filter = keys.Count > 0 ? BoardFilter.Problem : BoardFilter.All;
+                _preferredValue = keys.Count > 0 ? keys[0] : null;
+            }
             // Freeflow has no count (it is saved as All): an exam chosen from it keeps the last crate count.
             SetCount(current.IsFreeflow ? _count : current.Count);
             SetMode(current.Mode);

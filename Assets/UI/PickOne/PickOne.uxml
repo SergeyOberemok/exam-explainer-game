@@ -230,6 +230,20 @@
                         <ui:Button name="capabilityMapRetryButton" text="Retry [Enter]" focusable="false" class="action-button action-button--primary board__retry is-hidden" />
                     </ui:VisualElement>
                 </ui:VisualElement>
+                <ui:VisualElement name="capabilityMapTray" class="capmap__tray is-hidden">
+                    <ui:VisualElement class="capmap__tray-pick">
+                        <ui:Label name="capabilityMapPickTitle" enable-rich-text="false" class="capmap__tray-title" />
+                        <ui:Label name="capabilityMapPickCount" enable-rich-text="false" class="capmap__tray-count" />
+                    </ui:VisualElement>
+                    <ui:Label text="GAME [T]" class="new-board__label" />
+                    <ui:VisualElement name="capabilityMapModes" class="capmap__tray-chips" />
+                    <ui:Label name="capabilityMapNewOnlyLabel" text="QUESTIONS [L]" class="new-board__label" />
+                    <ui:VisualElement name="capabilityMapNewOnly" class="capmap__tray-chips" />
+                    <ui:Label text="CRATES" class="new-board__label" />
+                    <ui:VisualElement name="capabilityMapCounts" class="capmap__tray-chips" />
+                    <ui:Button name="capabilityMapClearButton" text="Clear [Esc]" focusable="false" class="action-button capmap__action" />
+                    <ui:Button name="capabilityMapStartButton" text="Start [Enter]" focusable="false" class="action-button action-button--primary capmap__action" />
+                </ui:VisualElement>
             </ui:VisualElement>
 
             <ui:VisualElement name="resultsOverlay" class="results results--hidden">

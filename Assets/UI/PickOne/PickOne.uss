@@ -744,6 +744,86 @@
     border-color: var(--ink);
 }
 
+/* Domains and problems are picked with a tap; a picked box only changes colour, so the layout stays.
+   While anything is picked, what isn't fades back. */
+.capmap__canvas--picking .capmap__node--problem {
+    opacity: 0.45;
+}
+
+.capmap__canvas--picking .capmap__node--problem.capmap__node--selected {
+    opacity: 1;
+    border-color: var(--brand);
+}
+
+.capmap__node--problem.capmap__node--selected .capmap__problem-count {
+    color: var(--white);
+    background-color: var(--brand);
+    border-color: var(--brand);
+}
+
+.capmap__node--domain.capmap__node--selected {
+    background-color: var(--brand);
+}
+
+.capmap__node--domain.capmap__node--selected .capmap__domain-title,
+.capmap__node--domain.capmap__node--selected .capmap__domain-counts {
+    color: var(--white);
+}
+
+.capmap__node--domain.capmap__node--partial {
+    border-color: var(--brand);
+}
+
+/* The picked problems' board: floats over the bottom of the map while anything is picked. */
+.capmap__tray {
+    position: absolute;
+    left: 40px;
+    right: 40px;
+    bottom: 26px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    padding: 8px 12px;
+    background-color: var(--white);
+    border-width: 2px;
+    border-right-width: 4px;
+    border-bottom-width: 4px;
+    border-color: var(--ink);
+}
+
+/* Takes the width the chips leave, so they stay on one row; a long pick is cut short. */
+.capmap__tray-pick {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    min-width: 160px;
+    margin-right: 14px;
+    overflow: hidden;
+}
+
+.capmap__tray-title {
+    font-size: var(--fs-15);
+    -unity-font-style: bold;
+    color: var(--heading);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.capmap__tray-count {
+    font-size: var(--fs-12);
+    color: var(--muted);
+}
+
+.capmap__tray-chips {
+    flex-direction: row;
+    margin-right: 14px;
+}
+
+.capmap__tray-chip {
+    margin-left: 4px;
+}
+
 /* ---------- crates: drawn over the floor tiles, one per question ---------- */
 
 .crate {
