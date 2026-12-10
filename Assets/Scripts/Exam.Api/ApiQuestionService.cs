@@ -15,7 +15,8 @@ namespace ExamCards.Exam.Api
     /// With a player id (<see cref="PlayerIdStore"/>) the backend marks the questions the player learns, and "new
     /// only" boards and counts leave them out (<see cref="ILearnedQuestions"/>); without one nothing is learned.
     /// </summary>
-    public sealed class ApiQuestionService : IQuestionService, IQuestionSearch, IRoundResumer, ILearnedQuestions
+    public sealed class ApiQuestionService : IQuestionService, IQuestionSearch, IRoundResumer, ILearnedQuestions,
+        ICapabilityMapSource
     {
         /// <summary>The API version the game speaks; a breaking backend change moves to a new prefix.</summary>
         public const string Prefix = "/v2";
@@ -193,6 +194,27 @@ namespace ExamCards.Exam.Api
             var unavailable = errors.Where(r => !(r.Error is ApiException { StatusCode: 404 })).Select(r => r.Filter);
             return GameQuestionMapper.ToBoardOptions(problemsTask.Result.Value, storyTask.Result.Value,
                 objectivesTask.Result.Value, sectionsTask.Result.Value, tagsTask.Result.Value, unavailable);
+        }
+
+        /// <summary>
+        /// The capability map with <c>GET /v2/game/capability-map</c>, counted like the board options. Reading changes
+        /// nothing, so a transient failure is retried; a 404 (an older backend without the route) is an empty map.
+        /// </summary>
+        /// <exception cref="ApiException">The request failed.</exception>
+        /// <exception cref="FormatException">The reply is not the expected JSON.</exception>
+        public async Task<CapabilityMap> GetCapabilityMapAsync(ExamKind kind, bool newOnly = false,
+            CancellationToken cancellationToken = default)
+        {
+            var url = Prefix + "/game/capability-map?" + OptionsQuery(kind, newOnly ? _playerId : null);
+            try
+            {
+                var dto = await _client.GetAsync<GameCapabilityMapDto>(url, cancellationToken);
+                return GameQuestionMapper.ToCapabilityMap(dto);
+            }
+            catch (ApiException e) when (e.StatusCode == 404)
+            {
+                return CapabilityMap.Empty;
+            }
         }
 
         /// <summary>One list of <see cref="GetBoardOptionsAsync"/>: its value, or why it has none.</summary>

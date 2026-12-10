@@ -13,7 +13,7 @@ namespace ExamCards.Exam
     /// The questions have the shape of the backend's composed cards: a briefing, the ask, a cast, the answers as
     /// tools, and one outcome per answer. What the player learns in its rounds is kept for the service's lifetime.
     /// </summary>
-    public sealed class MockQuestionService : IQuestionService, IQuestionSearch, ILearnedQuestions
+    public sealed class MockQuestionService : IQuestionService, IQuestionSearch, ILearnedQuestions, ICapabilityMapSource
     {
         /// <summary>The chapter every sample question belongs to.</summary>
         public const string SampleScenario = "sample-service";
@@ -103,6 +103,45 @@ namespace ExamCards.Exam
             options.AddRange(questions.SelectMany(q => q.Tags).GroupBy(tag => tag).OrderBy(group => group.Key)
                 .Select(group => new BoardOption(BoardFilter.Tag, group.Key, group.Key, group.Count())));
             return new BoardOptions(options, questions.Count);
+        }
+
+        /// <summary>
+        /// A small capability map of the sample problems of one exam: two sample domains taking the problems in turn,
+        /// one capability per problem.
+        /// </summary>
+        public async Task<CapabilityMap> GetCapabilityMapAsync(ExamKind kind, bool newOnly = false,
+            CancellationToken cancellationToken = default)
+        {
+            if (_latencyMs > 0)
+                await Task.Delay(_latencyMs, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var questions = BuildCatalog().Select(keyed => keyed.Question)
+                .Where(q => q.Kind == kind && (!newOnly || !IsLearnedId(q.Id)))
+                .ToList();
+            var problems = questions.SelectMany(q => q.Problems)
+                .GroupBy(problem => problem.Key)
+                .OrderBy(group => group.First().Order)
+                .Select(group => new MapProblem(group.Key, group.First().Title, group.First().Order,
+                    group.First().Colour, group.Count()))
+                .ToList();
+            var titles = new[] { ("sample-agents", "Sample agents"), ("sample-tools", "Sample tools") };
+            var domains = new List<CapabilityDomain>();
+            for (var d = 0; d < titles.Length; d++)
+            {
+                var mine = problems.Where((_, i) => i % titles.Length == d).ToList();
+                if (mine.Count == 0)
+                    continue;
+                var capabilities = mine.Select((p, i) => new MapCapability($"Sample capability {d + 1}.{i + 1}",
+                    new[] { p })).ToArray();
+                var ids = questions.Where(q => q.Problems.Any(p => mine.Any(m => m.Key == p.Key))).Count();
+                domains.Add(new CapabilityDomain(titles[d].Item1, titles[d].Item2, d, mine.Count,
+                    ids, capabilities));
+            }
+            var relations = domains.Count == 2
+                ? new[] { new DomainRelation(domains[1].Key, domains[0].Key, "the loop of tool calls is the agent") }
+                : null;
+            return new CapabilityMap("Claude", domains, relations);
         }
 
         /// <summary>Case-insensitive match on the question, its answers or its section, like the backend's.</summary>

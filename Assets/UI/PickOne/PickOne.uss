@@ -545,6 +545,205 @@
     border-color: var(--ink);
 }
 
+/* ---------- capability map page: the first view, a radial map of what the exam tests ---------- */
+
+/* The header's board stats mean nothing on the map. */
+.screen--capmap .progress,
+.screen--capmap .stat {
+    display: none;
+}
+
+.capmap {
+    flex-grow: 1;
+    padding: 10px 24px 14px 24px;
+}
+
+.capmap__bar {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    margin-bottom: 10px;
+}
+
+.capmap__heading {
+    flex-grow: 1;
+    flex-shrink: 1;
+}
+
+.capmap__title {
+    font-size: 22px;
+    -unity-font-style: bold;
+    color: var(--heading);
+}
+
+.capmap__summary {
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.capmap__kinds,
+.capmap__zoom {
+    flex-direction: row;
+    margin-right: 14px;
+}
+
+.capmap__kind,
+.capmap__zoom-button {
+    margin-left: 6px;
+}
+
+.capmap__zoom-button {
+    min-width: 26px;
+    justify-content: center;
+}
+
+.capmap__action {
+    margin-left: 8px;
+}
+
+.capmap__viewport {
+    flex-grow: 1;
+    overflow: hidden;
+    background-color: var(--page);
+    border-width: 2px;
+    border-right-width: 4px;
+    border-bottom-width: 4px;
+    border-color: var(--ink);
+}
+
+/* CapabilityMapPanZoom moves and scales it from its top-left corner. */
+.capmap__canvas {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform-origin: 0 0;
+}
+
+/* Laid out but not shown while its boxes are measured, so they don't flash in a heap. */
+.capmap__canvas--measuring {
+    visibility: hidden;
+}
+
+.capmap__message {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Painter2D branches, under the boxes; CapabilityMapEdgeLayer reads the colours. */
+.capmap__edges {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    --capmap-edge-color: rgba(42, 23, 15, 0.45);
+    --capmap-edge-domain-color: #a83223;
+}
+
+/* Every box is placed by RadialMapLayout; fixed widths, so long titles wrap and the layout knows the sizes. */
+.capmap__node {
+    position: absolute;
+}
+
+.capmap__node--root {
+    padding: 12px 24px;
+    background-color: var(--brand);
+    border-width: 2px;
+    border-right-width: 4px;
+    border-bottom-width: 4px;
+    border-color: var(--ink);
+    border-radius: 28px;
+}
+
+.capmap__root-title {
+    font-size: 24px;
+    -unity-font-style: bold;
+    color: var(--white);
+}
+
+.capmap__node--domain {
+    width: 170px;
+    padding: 8px 10px;
+    background-color: var(--sand);
+    border-width: 2px;
+    border-right-width: 4px;
+    border-bottom-width: 4px;
+    border-color: var(--ink);
+}
+
+.capmap__domain-title {
+    font-size: var(--fs-15);
+    -unity-font-style: bold;
+    color: var(--heading);
+    white-space: normal;
+    -unity-text-align: middle-center;
+}
+
+.capmap__domain-counts {
+    margin-top: 2px;
+    font-size: var(--fs-11);
+    color: var(--muted);
+    -unity-text-align: middle-center;
+}
+
+/* A capability's title names the fix of its problems: shown only outside play. */
+.capmap__node--capability {
+    width: 170px;
+    padding: 2px 6px;
+    font-size: var(--fs-11);
+    -unity-font-style: italic;
+    color: var(--muted);
+    white-space: normal;
+    background-color: var(--page);
+    border-width: 1px;
+    border-color: rgba(42, 23, 15, 0.25);
+}
+
+/* A capability while its title is hidden: where its problems branch off. */
+.capmap__node--branch {
+    width: 10px;
+    height: 10px;
+    border-radius: 5px;
+    background-color: var(--ink);
+}
+
+/* Its background is the problem's crate colour (crate__body--problem-N, ProblemPalette.uss). */
+.capmap__node--problem {
+    width: 210px;
+    flex-direction: row;
+    align-items: center;
+    padding: 5px 8px;
+    border-width: 1px;
+    border-right-width: 2px;
+    border-bottom-width: 2px;
+    border-color: var(--ink);
+}
+
+.capmap__problem-title {
+    flex-grow: 1;
+    flex-shrink: 1;
+    font-size: var(--fs-12);
+    color: var(--ink);
+    white-space: normal;
+}
+
+.capmap__problem-count {
+    flex-shrink: 0;
+    margin-left: 6px;
+    padding: 0 4px;
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: var(--ink);
+    background-color: rgba(255, 255, 255, 0.7);
+    border-width: 1px;
+    border-color: var(--ink);
+}
+
 /* ---------- crates: drawn over the floor tiles, one per question ---------- */
 
 .crate {

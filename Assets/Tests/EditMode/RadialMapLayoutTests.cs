@@ -1,0 +1,188 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+
+namespace ExamCards.Exam.Tests
+{
+    public class RadialMapLayoutTests
+    {
+        /// <summary>
+        /// A map the size of the real one: 13 domains of 1 to 8 problems (64 in all) under 54 capabilities,
+        /// with long titles.
+        /// </summary>
+        static CapabilityMap FullSizeMap()
+        {
+            int[][] shape =
+            {
+                new[] { 1, 1, 2, 1, 1, 1 }, new[] { 2, 1, 2, 2, 1 }, new[] { 1, 1, 1, 1 }, new[] { 1, 1, 1, 1, 1 },
+                new[] { 1, 1, 2 }, new[] { 1, 2, 1, 1, 2 }, new[] { 1, 1, 1, 1, 1, 1 }, new[] { 2, 1, 1, 2 },
+                new[] { 1, 1 }, new[] { 1 }, new[] { 1, 1, 1, 1, 1 }, new[] { 1, 1, 1, 2, 1 }, new[] { 1, 1, 1 },
+            };
+            var problem = 0;
+            var domains = new List<CapabilityDomain>();
+            for (var d = 0; d < shape.Length; d++)
+            {
+                var capabilities = shape[d].Select((count, c) => new MapCapability($"Capability {d}.{c} with a long name",
+                    Enumerable.Range(0, count).Select(_ =>
+                    {
+                        problem++;
+                        return new MapProblem($"problem-{problem}", $"Problem {problem} built the wrong way", problem,
+                            problem, 5);
+                    }).ToArray())).ToArray();
+                domains.Add(new CapabilityDomain($"domain-{d}", $"Domain {d}", d,
+                    capabilities.Sum(c => c.Problems.Count), 30, capabilities));
+            }
+            return new CapabilityMap("Claude", domains);
+        }
+
+        /// <summary>Sizes like the page's: wrapped problem titles of 1 to 3 lines, fixed-width domains.</summary>
+        static FlowSize SizeOf(string id)
+        {
+            if (id == RadialMapLayout.RootId)
+                return new FlowSize(120, 56);
+            if (id.StartsWith("d:"))
+                return new FlowSize(170, 58);
+            if (id.StartsWith("c:"))
+                return new FlowSize(170, 34);
+            var n = int.Parse(id.Substring("p:problem-".Length));
+            return new FlowSize(190, 26 + 16 * (n % 3));
+        }
+
+        static FlowSize DotSize(string id) => id.StartsWith("c:") ? new FlowSize(10, 10) : SizeOf(id);
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void FullSizeMap_HasNoOverlappingBoxes(bool showCapabilities)
+        {
+            var map = FullSizeMap();
+            var result = RadialMapLayout.Compute(map, showCapabilities ? (Func<string, FlowSize>)SizeOf : DotSize,
+                showCapabilities);
+
+            Assert.AreEqual(1 + 13 + 54 + 64, result.Nodes.Count);
+            var rects = result.Nodes.ToList();
+            for (var i = 0; i < rects.Count; i++)
+            for (var j = i + 1; j < rects.Count; j++)
+                Assert.IsFalse(rects[i].Value.Overlaps(rects[j].Value), $"{rects[i].Key} overlaps {rects[j].Key}");
+            Assert.Less(result.GrowSteps, 40, "the rings grew until nothing overlapped");
+            Assert.IsTrue(result.Nodes.Values.All(r => r.X >= 0 && r.Y >= 0 && r.Right <= result.Width
+                                                       && r.Bottom <= result.Height));
+        }
+
+        [TestCase(2.1f)]
+        [TestCase(1.3f)]
+        public void WideView_MapTakesItsShape_WithoutOverlaps(float aspect)
+        {
+            var result = RadialMapLayout.Compute(FullSizeMap(), SizeOf, true, aspect);
+
+            Assert.That(result.Width / result.Height, Is.EqualTo(aspect).Within(aspect * 0.1f));
+            var rects = result.Nodes.Values.ToList();
+            for (var i = 0; i < rects.Count; i++)
+            for (var j = i + 1; j < rects.Count; j++)
+                Assert.IsFalse(rects[i].Overlaps(rects[j]));
+        }
+
+        [Test]
+        public void RootLinks_Bend()
+        {
+            var result = RadialMapLayout.Compute(FullSizeMap(), SizeOf, true, 2f);
+
+            foreach (var edge in result.Edges.Where(e => e.Kind == RadialEdgeKind.Domain))
+            {
+                // The first control point is off the straight line from the root to the domain.
+                var dx = edge.End.X - edge.Start.X;
+                var dy = edge.End.Y - edge.Start.Y;
+                var cross = dx * (edge.Control1.Y - edge.Start.Y) - dy * (edge.Control1.X - edge.Start.X);
+                var distance = Math.Abs(cross) / Math.Sqrt(dx * dx + dy * dy);
+                Assert.Greater(distance, 10.0, edge.To);
+            }
+        }
+
+        [Test]
+        public void Domain_SitsAtTheMeanAngleOfItsCapabilities()
+        {
+            var map = FullSizeMap();
+            // Hidden capabilities are dots centred on their ray, so their centres give their angles.
+            var result = RadialMapLayout.Compute(map, DotSize, false, 1.6f);
+
+            double AngleOf(string id)
+            {
+                var r = result.Nodes[id];
+                var angle = Math.Atan2(r.Y + r.Height / 2 - result.Center.Y, r.CenterX - result.Center.X);
+                // Clockwise from the top, as the layout goes round.
+                return angle < -Math.PI / 2 ? angle + 2 * Math.PI : angle;
+            }
+
+            foreach (var domain in map.Domains)
+            {
+                var mean = Enumerable.Range(0, domain.Capabilities.Count)
+                    .Select(c => AngleOf(RadialMapLayout.CapabilityId(domain.Key, c))).Average();
+                Assert.AreEqual(mean, AngleOf(RadialMapLayout.DomainId(domain.Key)), 0.01, domain.Key);
+            }
+        }
+
+        [Test]
+        public void FullSizeMap_IsReasonablySized()
+        {
+            var result = RadialMapLayout.Compute(FullSizeMap(), SizeOf);
+
+            // Big enough to need zoom, small enough that a fit to a 1280 px screen is still legible.
+            Assert.Less(result.Width, 4200f);
+            Assert.Less(result.Height, 4200f);
+        }
+
+        [Test]
+        public void Problems_GoRoundInMapOrder_FromTheTop()
+        {
+            var map = FullSizeMap();
+            var result = RadialMapLayout.Compute(map, SizeOf);
+
+            var angles = map.Problems.Select(p =>
+            {
+                var r = result.Nodes[RadialMapLayout.ProblemId(p.Key)];
+                var x = r.CenterX - result.Center.X;
+                var y = r.Y + r.Height / 2f - result.Center.Y;
+                // Clockwise from the top, 0 to 2π.
+                var angle = Math.Atan2(y, x) + Math.PI / 2;
+                return angle < 0 ? angle + 2 * Math.PI : angle;
+            }).ToList();
+            for (var i = 1; i < angles.Count; i++)
+                Assert.Greater(angles[i], angles[i - 1], $"problem {i} comes after problem {i - 1}");
+        }
+
+        [Test]
+        public void Edges_LinkEveryNodeToItsParent()
+        {
+            var map = FullSizeMap();
+            var result = RadialMapLayout.Compute(map, SizeOf);
+
+            Assert.AreEqual(13 + 54 + 64, result.Edges.Count);
+            Assert.AreEqual(13, result.Edges.Count(e => e.Kind == RadialEdgeKind.Domain && e.From == RadialMapLayout.RootId));
+            foreach (var edge in result.Edges)
+            {
+                var to = result.Nodes[edge.To];
+                Assert.That(edge.End.X, Is.InRange(to.X - 0.01f, to.Right + 0.01f), edge.To);
+                Assert.That(edge.End.Y, Is.InRange(to.Y - 0.01f, to.Bottom + 0.01f), edge.To);
+            }
+        }
+
+        [Test]
+        public void SameMap_SameLayout()
+        {
+            var a = RadialMapLayout.Compute(FullSizeMap(), SizeOf);
+            var b = RadialMapLayout.Compute(FullSizeMap(), SizeOf);
+
+            CollectionAssert.AreEqual(a.Nodes.OrderBy(n => n.Key).Select(n => (n.Key, n.Value.X, n.Value.Y)),
+                b.Nodes.OrderBy(n => n.Key).Select(n => (n.Key, n.Value.X, n.Value.Y)));
+        }
+
+        [Test]
+        public void EmptyMap_IsJustTheRoot()
+        {
+            var result = RadialMapLayout.Compute(CapabilityMap.Empty, SizeOf);
+
+            Assert.AreEqual(RadialMapLayout.RootId, result.Nodes.Single().Key);
+            CollectionAssert.IsEmpty(result.Edges);
+        }
+    }
+}

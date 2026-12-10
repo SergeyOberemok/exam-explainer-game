@@ -47,6 +47,14 @@ namespace ExamCards.Exam
         /// <summary>Exploration tries and give-ups; null or empty without any.</summary>
         public QuestionTries[] tries;
 
+        /// <summary>
+        /// Nothing is left half-played (<see cref="BoardRun.IsSettled"/>): a board's every crate answered and solved, a
+        /// freeflow game's every question opened answered and solved. The capability map then shows its capabilities,
+        /// and offers no resume of a board (a freeflow game is always resumed). False in a save from before the
+        /// field, which keeps the map's capabilities hidden, the safe side.
+        /// </summary>
+        public bool done;
+
         /// <summary>True if there is enough here to resume: a board needs crates, a freeflow game doesn't.</summary>
         public bool IsUsable =>
             !string.IsNullOrEmpty(roundId) && BoardRequest.TryParse(request) is BoardRequest parsed

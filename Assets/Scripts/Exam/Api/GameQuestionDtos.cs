@@ -182,6 +182,76 @@ namespace ExamCards.Exam.Api
         public GameProblemDto[] items;
     }
 
+    /// <summary>A problem of <c>GET /v2/game/capability-map</c>.</summary>
+    [Serializable]
+    public sealed class GameMapProblemDto
+    {
+        public string key;
+        public string title;
+        public int order;
+        public int colour = -1;
+        public int count;
+        public string[] principles;
+    }
+
+    [Serializable]
+    public sealed class GameCapabilityDto
+    {
+        public string title;
+        public GameMapProblemDto[] problems;
+    }
+
+    [Serializable]
+    /// <remarks>
+    /// The route also sends the domain's <c>summary</c>, which names fixes ("<c>auto</c> with a <c>strict</c> tool is
+    /// the fix"), so it has no field here: the client never holds it, like a problem's summary.
+    /// </remarks>
+    public sealed class GameCapabilityDomainDto
+    {
+        public string key;
+        public string title;
+        public int order;
+        public int problem_count;
+        public int question_count;
+        public GameCapabilityDto[] capabilities;
+    }
+
+    /// <summary><c>target</c> builds on <c>source</c> (domain keys).</summary>
+    [Serializable]
+    public sealed class GameDomainRelationDto
+    {
+        public string source;
+        public string target;
+        public string label;
+    }
+
+    [Serializable]
+    public sealed class GamePrincipleLinkDto
+    {
+        public string domain;
+        public string principle;
+        public int count;
+    }
+
+    [Serializable]
+    public sealed class GameSharedProblemsDto
+    {
+        public string source;
+        public string target;
+        public int count;
+    }
+
+    /// <summary>Response of <c>GET /v2/game/capability-map</c>; empty lists before a map is pushed.</summary>
+    [Serializable]
+    public sealed class GameCapabilityMapDto
+    {
+        public string root;
+        public GameCapabilityDomainDto[] domains;
+        public GameDomainRelationDto[] relations;
+        public GamePrincipleLinkDto[] principles;
+        public GameSharedProblemsDto[] shared;
+    }
+
     /// <summary>One entry of <c>GET /v2/game/tags</c>.</summary>
     [Serializable]
     public sealed class GameTagDto

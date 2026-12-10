@@ -44,6 +44,9 @@ namespace ExamCards.UI
         {
             Board,
             Question,
+
+            /// <summary>The capability map page: the launch's view, and where New Game goes.</summary>
+            CapabilityMap,
         }
 
         [SerializeField] CrateBoard _board;
@@ -130,6 +133,7 @@ namespace ExamCards.UI
                 ?? BoardRequest.All(Mathf.Clamp(ExamApiSettings.Load().BoardQuestionCount, 1, BoardRun.MaxQuestions));
             _progressStore = BoardProgressStore.Default();
             _loader = new BoardLoader(_progressStore);
+            EnableCapabilityMap(root);
         }
 
         void DisableBoard()
@@ -155,6 +159,8 @@ namespace ExamCards.UI
                 _legend = null;
             }
             CancelBoardOptions();
+            DisableCapabilityMap();
+            _capabilityMaps.Clear();
             if (_newBoard != null)
             {
                 _newBoard.StartRequested -= StartNewBoard;
@@ -347,6 +353,7 @@ namespace ExamCards.UI
                 elapsedSeconds = _clock.Seconds(ClockNow()),
                 areaAspect = _areaAspect,
                 tries = _run.SavedTries(),
+                done = _run.IsSettled,
                 openQuestionId = (_view == ScreenView.Question ? _session?.Current.Id : _questionToReopen)
                     ?? string.Empty,
             });
@@ -411,9 +418,13 @@ namespace ExamCards.UI
         {
             _view = view;
             var board = view == ScreenView.Board;
-            _main.EnableInClassList(HiddenClass, board);
+            var capabilityMap = view == ScreenView.CapabilityMap;
+            _main.EnableInClassList(HiddenClass, view != ScreenView.Question);
+            // Only the board's tiles show through the screen; the map page keeps its background.
             _screen.EnableInClassList(BoardClass, board);
+            _screen.EnableInClassList(CapabilityMapClass, capabilityMap);
             _boardView.SetVisible(board);
+            _capabilityMap.SetVisible(capabilityMap);
             // Shown by UpdateBoard once fitted: until the board view has a layout again, the tiles' fit may be old.
             if (_board != null && !board)
                 _board.SetVisible(false);
@@ -522,7 +533,7 @@ namespace ExamCards.UI
             }
             if (keyboard[Key.N].wasPressedThisFrame || _boardFinished && WasNextKeyPressed(keyboard))
             {
-                OpenNewBoard();
+                ShowCapabilityMap();
                 return;
             }
             // The freeflow home's Search.
@@ -538,18 +549,21 @@ namespace ExamCards.UI
         // ---------- choosing a board ----------
 
         /// <summary>
-        /// The header's New Game button, there in both views: it leaves an open question for the board first, so
-        /// not while a request runs.
+        /// The header's New Game button, there in every view: the capability map, from which the next board is chosen.
+        /// It leaves an open question for the board first, so not while a request runs. On the map it chooses a board.
         /// </summary>
         void OnNewGameClicked(ClickEvent evt)
         {
-            BackToBoard();
-            OpenNewBoard();
+            if (_view == ScreenView.CapabilityMap)
+                OpenNewBoard();
+            else
+                ShowCapabilityMap();
         }
 
+        /// <summary>The new-board modal, over the board or the capability map.</summary>
         void OpenNewBoard()
         {
-            if (_view != ScreenView.Board || _newBoard.IsOpen)
+            if (_view == ScreenView.Question || _newBoard.IsOpen)
                 return;
             CloseSearch();
             CloseSettings();
@@ -585,7 +599,7 @@ namespace ExamCards.UI
             HideNewBoard();
             if (_run != null && _run.TryOpen(_questionToReopen, out var session))
                 PlayQuestion(session, type: false);
-            else if (_boardFinished)
+            else if (_boardFinished && _view == ScreenView.Board)
                 _resultsOverlay.RemoveFromClassList(ResultsHiddenClass);
         }
 
@@ -699,11 +713,11 @@ namespace ExamCards.UI
             LoadRound();
         }
 
-        /// <summary>After a board, the player chooses the next one; after an exam, a new round starts.</summary>
+        /// <summary>After a board, the player chooses the next one on the map; after an exam, a new round starts.</summary>
         void OnPlayAgain()
         {
             if (_run != null)
-                OpenNewBoard();
+                ShowCapabilityMap();
             else
                 LoadRound();
         }

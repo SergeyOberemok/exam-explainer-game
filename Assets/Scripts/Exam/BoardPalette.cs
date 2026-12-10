@@ -36,6 +36,9 @@ namespace ExamCards.Exam
             return slot < 0 ? "crate__body--none" : "crate__body--problem-" + slot;
         }
 
+        /// <returns>The USS class of the crate colour of a problem with this colour and order (a map's problem).</returns>
+        public static string ClassOf(int colour, int order) => "crate__body--problem-" + SlotOf(colour, order);
+
         /// <returns>The question's domain, 1 to <see cref="Domains"/>; 0 when its section isn't a domain.</returns>
         public static int DomainOf(Question question)
         {

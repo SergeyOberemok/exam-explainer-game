@@ -200,6 +200,38 @@
                 </ui:VisualElement>
             </ui:VisualElement>
 
+            <ui:VisualElement name="capabilityMapView" class="capmap is-hidden">
+                <ui:VisualElement class="capmap__bar">
+                    <ui:VisualElement class="capmap__heading">
+                        <ui:Label text="Capability map" class="capmap__title" />
+                        <ui:Label name="capabilityMapSummary" enable-rich-text="false" class="capmap__summary" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="capabilityMapKinds" tooltip="Exam [E]" class="capmap__kinds" />
+                    <ui:VisualElement class="capmap__zoom">
+                        <ui:VisualElement name="capabilityMapZoomOut" tooltip="Zoom out [-]" class="chip chip--raised capmap__zoom-button">
+                            <ui:Label text="−" class="chip__text" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="capabilityMapZoomIn" tooltip="Zoom in [+]" class="chip chip--raised capmap__zoom-button">
+                            <ui:Label text="+" class="chip__text" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                        <ui:VisualElement name="capabilityMapFit" tooltip="Show the whole map [0]" class="chip chip--raised capmap__zoom-button">
+                            <ui:Label text="FIT [0]" class="chip__text" picking-mode="Ignore" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                    <ui:Button name="capabilityMapChooseButton" text="Choose board… [N]" focusable="false" class="action-button capmap__action" />
+                    <ui:Button name="capabilityMapResumeButton" text="Resume board [Enter]" focusable="false" class="action-button action-button--primary capmap__action is-hidden" />
+                </ui:VisualElement>
+                <ui:VisualElement name="capabilityMapViewport" class="capmap__viewport">
+                    <ui:VisualElement name="capabilityMapCanvas" class="capmap__canvas" />
+                </ui:VisualElement>
+                <ui:VisualElement name="capabilityMapMessage" class="capmap__message is-hidden" picking-mode="Ignore">
+                    <ui:VisualElement class="board__notice">
+                        <ui:Label name="capabilityMapStatus" enable-rich-text="false" class="board__status" />
+                        <ui:Button name="capabilityMapRetryButton" text="Retry [Enter]" focusable="false" class="action-button action-button--primary board__retry is-hidden" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+
             <ui:VisualElement name="resultsOverlay" class="results results--hidden">
                 <ui:VisualElement class="results__wrap brutal brutal--s4">
                     <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />

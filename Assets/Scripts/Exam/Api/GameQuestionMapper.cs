@@ -245,6 +245,66 @@ namespace ExamCards.Exam.Api
         }
 
         /// <summary>
+        /// The capability map, leniently: a problem without a key or title, with no playable question, or already
+        /// placed is dropped; then a capability or domain left without problems, and a relation, principle link or
+        /// shared pair naming what is gone. Domains are in their order, problems under a capability in theirs.
+        /// </summary>
+        public static CapabilityMap ToCapabilityMap(GameCapabilityMapDto dto)
+        {
+            if (dto == null)
+                return CapabilityMap.Empty;
+            var placed = new HashSet<string>();
+            var domains = new List<CapabilityDomain>();
+            foreach (var domain in (dto.domains ?? Array.Empty<GameCapabilityDomainDto>()).Where(d => d != null)
+                         .OrderBy(d => d.order))
+            {
+                var domainKey = EntityIconResolver.CleanKey(domain.key);
+                if (domainKey == null || domains.Any(d => d.Key == domainKey))
+                    continue;
+                var capabilities = new List<MapCapability>();
+                foreach (var capability in (domain.capabilities ?? Array.Empty<GameCapabilityDto>()).Where(c => c != null))
+                {
+                    var problems = new List<MapProblem>();
+                    foreach (var problem in (capability.problems ?? Array.Empty<GameMapProblemDto>())
+                                 .Where(p => p != null).OrderBy(p => p.order))
+                    {
+                        var key = EntityIconResolver.CleanKey(problem.key);
+                        var problemTitle = problem.title?.Trim();
+                        if (key == null || string.IsNullOrEmpty(problemTitle) || problem.count <= 0 || !placed.Add(key))
+                            continue;
+                        var principles = (problem.principles ?? Array.Empty<string>())
+                            .Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()).Distinct().ToArray();
+                        problems.Add(new MapProblem(key, problemTitle, Math.Max(0, problem.order), Math.Max(-1, problem.colour),
+                            problem.count, principles));
+                    }
+                    if (problems.Count > 0)
+                        capabilities.Add(new MapCapability(capability.title?.Trim() ?? string.Empty, problems));
+                }
+                if (capabilities.Count == 0)
+                    continue;
+                var title = string.IsNullOrWhiteSpace(domain.title) ? domainKey : domain.title.Trim();
+                domains.Add(new CapabilityDomain(domainKey, title, domain.order,
+                    capabilities.Sum(c => c.Problems.Count), Math.Max(0, domain.question_count), capabilities));
+            }
+
+            var domainKeys = new HashSet<string>(domains.Select(d => d.Key));
+            var relations = (dto.relations ?? Array.Empty<GameDomainRelationDto>())
+                .Where(r => r != null && r.source != r.target && domainKeys.Contains(r.source) && domainKeys.Contains(r.target))
+                .Select(r => new DomainRelation(r.source, r.target, r.label?.Trim()))
+                .ToArray();
+            var principleLinks = (dto.principles ?? Array.Empty<GamePrincipleLinkDto>())
+                .Where(p => p != null && domainKeys.Contains(p.domain) && !string.IsNullOrWhiteSpace(p.principle) && p.count > 0)
+                .Select(p => new PrincipleLink(p.domain, p.principle.Trim(), p.count))
+                .ToArray();
+            var shared = (dto.shared ?? Array.Empty<GameSharedProblemsDto>())
+                .Where(s => s != null && s.source != s.target && placed.Contains(s.source ?? "")
+                            && placed.Contains(s.target ?? "") && s.count > 0)
+                .Select(s => new SharedProblems(s.source, s.target, s.count))
+                .ToArray();
+            return new CapabilityMap(dto.root, domains, relations, principleLinks, shared);
+        }
+
+        /// <summary>
         /// The story's <c>total</c> (0 too: a "new only" board with everything learned), or from an older backend the
         /// chapters' sum, which leaves out questions without a chapter, so 0 there means unknown (-1).
         /// </summary>

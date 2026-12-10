@@ -67,6 +67,12 @@ namespace ExamCards.Exam.Api
             _expired = false;
         }
 
+        /// <summary>
+        /// The player asked for the saved board: a new board chosen before (whose load failed or was left) no longer
+        /// keeps it from being resumed.
+        /// </summary>
+        public void ResumeSaved() => _newBoardServer = null;
+
         /// <summary>A loaded board is on screen, which settles whatever was waiting.</summary>
         public void BoardShown()
         {

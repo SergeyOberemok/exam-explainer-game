@@ -162,6 +162,23 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
+        public void Run_IsSettled_OnlyWithNothingOpenUnansweredOrUnsolved()
+        {
+            var found = ExamSessionTests.MakeQuestion(1);
+            var run = BoardRun.StartFreeflow(new LocalExamRound(Array.Empty<KeyedQuestion>(), catalog: new[] { found }),
+                BoardMode.Explore);
+            Assert.IsTrue(run.IsSettled, "nothing played yet");
+
+            var session = Run(run.OpenQuestionAsync(found.Question.Id));
+            Assert.IsFalse(run.IsSettled, "opened, unanswered");
+            Run(session.AnswerAsync(0));
+            Assert.IsFalse(run.IsSettled, "answered wrong, still to solve");
+            session.GiveUp();
+            Assert.IsTrue(run.IsSettled);
+            Assert.IsFalse(run.IsDone, "a freeflow game is never done");
+        }
+
+        [Test]
         public void Restore_TakesTheSavedOrder_ThenTheRoundsOtherPlayedOnes_AndAllowsNone()
         {
             var keyed = Enumerable.Range(0, 4).Select(_ => ExamSessionTests.MakeQuestion(1)).ToArray();

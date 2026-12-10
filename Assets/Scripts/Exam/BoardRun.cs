@@ -102,6 +102,14 @@ namespace ExamCards.Exam
         public bool IsDone => IsComplete && !Enumerable.Range(0, Count).Any(IsUnsolved);
 
         /// <summary>
+        /// Nothing is left half-played: a board is <see cref="IsDone"/>; a freeflow game, which never is, has no
+        /// question it opened unanswered or unsolved. The capability map hides its capabilities until then.
+        /// </summary>
+        public bool IsSettled => IsFreeflow
+            ? _questions.All(question => IsAnswered(question.Id) && !IsUnsolved(question.Id))
+            : IsDone;
+
+        /// <summary>
         /// Starts the freeflow game over a new round: nothing played yet, and every question opened joins
         /// <see cref="Questions"/>. The round should be empty; a question it starts with anyway (a backend that
         /// doesn't know empty rounds serves one) isn't played, so it doesn't count.

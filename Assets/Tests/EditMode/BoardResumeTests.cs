@@ -88,6 +88,23 @@ namespace ExamCards.Exam.Tests
             Assert.IsNull(store.Load());
         }
 
+        [Test]
+        public void Store_KeepsWhetherTheBoardIsDone_AndAnOlderSaveIsNot()
+        {
+            var store = Store();
+            var done = Progress();
+            done.done = true;
+            store.Save(done);
+            Assert.IsTrue(Store().Load().done);
+
+            // A save written before the field: still resumable, and not done.
+            var path = Path.Combine(_folder, BoardProgressStore.FileName);
+            var older = UnityEngine.JsonUtility.ToJson(Progress()).Replace(",\"done\":false", string.Empty);
+            StringAssert.DoesNotContain("done", older);
+            File.WriteAllText(path, older);
+            Assert.IsFalse(Store().Load().done);
+        }
+
         [TestCase("")]
         [TestCase("not json")]
         [TestCase("{}")]

@@ -372,6 +372,22 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
+        public void ResumingTheSave_AfterAChosenBoardFailed_ResumesIt()
+        {
+            var server = new Server(ServerA) { Held = Save(), StartError = new InvalidOperationException("offline") };
+            _loader.ChooseNewBoard(ServerA);
+            Assert.Throws<InvalidOperationException>(() => Load(server));
+
+            // The capability map's Resume board.
+            _loader.ResumeSaved();
+            var load = Load(server);
+
+            Assert.AreEqual(SavedRound, load.Run.RoundId);
+            CollectionAssert.AreEqual(new[] { SavedRound }, server.Resumed);
+            Assert.AreEqual(1, server.Started.Count, "only the chosen board's failed start");
+        }
+
+        [Test]
         public void ChosenOnAnotherServer_DoesNotDropTheSaveOfThisOne()
         {
             var home = new Server(ServerA) { Held = Save() };

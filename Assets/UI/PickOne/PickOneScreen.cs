@@ -295,7 +295,8 @@ namespace ExamCards.UI
             _screen.AddToClassList(PracticeClass);
             EnableBoard(root);
 
-            LoadRound();
+            // Every launch starts on the capability map; a saved board is resumed from there.
+            ShowCapabilityMap();
 
             // On a device nothing listens on the default loopback address, so ask for the server straight away.
             if (!Application.isEditor && ApiEndpointStore.Saved == null
@@ -467,6 +468,12 @@ namespace ExamCards.UI
                     CloseCriteria();
                     CloseAnswerInfo();
                 }
+                return;
+            }
+
+            if (_view == ScreenView.CapabilityMap)
+            {
+                HandleCapabilityMapKeys(keyboard);
                 return;
             }
 
@@ -1363,6 +1370,9 @@ namespace ExamCards.UI
             _settings.ShowStep(step);
             // Boxes and labels were measured at the old size, so the map measures again when it next opens.
             _map.Reset();
+            _capabilityMap.Reset();
+            if (_view == ScreenView.CapabilityMap)
+                LoadCapabilityMap();
         }
 
         void ApplyFontStep(FontStep step)
@@ -1420,13 +1430,23 @@ namespace ExamCards.UI
             _server.ShowMessage(problem ?? ServerReachableText);
         }
 
-        /// <summary>A new address means a new service, so the next round is started on it.</summary>
+        /// <summary>
+        /// A new address means a new service: the map loads from it, or with a board loaded, the board is started (or
+        /// resumed) on it.
+        /// </summary>
         void OnServerSaved()
         {
             CloseServer();
             _questionService = null;
             _newBoard.ResetOptions();
-            LoadRound();
+            ResetCapabilityMaps();
+            if (_view == ScreenView.CapabilityMap && _run == null)
+            {
+                RenderResume();
+                LoadCapabilityMap();
+            }
+            else
+                LoadRound();
         }
 
         // ---------- search ----------
