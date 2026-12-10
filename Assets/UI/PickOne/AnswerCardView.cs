@@ -24,7 +24,7 @@ namespace ExamCards.UI
     /// Once its info button explains the answer, the cast chips are in the answer modal instead. Before answering,
     /// the info button shows when the answer has steps, and opens their diagram.
     /// In a compact row (<c>cards-row--compact</c>, while the question has the room) the card shows only its
-    /// letter, icon and what it proposes, and a click asks for room (<see cref="ExpandRequested"/>) instead.
+    /// header (letter, icon, cast chips, impact chip, info button) and what it proposes, and a click asks for room (<see cref="ExpandRequested"/>) instead.
     /// </summary>
     public sealed class AnswerCardView
     {

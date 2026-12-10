@@ -1427,13 +1427,11 @@
     -unity-background-image-tint-color: var(--sand-ink);
 }
 
-/* Next to the letter; the auto margin keeps the header's space-between from centring it. Smaller than the
-   question's, so the compact card keeps its room for the answer. */
+/* Next to the letter. Smaller than the question's, so the compact card keeps its room for the answer. */
 .card__icon {
     width: 32px;
     height: 32px;
     margin-left: 8px;
-    margin-right: auto;
 }
 
 .card__icon > .hero-icon__image {
@@ -1448,11 +1446,15 @@
 .answer-card--dimmed .hero-icon__image,
 .answer-card--eliminated .hero-icon__image { -unity-background-image-tint-color: var(--muted); }
 
-/* At the right of a card's header, before the impact chip and info button. In a crowded header the chips wrap. */
+/* At the right of a card's header, before the impact chip and info button. It takes all the room left in the row:
+   sized to its chips instead, a rounding fraction wraps one although the header has space. It wraps only when the
+   header really is too narrow. */
 .card__entities {
     flex-direction: row;
     flex-wrap: wrap;
+    flex-grow: 1;
     flex-shrink: 1;
+    flex-basis: 0;
     justify-content: flex-end;
     align-items: center;
 }
@@ -1524,7 +1526,6 @@
 }
 
 .cards-row--compact .card__scroll,
-.cards-row--compact .card__entities,
 .cards-row--compact .select-wrap {
     display: none;
 }
@@ -1626,7 +1627,10 @@
 .card__header-end {
     flex-direction: row;
     align-items: center;
+    justify-content: flex-end;
+    flex-grow: 1;
     flex-shrink: 1;
+    flex-basis: 0;
     min-width: 0;
 }
 

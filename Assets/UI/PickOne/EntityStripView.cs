@@ -7,7 +7,7 @@ namespace ExamCards.UI
     /// <summary>
     /// Fills a container with one chip per <see cref="CastMember"/>: its icon, plus its name unless compact
     /// (then the name is the tooltip). An expandable chip shows only its icon until clicked, and a click
-    /// shows or hides its name. The container is hidden while it has nothing to show.
+    /// shows or hides its name, closing any other chip's. The container is hidden while it has nothing to show.
     /// </summary>
     public sealed class EntityStripView
     {
@@ -93,10 +93,19 @@ namespace ExamCards.UI
                 {
                     // Only the chip: the card around it must not flip.
                     evt.StopPropagation();
-                    chip.ToggleInClassList(ExpandedClass);
+                    Toggle(chip);
                 });
             }
             return chip;
+        }
+
+        /// <summary>Shows or hides the chip's name. Only one expandable chip in the panel shows its name.</summary>
+        static void Toggle(VisualElement chip)
+        {
+            var expand = !chip.ClassListContains(ExpandedClass);
+            chip.panel?.visualTree.Query(className: ExpandedClass)
+                .ForEach(other => other.RemoveFromClassList(ExpandedClass));
+            chip.EnableInClassList(ExpandedClass, expand);
         }
 
         static string TypeClass(CastType type) => type switch
