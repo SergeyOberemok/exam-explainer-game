@@ -43,6 +43,9 @@ namespace ExamCards.Exam.Api
     {
         public const string AlreadyAnswered = "already_answered";
         public const string NoQuestions = "no_questions";
+
+        /// <summary>A Reveal with no charge left in the round.</summary>
+        public const string NoRevealCharges = "no_reveal_charges";
         public const string QuestionChanged = "question_changed";
         public const string QuestionNotPlayable = "question_not_playable";
         public const string RoundChanged = "round_changed";

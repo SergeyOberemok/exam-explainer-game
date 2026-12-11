@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -48,5 +49,23 @@ namespace ExamCards.Exam
         /// question is used. A retry after a failure returns the same batch.
         /// </summary>
         Task<IReadOnlyList<Question>> FetchMoreAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// The ids of the round's secret crates: a correct answer on one (without a Reveal on it) earns a Reveal charge.
+        /// Empty for a round without them (freeflow, an older backend).
+        /// </summary>
+        IReadOnlyCollection<string> SecretIds => Array.Empty<string>();
+
+        /// <summary>How many Reveal charges the round holds at the start (0 for a new round).</summary>
+        int RevealCharges => 0;
+
+        /// <summary>
+        /// Shows one correct answer of a question not scored yet and uses a Reveal charge; once per question, and the
+        /// same request again repeats the result. On a multi-select question it is a card not picked yet.
+        /// </summary>
+        /// <exception cref="AlreadyAnsweredException">The question was answered meanwhile (a lost response).</exception>
+        /// <exception cref="NoRevealChargesException">The round has no Reveal charge left.</exception>
+        Task<RevealResult> RevealAsync(string questionId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException("This round has no Reveal.");
     }
 }

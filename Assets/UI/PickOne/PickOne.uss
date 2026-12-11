@@ -22,6 +22,11 @@
     --pink-soft: #fff0ee;
     --gold-soft: #fff4dc;
     --white: #ffffff;
+    /* The Reveal power-up and secret crates: a violet no other state uses. */
+    --reveal: #6a3fd1;
+    --reveal-ink: #ffffff;
+    --reveal-tint: rgba(106, 63, 209, 0.12);
+    --reveal-tint-strong: rgba(106, 63, 209, 0.3);
 
     /* Crate colours are one per problem colour slot, in the generated ProblemPalette.uss (--problem-N). */
 
@@ -124,7 +129,7 @@
 .icon--heart-used { background-image: url("project://database/Assets/UI/PickOne/Icons/heart.svg"); }
 .icon--streak { width: 11.33px; height: 13.46px; background-image: url("project://database/Assets/UI/PickOne/Icons/streak.svg"); }
 .icon--fifty { width: 16.5px; height: 10.5px; background-image: url("project://database/Assets/UI/PickOne/Icons/fifty.svg"); }
-.icon--freeze { width: 15px; height: 15px; background-image: url("project://database/Assets/UI/PickOne/Icons/freeze.svg"); }
+.icon--reveal { width: 11.25px; height: 15px; background-image: url("project://database/Assets/UI/PickOne/Icons/bulb-hint.svg"); }
 .icon--codex { width: 16.5px; height: 14.63px; background-image: url("project://database/Assets/UI/PickOne/Icons/codex.svg"); }
 
 /* Small chip; .chip--raised adds the 1px offset shadow as a thicker right/bottom border. */
@@ -1245,6 +1250,66 @@
     display: none;
 }
 
+/* A secret crate: the Reveal's bulb in a violet disc, on the right just under the domain's corner (the top-left holds
+   the picks marker, the bottom the difficulty bar); its top follows the corner's size at each density. Shown at every
+   density, since a secret is worth seeing even on a tiny crate (in the top-left there, which the hidden picks marker
+   leaves free, so the body's overflow can't clip it); it turns gold once its skill is earned. */
+.crate__secret {
+    position: absolute;
+    right: 2px;
+    top: 20px;
+    width: 16px;
+    height: 16px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: var(--ink);
+    background-color: var(--reveal);
+}
+
+.crate__secret-icon {
+    width: 7.5px;
+    height: 10px;
+    background-image: url("project://database/Assets/UI/PickOne/Icons/bulb-hint.svg");
+    -unity-background-image-tint-color: var(--reveal-ink);
+}
+
+.crate--skill-earned .crate__secret {
+    background-color: var(--gold);
+}
+
+.crate--skill-earned .crate__secret-icon {
+    -unity-background-image-tint-color: var(--ink);
+}
+
+.board__grid--compact .crate__secret,
+.board__grid--tiny .crate__secret {
+    width: 12px;
+    height: 12px;
+    border-radius: 6px;
+}
+
+.board__grid--compact .crate__secret {
+    top: 13px;
+}
+
+.board__grid--large .crate__secret {
+    top: 26px;
+}
+
+.board__grid--tiny .crate__secret {
+    top: 0;
+    right: auto;
+    left: 0;
+}
+
+.board__grid--compact .crate__secret-icon,
+.board__grid--tiny .crate__secret-icon {
+    width: 5.6px;
+    height: 7.5px;
+}
+
 /* "x2" in a crate's top-left corner (the top-right one is the domain's): the question takes that many cards. */
 .crate__picks {
     position: absolute;
@@ -1298,6 +1363,27 @@
 .legend__swatch--domain > .crate__corner {
     width: 16px;
     height: 16px;
+}
+
+.legend__swatch--secret {
+    align-items: center;
+    justify-content: center;
+    background-color: var(--white);
+}
+
+/* The crate's marker, in the swatch: in its flow, not at the crate's corner. */
+.legend__swatch--secret > .crate__secret {
+    position: relative;
+    top: 0;
+    right: 0;
+    width: 14px;
+    height: 14px;
+    border-radius: 7px;
+}
+
+.legend__swatch--secret .crate__secret-icon {
+    width: 6.5px;
+    height: 8.7px;
 }
 
 .legend__text {
@@ -1870,6 +1956,11 @@
     white-space: normal;
 }
 
+/* A secret crate's skill was just earned: good news, in the Reveal's violet. */
+.status-text--skill {
+    color: var(--reveal);
+}
+
 /* ---------- cast: the entities a question and its answers name ---------- */
 
 /* Icon chips for what the question mentions; wraps under the chip row. */
@@ -2298,6 +2389,60 @@
 
 .answer-card--correct > .card__box {
     background-color: var(--mint-soft);
+}
+
+/* Reveal: the correct card a Reveal points at gets a violet frame and a translucent violet veil over its face. While
+   it blinks, answer-card--reveal-pulse is toggled on and off; the transitions ease each step. Only a revealed card's
+   border eases, so the other states (correct, wrong) still change it at once. */
+.answer-card--revealed > .card__box {
+    border-color: var(--reveal);
+    transition-property: border-color;
+    transition-duration: 0.2s;
+}
+
+.answer-card--reveal-pulse > .card__box {
+    border-color: var(--ink);
+}
+
+.card__reveal-glow {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    align-items: flex-end;
+    background-color: var(--reveal-tint);
+    justify-content: flex-end;
+    opacity: 0;
+    transition-property: opacity, background-color;
+    transition-duration: 0.2s;
+}
+
+.answer-card--revealed .card__reveal-glow {
+    opacity: 1;
+}
+
+.answer-card--reveal-pulse .card__reveal-glow {
+    background-color: var(--reveal-tint-strong);
+}
+
+.card__reveal-tag {
+    margin: 0 4px 4px 0;
+    padding: 1px 6px;
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 0.5px;
+    color: var(--reveal-ink);
+    background-color: var(--reveal);
+}
+
+/* The Reveal power-up's count chip. */
+.powerup--reveal > .powerup__count {
+    background-color: var(--reveal);
+}
+
+.powerup--reveal > .powerup__count > .chip__text {
+    color: var(--reveal-ink);
 }
 
 .answer-card--correct .select-button {

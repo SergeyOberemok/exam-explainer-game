@@ -87,6 +87,15 @@ namespace ExamCards.Exam
         /// <summary>The round's correct answers in a row towards the next charge; null when it doesn't say.</summary>
         public int? CorrectStreak { get; set; }
 
+        /// <summary>The round's Reveal charges after this answer; null when the round doesn't say.</summary>
+        public int? RevealRemaining { get; set; }
+
+        /// <summary>
+        /// True when the question is a secret crate whose skill has been earned (read from the round, so a repeated
+        /// result says it again). False from a backend without secret crates.
+        /// </summary>
+        public bool SkillEarned { get; set; }
+
         /// <summary>Feedback per answer and the explanation. Empty feedback in a partial review.</summary>
         public PromptReview Review { get; set; }
 
@@ -129,6 +138,8 @@ namespace ExamCards.Exam
             _found = _found,
             FiftyFiftyRemaining = FiftyFiftyRemaining,
             CorrectStreak = CorrectStreak,
+            RevealRemaining = RevealRemaining,
+            SkillEarned = SkillEarned,
             Review = Review,
             Resolution = Resolution,
             StoryLine = StoryLine,

@@ -204,6 +204,8 @@ namespace ExamCards.UI
         void RenderGameKind()
         {
             _searchButton.EnableInClassList(HiddenClass, !IsFreeflow);
+            // Freeflow has no crates, so no secret skills to earn a Reveal with.
+            _revealButton.EnableInClassList(HiddenClass, IsFreeflow);
             _boardBackButton.text = IsFreeflow ? "← Back [Esc]" : "← Board [Esc]";
         }
 
@@ -412,7 +414,8 @@ namespace ExamCards.UI
         }
 
         /// <summary>Draws the crates, with which have been opened and how that went.</summary>
-        void BindBoard() => _boardView.Bind(_layout, _run.Questions, _run.StateOf, _run.IsUnsolved);
+        void BindBoard() =>
+            _boardView.Bind(_layout, _run.Questions, _run.StateOf, _run.IsUnsolved, _run.IsSecret, _run.IsSkillEarned);
 
         void SetView(ScreenView view)
         {
@@ -472,7 +475,7 @@ namespace ExamCards.UI
             if (_run == null)
                 return;
             // The grid stays built; only the crate just played changes.
-            if (_layout != null && !_boardView.Refresh(_layout, _run.StateOf, _run.IsUnsolved))
+            if (_layout != null && !_boardView.Refresh(_layout, _run.StateOf, _run.IsUnsolved, _run.IsSkillEarned))
                 BindBoard();
             UpdateBoard();
             if (_run.IsFreeflow)
@@ -732,7 +735,7 @@ namespace ExamCards.UI
             CloseMap();
             CloseCriteria();
             CloseAnswerInfo();
-            _legend.Open(_run?.Questions);
+            _legend.Open(_run?.Questions, _run == null ? 0 : Enumerable.Range(0, _run.Count).Count(_run.IsSecret));
         }
 
         void CloseLegend() => _legend?.Close();

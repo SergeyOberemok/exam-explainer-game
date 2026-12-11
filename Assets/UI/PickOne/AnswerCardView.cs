@@ -41,6 +41,12 @@ namespace ExamCards.UI
         const string BackClass = "answer-card--back";
         const string CompactRowClass = "cards-row--compact";
         const string ExplainedClass = "answer-card--explained";
+        const string RevealedClass = "answer-card--revealed";
+        const string RevealPulseClass = "answer-card--reveal-pulse";
+
+        /// <summary>How often a revealed card blinks, and for how long each half of a blink lasts.</summary>
+        const int RevealBlinks = 6;
+        const long RevealBlinkHalfMs = 450;
 
         /// <summary>Half a flip: the time the card takes to squash to its edge (the USS transition-duration).</summary>
         const long FlipHalfMs = 140;
@@ -128,6 +134,34 @@ namespace ExamCards.UI
         bool _flipping;
         bool _pressedWhileAnswered;
         IVisualElementScheduledItem _flipStep;
+        bool _revealed;
+        IVisualElementScheduledItem _revealBlink;
+
+        /// <summary>
+        /// Marks the card as the correct one a Reveal points at: a violet frame and veil that blink a few times as it
+        /// starts, then stay. Called on every redraw; only a change restarts the blinking.
+        /// </summary>
+        public void SetRevealed(bool revealed)
+        {
+            if (revealed == _revealed)
+                return;
+            _revealed = revealed;
+            _revealBlink?.Pause();
+            _revealBlink = null;
+            _card.EnableInClassList(RevealedClass, revealed);
+            _card.RemoveFromClassList(RevealPulseClass);
+            if (!revealed)
+                return;
+            // An even number of toggles, so it ends steady, without the pulse.
+            var toggles = 0;
+            _revealBlink = _card.schedule.Execute(() =>
+                {
+                    _card.ToggleInClassList(RevealPulseClass);
+                    toggles++;
+                })
+                .Every(RevealBlinkHalfMs)
+                .Until(() => toggles >= RevealBlinks * 2);
+        }
 
         /// <summary>True while the card sits in a compact row, where it shows only its letter, icon and label.</summary>
         bool IsCompact => Root.parent != null && Root.parent.ClassListContains(CompactRowClass);

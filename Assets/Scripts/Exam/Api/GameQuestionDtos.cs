@@ -56,6 +56,12 @@ namespace ExamCards.Exam.Api
 
         /// <summary>Leave out the questions the player has learned, in the round and its batches.</summary>
         public bool new_only;
+
+        /// <summary>
+        /// How many crates the board will hold, so its secret crates are counted for the whole board (0: the start's
+        /// questions). An older backend ignores it.
+        /// </summary>
+        public int board_size;
     }
 
     /// <summary>Response of <c>GET /v2/game/players/{player_id}/learned</c> and of its reset.</summary>
@@ -94,6 +100,9 @@ namespace ExamCards.Exam.Api
         public int total;
 
         public int fifty_fifty_charges;
+
+        /// <summary>The secret crates' question ids; empty from an older backend and in an empty round.</summary>
+        public string[] secret_ids;
     }
 
     /// <summary>
@@ -475,6 +484,19 @@ namespace ExamCards.Exam.Api
 
         /// <summary>Playable questions the round doesn't have yet.</summary>
         public int remaining;
+
+        /// <summary>The secret crates, the Reveals used and the Reveal charges left (empty and 0 from an older backend).</summary>
+        public string[] secret_ids;
+        public GameRoundRevealedDto[] revealed;
+        public int reveal_remaining;
+    }
+
+    /// <summary>The correct answer a Reveal showed on one question of a round.</summary>
+    [Serializable]
+    public sealed class GameRoundRevealedDto
+    {
+        public string question_id;
+        public int revealed_index;
     }
 
     /// <summary>What the 50/50 removed from one question of a round.</summary>
@@ -529,6 +551,12 @@ namespace ExamCards.Exam.Api
 
         /// <summary>Correct answers in a row towards the next charge; -1 from a backend that doesn't send it.</summary>
         public int correct_streak = -1;
+
+        /// <summary>The round's Reveal charges after this answer; -1 from a backend that doesn't send them.</summary>
+        public int reveal_remaining = -1;
+
+        /// <summary>The question is a secret crate whose skill has been earned.</summary>
+        public bool skill_earned;
 
         /// <summary>What <see cref="answer_index"/> leads to.</summary>
         public GameOutcomeDto outcome;
@@ -597,6 +625,22 @@ namespace ExamCards.Exam.Api
         public string question_id;
         public int[] eliminated_indices;
         public int fifty_fifty_remaining;
+    }
+
+    /// <summary>Body of <c>POST /v2/game/rounds/{round_id}/reveal</c>.</summary>
+    [Serializable]
+    public sealed class GameRevealRequestDto
+    {
+        public string question_id;
+    }
+
+    /// <summary>Response of <c>POST /v2/game/rounds/{round_id}/reveal</c>.</summary>
+    [Serializable]
+    public sealed class GameRevealResultDto
+    {
+        public string question_id;
+        public int revealed_index = -1;
+        public int reveal_remaining;
     }
 
     /// <summary>Body of <c>POST /v2/game/rounds/{round_id}/questions</c>.</summary>

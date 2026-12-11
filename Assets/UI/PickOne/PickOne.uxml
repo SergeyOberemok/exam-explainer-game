@@ -172,11 +172,11 @@
                                     <ui:Label name="fiftyFiftyCount" text="3" class="chip__text" />
                                 </ui:VisualElement>
                             </ui:VisualElement>
-                            <ui:VisualElement class="powerup">
-                                <ui:VisualElement class="icon icon--freeze" />
-                                <ui:Label text="Freeze +15s" class="powerup__text" />
+                            <ui:VisualElement name="revealButton" class="powerup powerup--button powerup--reveal">
+                                <ui:VisualElement class="icon icon--reveal" />
+                                <ui:Label text="Reveal [H]" class="powerup__text" />
                                 <ui:VisualElement class="chip chip--mint powerup__count">
-                                    <ui:Label text="1" class="chip__text" />
+                                    <ui:Label name="revealCount" text="0" class="chip__text" />
                                 </ui:VisualElement>
                             </ui:VisualElement>
                             <ui:VisualElement class="powerup">

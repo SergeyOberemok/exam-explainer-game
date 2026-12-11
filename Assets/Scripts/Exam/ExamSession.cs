@@ -90,6 +90,9 @@ namespace ExamCards.Exam
         readonly Dictionary<string, List<int>> _tries = new Dictionary<string, List<int>>();
         readonly HashSet<string> _givenUp = new HashSet<string>();
 
+        // The correct answer a Reveal showed, by question id.
+        readonly Dictionary<string, int> _revealed = new Dictionary<string, int>();
+
         // Set once the round returned no new questions.
         bool _exhausted;
 
@@ -102,6 +105,7 @@ namespace ExamCards.Exam
             if (_questions.Count == 0)
                 throw new ArgumentException("An exam needs at least one question.", nameof(round));
             FiftyFiftyRemaining = Math.Max(0, round.FiftyFiftyCharges);
+            RevealRemaining = Math.Max(0, round.RevealCharges);
         }
 
         /// <summary>How answered questions are shown: at once, or tried until solved.</summary>
@@ -222,6 +226,23 @@ namespace ExamCards.Exam
         /// <summary>Correct answers in a row towards the next 50/50 charge, as the round counts them.</summary>
         public int CorrectStreak { get; private set; }
 
+        /// <summary>How many Reveal charges are left in the round (secret crates earn them).</summary>
+        public int RevealRemaining { get; private set; }
+
+        /// <summary>The correct answer a Reveal showed on the current question; null when none was used.</summary>
+        public int? RevealedIndex => _revealed.TryGetValue(Current.Id, out var index) ? index : (int?)null;
+
+        /// <summary>True if a Reveal can be used on the current question now: not scored, not revealed, a charge left.</summary>
+        public bool CanReveal =>
+            !IsBusy && !IsFinished && !IsCurrentAnswered && RevealedIndex == null && RevealRemaining > 0;
+
+        /// <summary>
+        /// True while card <paramref name="optionIndex"/> is the one a Reveal points at: the question isn't scored and
+        /// the card isn't picked yet.
+        /// </summary>
+        public bool ShowsRevealed(int optionIndex) =>
+            !IsCurrentAnswered && RevealedIndex == optionIndex && !IsPicked(optionIndex);
+
         /// <summary>True while the round may have questions this exam hasn't loaded yet.</summary>
         public bool HasMoreQuestions => !_exhausted && _round.HasMore;
 
@@ -337,8 +358,7 @@ namespace ExamCards.Exam
             QuestionValidator.ValidateReview(question, review);
 
             // The round counts the streak and gives charges back; its numbers win.
-            if (review.FiftyFiftyRemaining is int charges)
-                FiftyFiftyRemaining = Math.Max(0, charges);
+            TakeCharges(review);
             if (!review.IsScored)
             {
                 Pick(question, review);
@@ -359,8 +379,7 @@ namespace ExamCards.Exam
         void CatchUp(Question question, AnswerReview review)
         {
             QuestionValidator.ValidateReview(question, review);
-            if (review.FiftyFiftyRemaining is int charges)
-                FiftyFiftyRemaining = Math.Max(0, charges);
+            TakeCharges(review);
             if (!review.IsScored)
             {
                 Pick(question, review);
@@ -369,6 +388,15 @@ namespace ExamCards.Exam
             if (!question.IsMultiSelect && review.AnsweredIndex == null)
                 throw new FormatException($"Question {question.Id}: the recorded answer names no answer.");
             Record(review, Counted(question, review, review.AnsweredIndex ?? -1));
+        }
+
+        /// <summary>Takes over the round's 50/50 and Reveal charges from a review, when it says them.</summary>
+        void TakeCharges(AnswerReview review)
+        {
+            if (review.FiftyFiftyRemaining is int charges)
+                FiftyFiftyRemaining = Math.Max(0, charges);
+            if (review.RevealRemaining is int reveals)
+                RevealRemaining = Math.Max(0, reveals);
         }
 
         /// <summary>Keeps a partial review of a multi-select question: its picks so far.</summary>
@@ -404,13 +432,19 @@ namespace ExamCards.Exam
         /// </summary>
         /// <exception cref="InvalidOperationException">The session has been played.</exception>
         /// <exception cref="FormatException">The review or the removed answers don't fit the question.</exception>
-        public void Restore(AnswerReview review, IReadOnlyList<int> eliminated)
+        public void Restore(AnswerReview review, IReadOnlyList<int> eliminated, int? revealed = null)
         {
-            if (IsBusy || IsCurrentAnswered || _eliminated.Count > 0 || _pickReviews.Count > 0 || CurrentIndex > 0)
+            if (IsBusy || IsCurrentAnswered || _eliminated.Count > 0 || _pickReviews.Count > 0 || _revealed.Count > 0
+                || CurrentIndex > 0)
                 throw new InvalidOperationException("Only a new session can be restored.");
             var question = Current;
             if (eliminated != null)
                 QuestionValidator.ValidateEliminated(question, eliminated);
+            if (revealed is int shown)
+            {
+                QuestionValidator.ValidateRevealed(question, shown, eliminated);
+                _revealed[question.Id] = shown;
+            }
             if (review != null)
             {
                 QuestionValidator.ValidateReview(question, review);
@@ -473,6 +507,57 @@ namespace ExamCards.Exam
         /// Takes over the 50/50 charges left in a round that other sessions also use (see <see cref="BoardRun"/>).
         /// </summary>
         public void SyncFiftyFiftyCharges(int remaining) => FiftyFiftyRemaining = Math.Max(0, remaining);
+
+        /// <summary>Takes over the Reveal charges left in a round that other sessions also use.</summary>
+        public void SyncRevealCharges(int remaining) => RevealRemaining = Math.Max(0, remaining);
+
+        /// <summary>
+        /// Asks the round to show one correct answer of the current question (a card not picked yet on a multi-select
+        /// question) and uses a Reveal charge. Returns false if a Reveal can't be used now, or if the question turned
+        /// out to be answered already (its result then shows).
+        /// </summary>
+        /// <exception cref="FormatException">The round named an answer that doesn't fit the question.</exception>
+        /// <exception cref="NoRevealChargesException">The round has no charge left; the count is then 0.</exception>
+        public async Task<bool> RevealAsync(CancellationToken cancellationToken = default)
+        {
+            if (!CanReveal)
+                return false;
+
+            var question = Current;
+            RevealResult result;
+            AnswerReview recorded = null;
+            IsBusy = true;
+            try
+            {
+                result = await _round.RevealAsync(question.Id, cancellationToken);
+            }
+            catch (AlreadyAnsweredException e) when (e.QuestionId == question.Id)
+            {
+                result = null;
+                recorded = e.Recorded;
+            }
+            catch (NoRevealChargesException)
+            {
+                // The round has none left (a lost response spent the last): stop offering it.
+                RevealRemaining = 0;
+                throw;
+            }
+            finally
+            {
+                IsBusy = false;
+            }
+            if (recorded != null)
+            {
+                CatchUp(question, recorded);
+                return false;
+            }
+            QuestionValidator.ValidateReveal(question, result,
+                _eliminated.TryGetValue(question.Id, out var eliminated) ? eliminated : null, CurrentPicks);
+
+            _revealed[question.Id] = result.Index;
+            RevealRemaining = result.Remaining;
+            return true;
+        }
 
         /// <summary>Advances to the next question. Returns false when the exam is over.</summary>
         /// <exception cref="InvalidOperationException">Unanswered, busy, or <see cref="NeedsMore"/> (load first).</exception>

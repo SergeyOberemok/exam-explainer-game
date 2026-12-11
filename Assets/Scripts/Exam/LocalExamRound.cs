@@ -29,8 +29,33 @@ namespace ExamCards.Exam
         readonly Random _random;
         readonly int _maxCharges;
         readonly Action<string> _onLearned;
+        readonly HashSet<string> _secrets;
+        readonly HashSet<string> _secretsEarned = new HashSet<string>();
+        readonly Dictionary<string, int> _revealed = new Dictionary<string, int>();
         int _chargesLeft;
         int _streak;
+        int _revealsLeft;
+
+        /// <returns>
+        /// A board's secret crates as the backend draws them: <see cref="SecretCrates.CountFor"/> the board's size (or
+        /// the questions' count), at random among the hardest <paramref name="questions"/>, ties at the cut-off included.
+        /// </returns>
+        public static IReadOnlyList<string> PickSecrets(IReadOnlyList<Question> questions, int boardSize = 0,
+            Random random = null)
+        {
+            questions ??= Array.Empty<Question>();
+            var wanted = Math.Min(questions.Count, SecretCrates.CountFor(boardSize > 0 ? boardSize : questions.Count));
+            if (wanted == 0)
+                return Array.Empty<string>();
+            var ranked = questions.OrderByDescending(q => q.Difficulty).ToList();
+            var cutoff = ranked[wanted - 1].Difficulty;
+            random ??= new Random();
+            return ranked.Where(q => q.Difficulty >= cutoff)
+                .OrderBy(_ => random.Next())
+                .Take(wanted)
+                .Select(q => q.Id)
+                .ToList();
+        }
 
         /// <param name="catalog">Questions that <see cref="AddQuestionAsync"/> may add; none if null.</param>
         /// <param name="more">Questions <see cref="FetchMoreAsync"/> hands out, in order; none if null.</param>
@@ -38,12 +63,19 @@ namespace ExamCards.Exam
         /// <param name="onLearned">
         /// Called with a question's id when its scored answer is correct, as the backend marks it learned.
         /// </param>
+        /// <param name="secrets">The round's secret crates (question ids); none if null.</param>
+        /// <param name="revealCharges">The Reveal charges the round starts with (0 for a new round).</param>
         /// <exception cref="FormatException">A question or its review is inconsistent, or an id repeats.</exception>
         public LocalExamRound(IReadOnlyList<KeyedQuestion> questions, Random random = null,
             int fiftyFiftyCharges = ExamSession.DefaultFiftyFiftyCharges, IEnumerable<KeyedQuestion> catalog = null,
-            IEnumerable<KeyedQuestion> more = null, int batchSize = 10, Action<string> onLearned = null)
+            IEnumerable<KeyedQuestion> more = null, int batchSize = 10, Action<string> onLearned = null,
+            IEnumerable<string> secrets = null, int revealCharges = 0)
         {
             _onLearned = onLearned;
+            if (revealCharges < 0)
+                throw new ArgumentOutOfRangeException(nameof(revealCharges));
+            _secrets = new HashSet<string>(secrets ?? Enumerable.Empty<string>());
+            RevealCharges = _revealsLeft = revealCharges;
             if (questions == null)
                 throw new ArgumentNullException(nameof(questions));
             if (fiftyFiftyCharges < 0)
@@ -82,6 +114,44 @@ namespace ExamCards.Exam
         public IReadOnlyList<Question> Questions { get; }
         public int FiftyFiftyCharges { get; }
         public bool HasMore => _more.Any(keyed => !_byId.ContainsKey(keyed.Question.Id));
+        public IReadOnlyCollection<string> SecretIds => _secrets;
+        public int RevealCharges { get; }
+
+        /// <summary>
+        /// Like the backend: one correct answer not picked yet (nor removed by 50/50), once per question not scored yet,
+        /// within the round's Reveal charges; asking again repeats it. Refused once the question is scored.
+        /// </summary>
+        public Task<RevealResult> RevealAsync(string questionId, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var keyed = Find(questionId);
+            if (_revealed.TryGetValue(questionId, out var already))
+                return Task.FromResult(new RevealResult(already, _revealsLeft));
+            if (_answers.TryGetValue(questionId, out var answered))
+            {
+                if (keyed.Question.IsMultiSelect)
+                {
+                    var picked = _picks[questionId];
+                    throw new AlreadyAnsweredException(questionId, PickReview(keyed, picked, picked[picked.Count - 1]));
+                }
+                throw new AlreadyAnsweredException(questionId, Review(keyed, answered));
+            }
+            if (_revealsLeft <= 0)
+                throw new NoRevealChargesException(questionId);
+
+            _picks.TryGetValue(questionId, out var picks);
+            _eliminated.TryGetValue(questionId, out var eliminated);
+            var candidates = keyed.Review.CorrectIndices
+                .Where(i => (picks == null || !picks.Contains(i)) && (eliminated == null || !eliminated.Contains(i)))
+                .ToList();
+            if (candidates.Count == 0)
+                throw new InvalidOperationException($"Question {questionId} has no correct answer left to reveal.");
+
+            var index = candidates[_random.Next(candidates.Count)];
+            _revealed[questionId] = index;
+            _revealsLeft--;
+            return Task.FromResult(new RevealResult(index, _revealsLeft));
+        }
 
         public Task<AnswerReview> SubmitAnswerAsync(string questionId, int answerIndex, CancellationToken cancellationToken = default)
         {
@@ -131,18 +201,33 @@ namespace ExamCards.Exam
         AnswerReview PickReview(KeyedQuestion keyed, List<int> picks, int answerIndex)
         {
             var review = keyed.ReviewForPicks(picks.ToArray(), answerIndex);
+            return WithRound(review, keyed.Question.Id);
+        }
+
+        /// <summary>The review with the round's charges, streak and Reveal fields as they are now.</summary>
+        AnswerReview WithRound(AnswerReview review, string questionId)
+        {
             review.FiftyFiftyRemaining = _chargesLeft;
             review.CorrectStreak = _streak;
+            review.RevealRemaining = _revealsLeft;
+            review.SkillEarned = _secretsEarned.Contains(questionId);
             return review;
         }
 
         /// <summary>
-        /// Counts a newly recorded answer into the streak, which a wrong one restarts; a correct one is learned.
+        /// Counts a newly recorded answer into the streak, which a wrong one restarts; a correct one is learned and,
+        /// on a secret crate, earns a Reveal charge. After a Reveal on the question none of that happens.
         /// </summary>
         void Count(string questionId, bool correct)
         {
+            if (_revealed.ContainsKey(questionId))
+                return;
             if (correct)
+            {
                 _onLearned?.Invoke(questionId);
+                if (_secrets.Contains(questionId) && _secretsEarned.Add(questionId))
+                    _revealsLeft++;
+            }
             _streak = correct ? _streak + 1 : 0;
             if (_streak < ExamSession.StreakForCharge)
                 return;
@@ -154,10 +239,7 @@ namespace ExamCards.Exam
         /// <summary>The answer's review with the round's charges and streak as they are now.</summary>
         AnswerReview Review(KeyedQuestion keyed, int answerIndex)
         {
-            var review = keyed.ReviewFor(answerIndex);
-            review.FiftyFiftyRemaining = _chargesLeft;
-            review.CorrectStreak = _streak;
-            return review;
+            return WithRound(keyed.ReviewFor(answerIndex), keyed.Question.Id);
         }
 
         public Task<FiftyFiftyResult> EliminateAsync(string questionId, CancellationToken cancellationToken = default)

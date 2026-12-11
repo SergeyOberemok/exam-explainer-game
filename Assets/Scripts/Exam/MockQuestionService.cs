@@ -60,8 +60,11 @@ namespace ExamCards.Exam
             if (pool.Count == 0)
                 throw new NoQuestionsException($"No sample question matches {request.Describe()}.");
             var first = Math.Min(BatchSize, request.Target);
-            return new LocalExamRound(pool.Take(first).ToList(), catalog: BuildCatalog(), more: pool.Skip(first),
-                batchSize: BatchSize, onLearned: Learn);
+            var start = pool.Take(first).ToList();
+            // Like the backend: the secret crates are drawn from the start's questions, counted for the whole board.
+            var secrets = LocalExamRound.PickSecrets(start.Select(keyed => keyed.Question).ToList(), request.Target);
+            return new LocalExamRound(start, catalog: BuildCatalog(), more: pool.Skip(first),
+                batchSize: BatchSize, onLearned: Learn, secrets: secrets);
         }
 
         /// <summary>Questions per request of a board round: small, so the sample board shows its batches.</summary>

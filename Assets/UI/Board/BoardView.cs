@@ -142,8 +142,10 @@ namespace ExamCards.UI
         }
 
         /// <summary>Puts the crates, the names of empty cells and the badges over a board's cells.</summary>
+        /// <param name="isSecret">Whether a crate holds a secret skill; none do if null.</param>
+        /// <param name="skillEarned">Whether a secret crate's skill has been earned; none has if null.</param>
         public void Bind(CrateBoardLayout layout, IReadOnlyList<Question> questions, Func<int, CrateState> stateOf,
-            Func<int, bool> isUnsolved)
+            Func<int, bool> isUnsolved, Func<int, bool> isSecret = null, Func<int, bool> skillEarned = null)
         {
             _layout = layout;
             _message.AddToClassList(HiddenClass);
@@ -160,7 +162,11 @@ namespace ExamCards.UI
                     if (crate < 0)
                         AddEmptyCell(column, row);
                     else
-                        _crates[crate] = AddCrate(column, row, questions[crate], stateOf(crate), isUnsolved(crate));
+                    {
+                        _crates[crate] = AddCrate(column, row, questions[crate], stateOf(crate), isUnsolved(crate),
+                            isSecret?.Invoke(crate) == true);
+                        SetSkill(_crates[crate].Crate, skillEarned?.Invoke(crate) == true);
+                    }
                 }
             }
             _grid.Add(_hover);
@@ -170,14 +176,21 @@ namespace ExamCards.UI
 
         /// <summary>Shows which crates have been opened and how that went, on the grid <see cref="Bind"/> built.</summary>
         /// <returns>False when the view doesn't show <paramref name="layout"/>'s board: bind it instead.</returns>
-        public bool Refresh(CrateBoardLayout layout, Func<int, CrateState> stateOf, Func<int, bool> isUnsolved)
+        public bool Refresh(CrateBoardLayout layout, Func<int, CrateState> stateOf, Func<int, bool> isUnsolved,
+            Func<int, bool> skillEarned = null)
         {
             if (layout == null || layout != _layout)
                 return false;
             for (var i = 0; i < _crates.Count; i++)
+            {
                 SetState(_crates[i].Crate, _crates[i].Badge, stateOf(i), isUnsolved(i));
+                SetSkill(_crates[i].Crate, skillEarned?.Invoke(i) == true);
+            }
             return true;
         }
+
+        /// <summary>A secret crate whose skill was earned: its marker turns gold, the skill taken.</summary>
+        static void SetSkill(VisualElement crate, bool earned) => crate.EnableInClassList("crate--skill-earned", earned);
 
         public void ClearHover() => _hover.AddToClassList(HiddenClass);
 
@@ -218,7 +231,7 @@ namespace ExamCards.UI
         /// difficulty bar. None of it depends on the answer.
         /// </summary>
         (VisualElement Crate, Label Badge) AddCrate(int column, int row, Question question, CrateState state,
-            bool unsolved)
+            bool unsolved, bool secret)
         {
             var cell = MakeCell(column, row);
 
@@ -263,6 +276,16 @@ namespace ExamCards.UI
                 bar.Add(segment);
             }
             body.Add(bar);
+
+            // A secret skill: a correct answer here earns a Reveal. The Reveal's bulb, in the corner opposite the
+            // domain's.
+            if (secret)
+            {
+                crate.AddToClassList("crate--secret");
+                var marker = Element("crate__secret");
+                marker.Add(Element("crate__secret-icon"));
+                body.Add(marker);
+            }
             cell.Add(crate);
 
             var badge = new Label { pickingMode = PickingMode.Ignore };

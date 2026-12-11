@@ -40,9 +40,10 @@ namespace ExamCards.UI
         public bool IsOpen => !_overlay.ClassListContains(HiddenClass);
 
         /// <param name="questions">The board's questions; null or empty while there is no board.</param>
-        public void Open(IReadOnlyList<Question> questions)
+        /// <param name="secretCount">How many of the board's crates hold a secret skill.</param>
+        public void Open(IReadOnlyList<Question> questions, int secretCount = 0)
         {
-            Bind(questions);
+            Bind(questions, secretCount);
             _overlay.RemoveFromClassList(HiddenClass);
         }
 
@@ -54,7 +55,7 @@ namespace ExamCards.UI
             _closeButton.UnregisterCallback<ClickEvent>(OnCloseClicked);
         }
 
-        void Bind(IReadOnlyList<Question> questions)
+        void Bind(IReadOnlyList<Question> questions, int secretCount)
         {
             _list.Clear();
             _scroll.scrollOffset = Vector2.zero;
@@ -78,6 +79,19 @@ namespace ExamCards.UI
                 .OrderBy(group => group.Key);
             foreach (var group in domains)
                 _list.Add(DomainItem(group.Key, DomainName(group.First().Section), group.Count()));
+
+            if (secretCount > 0)
+                _list.Add(SecretItem(secretCount));
+        }
+
+        /// <summary>The secret crates' marker: a correct answer on one earns a Reveal.</summary>
+        static VisualElement SecretItem(int count)
+        {
+            var swatch = Element("legend__swatch", "legend__swatch--secret");
+            var marker = Element("crate__secret");
+            marker.Add(Element("crate__secret-icon"));
+            swatch.Add(marker);
+            return Item(swatch, "Secret skill: answer right to earn a Reveal [H]", count);
         }
 
         static VisualElement ProblemItem(ProblemRef problem, int count)

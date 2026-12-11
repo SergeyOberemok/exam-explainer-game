@@ -76,8 +76,11 @@ namespace ExamCards.Exam.Api
             {
                 var (questions, reviews, eliminated, picks) = GameQuestionMapper.BuildRoundState(state, roundId);
                 var round = new ApiExamRound(_client, roundId, questions, state.fifty_fifty_remaining, _questionCount,
-                    hasMore: state.remaining > 0, nextBatch: state.batch_count);
-                return new ResumedRound(round, reviews, eliminated, state.correct_streak, picks);
+                    hasMore: state.remaining > 0, nextBatch: state.batch_count,
+                    secretIds: GameQuestionMapper.ToSecretIds(state.secret_ids, questions),
+                    revealCharges: Math.Max(0, state.reveal_remaining));
+                return new ResumedRound(round, reviews, eliminated, state.correct_streak, picks,
+                    GameQuestionMapper.ToRevealed(state, questions));
             }
             catch (FormatException e)
             {
@@ -130,6 +133,8 @@ namespace ExamCards.Exam.Api
                 kind = ExamKinds.Key(board.Kind),
                 player_id = _playerId,
                 new_only = board.NewOnly && _playerId.Length > 0,
+                // The secret crates are counted for the whole board, not the first request.
+                board_size = Math.Min(board.Target, BoardRun.MaxQuestions),
             };
             switch (board.Filter)
             {
@@ -161,7 +166,8 @@ namespace ExamCards.Exam.Api
             var questions = GameQuestionMapper.BuildQuestions(round);
             // `total` counts every playable match, so more than the round holds means later batches can follow.
             return new ApiExamRound(_client, round.round_id, questions, round.fifty_fifty_charges, batchSize,
-                hasMore: round.total > questions.Count);
+                hasMore: round.total > questions.Count,
+                secretIds: GameQuestionMapper.ToSecretIds(round.secret_ids, questions));
         }
 
         /// <summary>

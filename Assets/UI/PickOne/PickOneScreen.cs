@@ -37,6 +37,10 @@ namespace ExamCards.UI
         const string NoQuestionsText = "No questions are available.";
         const string AnswerFailedText = "Could not check that answer. Pick again to retry.";
         const string FiftyFiftyFailedText = "50/50 is unavailable right now. Try again.";
+        const string RevealFailedText = "Reveal is unavailable right now. Try again.";
+        const string NoRevealLeftText = "No Reveal left: earn one on a secret crate.";
+        const string SkillEarnedText = "Skill unlocked: Reveal +1";
+        const string SkillStatusClass = "status-text--skill";
         const string SearchHintText = "Type at least 2 characters to search all questions.";
         const string SearchingText = "Searching…";
         const string SearchFailedText = "Search failed. Check the connection and try again.";
@@ -167,6 +171,8 @@ namespace ExamCards.UI
         PlaySplitView _split;
         VisualElement _fiftyFiftyButton;
         Label _fiftyFiftyCount;
+        VisualElement _revealButton;
+        Label _revealCount;
         Label _streakText;
         Label _statusText;
         Button _nextButton;
@@ -234,6 +240,8 @@ namespace ExamCards.UI
             _split = new PlaySplitView(root.Q("playSplit"), root.Q("questionSection"), root.Q("splitDivider"), _cardsRow);
             _fiftyFiftyButton = root.Q("fiftyFiftyButton");
             _fiftyFiftyCount = root.Q<Label>("fiftyFiftyCount");
+            _revealButton = root.Q("revealButton");
+            _revealCount = root.Q<Label>("revealCount");
             _streakText = root.Q<Label>("streakText");
             _statusText = root.Q<Label>("statusText");
             _nextButton = root.Q<Button>("nextButton");
@@ -285,6 +293,7 @@ namespace ExamCards.UI
             _answerInfo = new AnswerInfoView(root);
             _answerInfo.CloseRequested += CloseAnswerInfo;
             _fiftyFiftyButton.RegisterCallback<ClickEvent>(OnFiftyFiftyClicked);
+            _revealButton.RegisterCallback<ClickEvent>(OnRevealClicked);
             _nextButton.clicked += OnNextPressed;
             _showAnswerButton.clicked += OnShowAnswerPressed;
             _endGameButton.clicked += EndFreeflow;
@@ -383,6 +392,7 @@ namespace ExamCards.UI
                 _answerInfo = null;
             }
             _fiftyFiftyButton?.UnregisterCallback<ClickEvent>(OnFiftyFiftyClicked);
+            _revealButton?.UnregisterCallback<ClickEvent>(OnRevealClicked);
             if (_nextButton != null)
                 _nextButton.clicked -= OnNextPressed;
             if (_showAnswerButton != null)
@@ -548,6 +558,12 @@ namespace ExamCards.UI
                 return;
             }
 
+            if (keyboard[Key.H].wasPressedThisFrame)
+            {
+                OnRevealPressed();
+                return;
+            }
+
             if (keyboard[Key.Q].wasPressedThisFrame)
             {
                 ShowQuestionAfterAnswer(!_showQuestionAfterAnswer);
@@ -625,6 +641,7 @@ namespace ExamCards.UI
             _endGameButton.AddToClassList(HiddenClass);
             _explanationSection.AddToClassList(HiddenClass);
             _fiftyFiftyButton.SetEnabled(false);
+            _revealButton.SetEnabled(false);
             _typing.Stop();
             _questionParts.Bind(null);
             _storyBeat.AddToClassList(HiddenClass);
@@ -720,6 +737,7 @@ namespace ExamCards.UI
         {
             _statusText.text = message ?? string.Empty;
             _statusText.EnableInClassList(HiddenClass, string.IsNullOrEmpty(message));
+            _statusText.RemoveFromClassList(SkillStatusClass);
         }
 
         void ShowCurrentQuestion(bool type = true)
@@ -735,6 +753,9 @@ namespace ExamCards.UI
             // A new question is read first; the cards wait in one row until the player wants them.
             _split.SetCardCount(question.Answers.Count);
             _split.SetFocus(PlayFocus.Question);
+            // The cards are reused: clear a Reveal left from the last question, so this one's blinks as it shows.
+            foreach (var card in _cards)
+                card.SetRevealed(false);
             RenderPrompt(animateQuestion: type);
         }
 
@@ -890,6 +911,7 @@ namespace ExamCards.UI
                 // A multi-select pick before the score, or a card tried while exploring, shows a held-back outcome.
                 _cards[i].BindResolution(_session.ShownOutcome(i), _session.IsExploring);
                 _cards[i].SetState(GetCardState(i), FlipDelayMs(i));
+                _cards[i].SetRevealed(_session.ShowsRevealed(i));
             }
 
             for (var i = 0; i < _hearts.Count; i++)
@@ -899,6 +921,8 @@ namespace ExamCards.UI
             // A board's streak runs over all its crates, not just the open one.
             _streakText.text = $"Streak {_run?.CorrectStreak ?? _session.CorrectStreak}/{ExamSession.StreakForCharge}";
             _fiftyFiftyButton.SetEnabled(_session.CanEliminate);
+            _revealCount.text = _session.RevealRemaining.ToString();
+            _revealButton.SetEnabled(_session.CanReveal);
 
             _nextButton.text = IsFreeflow ? "Next Question"
                 : _run != null ? "Back to Board"
@@ -1120,6 +1144,28 @@ namespace ExamCards.UI
             RunRoundRequest(session, token => session.EliminateAsync(token), FiftyFiftyFailedText);
         }
 
+        void OnRevealClicked(ClickEvent evt) => OnRevealPressed();
+
+        void OnRevealPressed()
+        {
+            var session = _session;
+            if (session == null || !session.CanReveal)
+                return;
+
+            // The card the Reveal points at is on the cards side.
+            _split.SetFocus(PlayFocus.Cards);
+            RunRoundRequest(session, token => session.RevealAsync(token), RevealFailedText);
+        }
+
+        /// <summary>Says once that the open crate's secret skill was earned: a Reveal charge.</summary>
+        void AnnounceSkill(ExamSession session)
+        {
+            if (_run == null || !session.IsCurrentAnswered || !_run.AnnounceSkill(session.Current.Id))
+                return;
+            ShowStatus(SkillEarnedText);
+            _statusText.AddToClassList(SkillStatusClass);
+        }
+
         /// <summary>
         /// Runs an answer or 50/50 request and redraws when it ends. Results for a round that has since been
         /// replaced are dropped; a failure keeps the question as it was and shows <paramref name="failureText"/>.
@@ -1148,7 +1194,8 @@ namespace ExamCards.UI
                 if (token.IsCancellationRequested || session != _session)
                     return;
                 Debug.LogException(e, this);
-                ShowStatus(IsRateLimited(e) ? RateLimitedText : IsWithdrawn(e) ? WithdrawnText : failureText);
+                ShowStatus(IsRateLimited(e) ? RateLimitedText : IsWithdrawn(e) ? WithdrawnText
+                    : e is NoRevealChargesException ? NoRevealLeftText : failureText);
                 RenderPrompt();
                 return;
             }
@@ -1156,6 +1203,7 @@ namespace ExamCards.UI
             if (session == _session)
             {
                 RenderPrompt();
+                AnnounceSkill(session);
                 // The last answer stops the board's clock.
                 SaveProgress();
             }

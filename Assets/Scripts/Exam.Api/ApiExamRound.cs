@@ -17,10 +17,15 @@ namespace ExamCards.Exam.Api
         int _nextBatch;
 
         /// <param name="nextBatch">The first batch to ask for: 1 for a new round, more for a resumed one.</param>
+        /// <param name="secretIds">The round's secret crates; none if null.</param>
+        /// <param name="revealCharges">The Reveal charges the round holds (0 for a new round).</param>
         public ApiExamRound(GameApiClient client, string roundId, IReadOnlyList<Question> questions,
-            int fiftyFiftyCharges, int batchSize, bool hasMore, int nextBatch = 1)
+            int fiftyFiftyCharges, int batchSize, bool hasMore, int nextBatch = 1,
+            IReadOnlyCollection<string> secretIds = null, int revealCharges = 0)
         {
             _client = client;
+            SecretIds = secretIds ?? Array.Empty<string>();
+            RevealCharges = Math.Max(0, revealCharges);
             _nextBatch = nextBatch;
             RoundId = roundId;
             _roundPath = ApiQuestionService.RoundPath(roundId);
@@ -34,6 +39,32 @@ namespace ExamCards.Exam.Api
         public IReadOnlyList<Question> Questions { get; }
         public int FiftyFiftyCharges { get; }
         public bool HasMore { get; private set; }
+        public IReadOnlyCollection<string> SecretIds { get; }
+        public int RevealCharges { get; }
+
+        public async Task<RevealResult> RevealAsync(string questionId, CancellationToken cancellationToken = default)
+        {
+            var request = new GameRevealRequestDto { question_id = questionId };
+            GameRevealResultDto result;
+            try
+            {
+                result = await _client.PostAsync<GameRevealResultDto>(_roundPath + "/reveal", request, true,
+                    cancellationToken);
+            }
+            catch (ApiException e) when (e.Code == ApiErrorCodes.AlreadyAnswered)
+            {
+                // Scored meanwhile (a lost response): hand back what the round recorded, as the 50/50 does.
+                var recorded = await _client.GetAsync<GameCardAnswerResultDto>(
+                    _roundPath + "/answers/" + Uri.EscapeDataString(questionId), cancellationToken);
+                throw new AlreadyAnsweredException(questionId, GameQuestionMapper.ToReview(recorded, questionId, null), e);
+            }
+            catch (ApiException e) when (e.Code == ApiErrorCodes.NoRevealCharges)
+            {
+                // The round's count is the one that counts: a Reveal whose response was lost spent the last charge.
+                throw new NoRevealChargesException(questionId, e);
+            }
+            return GameQuestionMapper.ToReveal(result, questionId);
+        }
 
         public async Task<AnswerReview> SubmitAnswerAsync(string questionId, int answerIndex,
             CancellationToken cancellationToken = default)

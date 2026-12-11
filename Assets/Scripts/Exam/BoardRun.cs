@@ -52,7 +52,33 @@ namespace ExamCards.Exam
             _questions = questions;
             LoadError = loadError;
             FiftyFiftyRemaining = Math.Max(0, round.FiftyFiftyCharges);
+            RevealRemaining = Math.Max(0, round.RevealCharges);
+            // Freeflow has no crates, so no secret ones.
+            if (!freeflow)
+                _secrets.UnionWith(round.SecretIds ?? Array.Empty<string>());
         }
+
+        // The secret crates' question ids, and those whose earned skill was announced already.
+        readonly HashSet<string> _secrets = new HashSet<string>();
+        readonly HashSet<string> _announced = new HashSet<string>();
+
+        /// <summary>How many Reveal charges are left in this run; secret crates earn them.</summary>
+        public int RevealRemaining { get; private set; }
+
+        /// <summary>True if a crate holds a secret skill: a correct answer on it earns a Reveal charge.</summary>
+        public bool IsSecret(int index) => _secrets.Contains(_questions[index].Id);
+
+        /// <summary>True if a secret crate's skill has been earned: it was answered correctly without a Reveal.</summary>
+        public bool IsSkillEarned(int index) =>
+            _sessions.TryGetValue(_questions[index].Id, out var session) && session.CurrentReview?.SkillEarned == true;
+
+        /// <summary>
+        /// True the first time it is asked about a question whose skill has been earned, so the game announces it once,
+        /// however often the result is shown again. Skills earned before the run was resumed are never announced.
+        /// </summary>
+        public bool AnnounceSkill(string questionId) =>
+            questionId != null && _sessions.TryGetValue(questionId, out var session)
+            && session.CurrentReview?.SkillEarned == true && _announced.Add(questionId);
 
         /// <summary>How the board's questions are played.</summary>
         public BoardMode Mode { get; }
@@ -238,10 +264,14 @@ namespace ExamCards.Exam
                 if (!resumed.Reviews.TryGetValue(question.Id, out var review))
                     resumed.Picks.TryGetValue(question.Id, out review);
                 resumed.Eliminated.TryGetValue(question.Id, out var eliminated);
-                if (review != null || eliminated != null)
-                    run.SessionFor(question).Restore(review, eliminated);
+                int? revealed = resumed.Revealed.TryGetValue(question.Id, out var shown) ? shown : (int?)null;
+                if (review != null || eliminated != null || revealed != null)
+                    run.SessionFor(question).Restore(review, eliminated, revealed);
                 else if (!onBoard.Contains(question.Id))
                     run._offBoard[question.Id] = question;
+                // Earned before the game was closed: announced then.
+                if (review?.SkillEarned == true)
+                    run._announced.Add(question.Id);
             }
             foreach (var saved in tries ?? Array.Empty<QuestionTries>())
             {
@@ -384,6 +414,7 @@ namespace ExamCards.Exam
             }
             // Another question may have used a charge since this one was last open.
             session.SyncFiftyFiftyCharges(FiftyFiftyRemaining);
+            session.SyncRevealCharges(RevealRemaining);
             return session;
         }
 
@@ -402,17 +433,48 @@ namespace ExamCards.Exam
 
             public IReadOnlyList<Question> Questions { get; }
             public int FiftyFiftyCharges => _run.FiftyFiftyRemaining;
+            public int RevealCharges => _run.RevealRemaining;
             public bool HasMore => false;
 
             public async Task<AnswerReview> SubmitAnswerAsync(string questionId, int answerIndex,
                 CancellationToken cancellationToken = default)
             {
                 var review = await _run._round.SubmitAnswerAsync(Own(questionId), answerIndex, cancellationToken);
+                TakeCounters(review);
+                return review;
+            }
+
+            public async Task<RevealResult> RevealAsync(string questionId, CancellationToken cancellationToken = default)
+            {
+                RevealResult result;
+                try
+                {
+                    result = await _run._round.RevealAsync(Own(questionId), cancellationToken);
+                }
+                catch (AlreadyAnsweredException e)
+                {
+                    TakeCounters(e.Recorded);
+                    throw;
+                }
+                catch (NoRevealChargesException)
+                {
+                    _run.RevealRemaining = 0;
+                    throw;
+                }
+                if (result != null)
+                    _run.RevealRemaining = result.Remaining;
+                return result;
+            }
+
+            /// <summary>The run takes over the round's charges and streak from a review.</summary>
+            void TakeCounters(AnswerReview review)
+            {
                 if (review?.FiftyFiftyRemaining is int charges)
                     _run.FiftyFiftyRemaining = Math.Max(0, charges);
                 if (review?.CorrectStreak is int streak)
                     _run.CorrectStreak = Math.Max(0, streak);
-                return review;
+                if (review?.RevealRemaining is int reveals)
+                    _run.RevealRemaining = Math.Max(0, reveals);
             }
 
             public async Task<FiftyFiftyResult> EliminateAsync(string questionId,
@@ -426,10 +488,7 @@ namespace ExamCards.Exam
                 catch (AlreadyAnsweredException e)
                 {
                     // The session catches up with what the round recorded; so does the run.
-                    if (e.Recorded.FiftyFiftyRemaining is int charges)
-                        _run.FiftyFiftyRemaining = Math.Max(0, charges);
-                    if (e.Recorded.CorrectStreak is int streak)
-                        _run.CorrectStreak = Math.Max(0, streak);
+                    TakeCounters(e.Recorded);
                     throw;
                 }
                 if (result != null)

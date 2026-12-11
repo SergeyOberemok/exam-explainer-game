@@ -530,6 +530,7 @@ namespace ExamCards.Exam.Api
                     Found = found,
                     FiftyFiftyRemaining = result.fifty_fifty_remaining >= 0 ? result.fifty_fifty_remaining : (int?)null,
                     CorrectStreak = result.correct_streak >= 0 ? result.correct_streak : (int?)null,
+                    RevealRemaining = result.reveal_remaining >= 0 ? result.reveal_remaining : (int?)null,
                     Review = new PromptReview { Explanation = string.Empty },
                     Resolution = new Resolution { Options = ToOutcomes(result, new HashSet<int>(found)) },
                 };
@@ -569,6 +570,9 @@ namespace ExamCards.Exam.Api
                 Picked = picked,
                 FiftyFiftyRemaining = result.fifty_fifty_remaining >= 0 ? result.fifty_fifty_remaining : (int?)null,
                 CorrectStreak = result.correct_streak >= 0 ? result.correct_streak : (int?)null,
+                RevealRemaining = result.reveal_remaining >= 0 ? result.reveal_remaining : (int?)null,
+                // Only a scored answer earns a skill.
+                SkillEarned = result.skill_earned,
                 Review = new PromptReview
                 {
                     Explanation = result.review.explanation ?? string.Empty,
@@ -657,6 +661,48 @@ namespace ExamCards.Exam.Api
             isCorrect ? AnswerImpact.Success
             : value == "partial" ? AnswerImpact.Partial
             : AnswerImpact.Failure;
+
+        /// <returns>
+        /// The secret crates among <paramref name="questions"/>, each once. Lenient: an id the round's questions don't
+        /// have is dropped (only a crate can be secret).
+        /// </returns>
+        public static IReadOnlyList<string> ToSecretIds(string[] ids, IReadOnlyList<Question> questions)
+        {
+            var known = new HashSet<string>((questions ?? Array.Empty<Question>()).Select(question => question.Id));
+            return (ids ?? Array.Empty<string>()).Where(known.Contains).Distinct().ToArray();
+        }
+
+        /// <returns>
+        /// The answer a Reveal showed, by question id, of a read-back round. An id the round doesn't have, or a second
+        /// entry for one, is dropped; <see cref="ExamSession.Restore"/> checks the index against the question.
+        /// </returns>
+        public static IReadOnlyDictionary<string, int> ToRevealed(GameRoundStateDto state,
+            IReadOnlyList<Question> questions)
+        {
+            var known = new HashSet<string>((questions ?? Array.Empty<Question>()).Select(question => question.Id));
+            var revealed = new Dictionary<string, int>();
+            foreach (var entry in state?.revealed ?? Array.Empty<GameRoundRevealedDto>())
+            {
+                if (entry?.question_id != null && known.Contains(entry.question_id))
+                    revealed.TryAdd(entry.question_id, entry.revealed_index);
+            }
+            return revealed;
+        }
+
+        /// <exception cref="FormatException">The response is empty, for another question, or names no answer.</exception>
+        public static RevealResult ToReveal(GameRevealResultDto result, string questionId)
+        {
+            if (result == null)
+                throw new FormatException($"Question {questionId}: the Reveal response is empty.");
+            if (result.question_id != questionId)
+                throw new FormatException($"Question {questionId}: the Reveal response is for question {result.question_id}.");
+            if (result.revealed_index < 0)
+                throw new FormatException($"Question {questionId}: the Reveal response names no answer.");
+            if (result.reveal_remaining < 0)
+                throw new FormatException($"Question {questionId}: the Reveal left {result.reveal_remaining} charges.");
+            // QuestionValidator.ValidateReveal checks the index against the question.
+            return new RevealResult(result.revealed_index, result.reveal_remaining);
+        }
 
         /// <exception cref="FormatException">The response is for another question.</exception>
         public static FiftyFiftyResult ToFiftyFifty(GameFiftyFiftyResultDto result, string questionId)

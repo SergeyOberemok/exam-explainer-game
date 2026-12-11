@@ -123,6 +123,35 @@ namespace ExamCards.Exam
             }
         }
 
+        /// <exception cref="FormatException">The Reveal returned nothing, negative charges, or an answer that isn't one,
+        /// was removed by 50/50 or is already picked.</exception>
+        public static void ValidateReveal(Question question, RevealResult result, IEnumerable<int> eliminated,
+            IEnumerable<int> picked)
+        {
+            if (result == null)
+                throw new FormatException($"Question {question.Id}: the Reveal returned nothing.");
+            if (result.Remaining < 0)
+                throw new FormatException($"Question {question.Id}: the Reveal left {result.Remaining} charges.");
+            ValidateRevealed(question, result.Index, eliminated);
+            foreach (var pick in picked ?? Array.Empty<int>())
+            {
+                if (pick == result.Index)
+                    throw new FormatException($"Question {question.Id}: the Reveal showed answer {pick}, already picked.");
+            }
+        }
+
+        /// <exception cref="FormatException">The revealed answer isn't one, or was removed by 50/50.</exception>
+        public static void ValidateRevealed(Question question, int index, IEnumerable<int> eliminated)
+        {
+            if (index < 0 || index >= question.Answers.Count)
+                throw new FormatException($"Question {question.Id}: the Reveal showed invalid answer {index}.");
+            foreach (var removed in eliminated ?? Array.Empty<int>())
+            {
+                if (removed == index)
+                    throw new FormatException($"Question {question.Id}: the Reveal showed answer {index}, removed by 50/50.");
+            }
+        }
+
         static void ValidatePromptReview(string questionId, PromptReview review, int answerCount)
         {
             if (review?.Feedbacks == null)

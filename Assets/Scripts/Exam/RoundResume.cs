@@ -33,11 +33,12 @@ namespace ExamCards.Exam
     {
         public ResumedRound(IResumableRound round, IReadOnlyDictionary<string, AnswerReview> reviews,
             IReadOnlyDictionary<string, IReadOnlyList<int>> eliminated, int correctStreak,
-            IReadOnlyDictionary<string, AnswerReview> picks = null)
+            IReadOnlyDictionary<string, AnswerReview> picks = null, IReadOnlyDictionary<string, int> revealed = null)
         {
             Round = round ?? throw new ArgumentNullException(nameof(round));
             Reviews = reviews ?? new Dictionary<string, AnswerReview>();
             Picks = picks ?? new Dictionary<string, AnswerReview>();
+            Revealed = revealed ?? new Dictionary<string, int>();
             Eliminated = eliminated ?? new Dictionary<string, IReadOnlyList<int>>();
             CorrectStreak = Math.Max(0, correctStreak);
         }
@@ -52,6 +53,10 @@ namespace ExamCards.Exam
 
         /// <summary>The answers 50/50 removed, by question id.</summary>
         public IReadOnlyDictionary<string, IReadOnlyList<int>> Eliminated { get; }
+
+        /// <summary>The correct answer a Reveal showed, by question id. The round's secret crates and Reveal charges
+        /// are on <see cref="Round"/> (<see cref="IExamRound.SecretIds"/>, <see cref="IExamRound.RevealCharges"/>).</summary>
+        public IReadOnlyDictionary<string, int> Revealed { get; }
 
         public int CorrectStreak { get; }
     }

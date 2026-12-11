@@ -17,16 +17,16 @@ namespace ExamCards.Exam.Tests
 
         /// <summary>
         /// A round request as JsonUtility writes it: every filter, empty for "any", the exam (empty for both) and the
-        /// most answers the game lays out.
+        /// most answers the game lays out, and the board's size (the count unless given; 0 for a round of no board).
         /// </summary>
         static string RoundBody(int count, string section = "", string objective = "", string scenario = "",
             string problem = "", string tag = "", string kind = "", string player = "", bool newOnly = false,
-            string problems = "", string domain = "") =>
+            string problems = "", string domain = "", int boardSize = -1) =>
             $"{{\"count\":{count},\"section\":\"{section}\",\"objective\":\"{objective}\",\"scenario\":\"{scenario}\","
             + $"\"problem\":\"{problem}\",\"problems\":[{problems}],\"domain\":\"{domain}\","
             + $"\"tag\":\"{tag}\",\"assessment_type\":\"any\",\"kind\":\"{kind}\","
             + $"\"max_answers\":{Question.MaxAnswers},\"empty\":false,\"player_id\":\"{player}\","
-            + $"\"new_only\":{(newOnly ? "true" : "false")}}}";
+            + $"\"new_only\":{(newOnly ? "true" : "false")},\"board_size\":{(boardSize < 0 ? count : boardSize)}}}";
 
         const string Player = "0123456789abcdef0123456789abcdef";
 
@@ -44,7 +44,7 @@ namespace ExamCards.Exam.Tests
             var request = transport.Requests[0];
             Assert.AreEqual("POST", request.Method);
             Assert.AreEqual("http://api.test/v2/game/rounds", request.Url);
-            Assert.AreEqual(RoundBody(3), request.Body);
+            Assert.AreEqual(RoundBody(3, boardSize: 0), request.Body);
             Assert.AreEqual(7, request.TimeoutSeconds);
             Assert.AreEqual(2, round.Questions.Count);
             Assert.AreEqual(2, round.FiftyFiftyCharges);
@@ -58,7 +58,7 @@ namespace ExamCards.Exam.Tests
 
             Run(MakeService(transport, count: 500).StartRoundAsync());
 
-            Assert.AreEqual(RoundBody(ExamApiSettings.MaxQuestionCount), transport.Requests[0].Body);
+            Assert.AreEqual(RoundBody(ExamApiSettings.MaxQuestionCount, boardSize: 0), transport.Requests[0].Body);
         }
 
         [TestCase(BoardFilter.Problem, "", "", "", "a-problem", "")]
@@ -216,7 +216,9 @@ namespace ExamCards.Exam.Tests
             var round = Run(MakeService(transport, count: 3).StartRoundAsync(BoardRequest.All(BoardRequest.AllQuestions)));
             Run(round.FetchMoreAsync());
 
-            Assert.AreEqual(RoundBody(ExamApiSettings.MaxQuestionCount, kind: "architect"), transport.Requests[0].Body);
+            // The secret crates are counted for the whole board, not the first request.
+            Assert.AreEqual(RoundBody(ExamApiSettings.MaxQuestionCount, kind: "architect", boardSize: BoardRun.MaxQuestions),
+                transport.Requests[0].Body);
             StringAssert.Contains($"\"count\":{ExamApiSettings.MaxQuestionCount}", transport.Requests[1].Body);
         }
 
