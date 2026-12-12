@@ -1867,6 +1867,56 @@
     width: 920px;
 }
 
+/* With the answer's diagram: nearly the whole screen's width, and full height so it doesn't grow once the diagram
+   is laid out. After both rules above to win. */
+.answer-info--diagram .map__wrap {
+    width: 96%;
+    flex-grow: 1;
+}
+
+.answer-info__columns {
+    flex-direction: row;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-height: 0;
+}
+
+.answer-info__text-column {
+    flex-basis: 0;
+}
+
+/* The text and the diagram share the width 60 / 40. */
+.answer-info__diagram {
+    display: none;
+    flex-basis: 0;
+    flex-grow: 2;
+    margin-left: 12px;
+}
+
+.answer-info--diagram .answer-info__diagram {
+    display: flex;
+}
+
+/* The border is the whole column's, so its caption sits inside and both boxes start level. */
+.answer-info__diagram {
+    border-width: 1px;
+    border-color: rgba(42, 23, 15, 0.25);
+    background-color: var(--page);
+}
+
+.answer-info__diagram > .map__caption {
+    margin: 0;
+    padding: 12px 14px 4px 14px;
+}
+
+.answer-info__diagram > .map__scroll {
+    border-width: 0;
+}
+
+.answer-info--diagram .answer-info__text-column {
+    flex-grow: 3;
+}
+
 .answer-info__impact {
     align-self: flex-start;
     margin-bottom: 10px;

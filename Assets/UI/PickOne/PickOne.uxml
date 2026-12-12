@@ -329,9 +329,17 @@
                         <ui:VisualElement name="answerInfoImpact" class="chip card__impact answer-info__impact is-hidden">
                             <ui:Label name="answerInfoImpactLabel" enable-rich-text="false" class="chip__text" />
                         </ui:VisualElement>
-                        <ui:ScrollView name="answerInfoScroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="map__scroll">
-                            <ui:VisualElement name="answerInfoBody" class="answer-info__body" />
-                        </ui:ScrollView>
+                        <ui:VisualElement class="answer-info__columns">
+                            <ui:ScrollView name="answerInfoScroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="map__scroll answer-info__text-column">
+                                <ui:VisualElement name="answerInfoBody" class="answer-info__body" />
+                            </ui:ScrollView>
+                            <ui:VisualElement class="answer-info__diagram">
+                                <ui:Label name="answerInfoDiagramCaption" enable-rich-text="false" class="map__caption is-hidden" />
+                                <ui:ScrollView name="answerInfoDiagramScroll" mode="VerticalAndHorizontal" class="map__scroll">
+                                    <ui:VisualElement name="answerInfoDiagramCanvas" class="map__canvas" />
+                                </ui:ScrollView>
+                            </ui:VisualElement>
+                        </ui:VisualElement>
                         <ui:Label text="[Esc] Close" class="map__hint" />
                     </ui:VisualElement>
                 </ui:VisualElement>

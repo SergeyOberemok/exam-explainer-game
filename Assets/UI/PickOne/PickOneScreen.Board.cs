@@ -786,6 +786,7 @@ namespace ExamCards.UI
                 return;
             if (_session?.Current.Id == question.Id)
             {
+                _playedFromSearchId = question.Id;
                 CloseSearch();
                 return;
             }
@@ -793,6 +794,7 @@ namespace ExamCards.UI
             // One the run has opens at once; any other is added to the round first.
             if (run.TryOpen(question.Id, out var known))
             {
+                _playedFromSearchId = question.Id;
                 CloseSearch();
                 PlayQuestion(known);
                 return;
@@ -824,6 +826,7 @@ namespace ExamCards.UI
                 return;
             if (!run.TryOpen(question.Id, out var session))
                 return;
+            _playedFromSearchId = question.Id;
             CloseSearch();
             PlayQuestion(session);
         }

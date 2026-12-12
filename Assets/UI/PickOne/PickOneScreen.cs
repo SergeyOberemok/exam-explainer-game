@@ -87,6 +87,7 @@ namespace ExamCards.UI
         // Cancels the running search; replaced for every search.
         CancellationTokenSource _searchCancellation;
         IReadOnlyList<Question> _searchResults = Array.Empty<Question>();
+        string _playedFromSearchId;
         SearchPanelView _search;
         VisualElement _searchButton;
 
@@ -628,12 +629,12 @@ namespace ExamCards.UI
             CloseLegend();
             CloseMap();
             _map.Reset();
+            _answerInfo.ResetDiagram();
             _mapButton.AddToClassList(HiddenClass);
             CloseCriteria();
             CloseAnswerInfo();
             _criteriaButton.AddToClassList(HiddenClass);
-            _searchResults = Array.Empty<Question>();
-            _search.Reset(SearchHintText);
+            ClearSearch();
             _resultsOverlay.AddToClassList(ResultsHiddenClass);
             _retryButton.AddToClassList(HiddenClass);
             _nextButton.AddToClassList(HiddenClass);
@@ -1426,6 +1427,7 @@ namespace ExamCards.UI
             _settings.ShowStep(step);
             // Boxes and labels were measured at the old size, so the map measures again when it next opens.
             _map.Reset();
+            _answerInfo.ResetDiagram();
             _capabilityMap.Reset();
             if (_view == ScreenView.CapabilityMap)
                 LoadCapabilityMap();
@@ -1518,9 +1520,21 @@ namespace ExamCards.UI
 
         void OpenSearch()
         {
+            // Once the question played from the last search is answered, that search is used up. Until then (left
+            // unanswered, or still to be solved in exploration) it stays, so the player can find the question again.
+            if (_run != null && _run.IsAnswered(_playedFromSearchId) && !_run.IsUnsolved(_playedFromSearchId))
+                ClearSearch();
             // The exam may have moved on since the last search, so refresh the rows' state chips.
             _search.ShowResults(_searchResults, GetSearchResultState);
             _search.Open();
+        }
+
+        /// <summary>Empties the search modal's text and results.</summary>
+        void ClearSearch()
+        {
+            _playedFromSearchId = null;
+            _searchResults = Array.Empty<Question>();
+            _search.Reset(SearchHintText);
         }
 
         void CloseSearch()
@@ -1820,7 +1834,10 @@ namespace ExamCards.UI
                     resolution?.MetCount(_infoIndex) ?? 0,
                     total,
                     review.MisconceptionFor(_infoIndex),
-                    question.ToolComponents(_infoIndex)),
+                    question.ToolComponents(_infoIndex),
+                    // The steps don't judge the answer: the same diagram its card offered before answering.
+                    FlowMapModel.ForAnswer(question, _infoIndex),
+                    $"{question.Id}|answer|{_infoIndex}"),
                 keepScroll);
         }
 

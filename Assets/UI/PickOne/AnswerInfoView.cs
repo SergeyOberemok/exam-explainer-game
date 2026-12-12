@@ -9,7 +9,7 @@ namespace ExamCards.UI
     readonly struct AnswerInfo
     {
         public AnswerInfo(int index, string answerText, AnswerOutcome outcome, string feedback, int met, int total, string misconception,
-            IReadOnlyList<CastMember> components)
+            IReadOnlyList<CastMember> components, FlowMapModel diagram, string diagramKey)
         {
             Index = index;
             AnswerText = answerText;
@@ -19,6 +19,8 @@ namespace ExamCards.UI
             Total = total;
             Misconception = misconception;
             Components = components;
+            Diagram = diagram;
+            DiagramKey = diagramKey;
         }
 
         public int Index { get; }
@@ -35,18 +37,25 @@ namespace ExamCards.UI
 
         /// <summary>The cast members the answer is made of; may be empty.</summary>
         public IReadOnlyList<CastMember> Components { get; }
+
+        /// <summary>The answer's steps; empty hides the diagram column.</summary>
+        public FlowMapModel Diagram { get; }
+
+        /// <summary>What <see cref="Diagram"/> shows, so the same answer again keeps its layout.</summary>
+        public string DiagramKey { get; }
     }
 
     /// <summary>
     /// The answer modal: the full explanation of one answer (its cast, consequences, why, the source's feedback, the
-    /// requirements it meets and misses), opened from the info button on its card. It reuses the criteria
-    /// modal's frame. <see cref="PickOneScreen"/> decides what to bind.
+    /// requirements it meets and misses) with the diagram of its steps to the right, opened from the info button on
+    /// its card. It reuses the criteria modal's frame. <see cref="PickOneScreen"/> decides what to bind.
     /// </summary>
     sealed class AnswerInfoView
     {
         const string HiddenClass = "map--hidden";
         const string ChipHiddenClass = "is-hidden";
         const string ImpactChipClass = "card__impact--";
+        const string DiagramClass = "answer-info--diagram";
 
         static readonly AnswerImpact[] Impacts = { AnswerImpact.Success, AnswerImpact.Partial, AnswerImpact.Failure };
 
@@ -57,6 +66,9 @@ namespace ExamCards.UI
         readonly Label _impactLabel;
         readonly VisualElement _body;
         readonly ScrollView _scroll;
+        readonly Label _diagramCaption;
+        readonly ScrollView _diagramScroll;
+        readonly FlowMapCanvas _diagram;
 
         public AnswerInfoView(VisualElement root)
         {
@@ -67,6 +79,9 @@ namespace ExamCards.UI
             _impactLabel = root.Q<Label>("answerInfoImpactLabel");
             _body = root.Q("answerInfoBody");
             _scroll = root.Q<ScrollView>("answerInfoScroll");
+            _diagramCaption = root.Q<Label>("answerInfoDiagramCaption");
+            _diagramScroll = root.Q<ScrollView>("answerInfoDiagramScroll");
+            _diagram = new FlowMapCanvas(_diagramScroll, root.Q("answerInfoDiagramCanvas"));
 
             _overlay.RegisterCallback<ClickEvent>(OnOverlayClicked);
             _closeButton.RegisterCallback<ClickEvent>(OnCloseClicked);
@@ -76,12 +91,24 @@ namespace ExamCards.UI
 
         public bool IsOpen => !_overlay.ClassListContains(HiddenClass);
 
-        public void Open() => _overlay.RemoveFromClassList(HiddenClass);
+        public void Open()
+        {
+            _overlay.RemoveFromClassList(HiddenClass);
+            _diagram.Show();
+        }
 
-        public void Close() => _overlay.AddToClassList(HiddenClass);
+        public void Close()
+        {
+            _diagram.Hide();
+            _overlay.AddToClassList(HiddenClass);
+        }
+
+        /// <summary>Forgets the bound diagram; see <see cref="FlowMapCanvas.Reset"/>.</summary>
+        public void ResetDiagram() => _diagram.Reset();
 
         public void Dispose()
         {
+            _diagram.Dispose();
             _overlay.UnregisterCallback<ClickEvent>(OnOverlayClicked);
             _closeButton.UnregisterCallback<ClickEvent>(OnCloseClicked);
         }
@@ -107,9 +134,21 @@ namespace ExamCards.UI
             if (outcome != null && !outcome.IsCorrect && outcome.Gaps.Count > 0)
                 AddSection("MISSING", string.Join("; ", outcome.Gaps), "answer-info__text--gaps");
             AddSection("WHY IT WAS TEMPTING", info.Misconception);
+            BindDiagram(info.Diagram, info.DiagramKey);
 
             if (!keepScroll)
+            {
                 _scroll.scrollOffset = UnityEngine.Vector2.zero;
+                _diagramScroll.scrollOffset = UnityEngine.Vector2.zero;
+            }
+        }
+
+        void BindDiagram(FlowMapModel diagram, string key)
+        {
+            _overlay.EnableInClassList(DiagramClass, !diagram.IsEmpty);
+            _diagramCaption.text = diagram.Caption ?? string.Empty;
+            _diagramCaption.EnableInClassList(ChipHiddenClass, string.IsNullOrEmpty(diagram.Caption));
+            _diagram.Bind(diagram, key);
         }
 
         void AddSection(string label, string text, string textClass = null)

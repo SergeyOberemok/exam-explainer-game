@@ -192,8 +192,9 @@ namespace ExamCards.UI
         public void BindEntities(IReadOnlyList<CastMember> members) => _entities.Bind(members);
 
         /// <summary>
-        /// Whether the answer has a diagram of its steps. While the card is unanswered its info button then opens
-        /// that diagram (<see cref="StepsRequested"/>). Doesn't touch the card's state.
+        /// Whether the answer has a diagram of its steps. While the card is unanswered, or tried while exploring, its
+        /// info button then opens that diagram (<see cref="StepsRequested"/>). Once explained, the answer modal shows
+        /// it. Doesn't touch the card's state.
         /// </summary>
         public void BindSteps(bool hasSteps)
         {
@@ -300,7 +301,7 @@ namespace ExamCards.UI
 
         void OnInfoClicked(ClickEvent evt)
         {
-            // Not a flip, and not a pick: the button only opens the explanation, or before answering the steps.
+            // Not a flip, and not a pick: the button only opens the explanation, or without one yet the steps.
             evt.StopPropagation();
             if (IsExplained)
                 InfoRequested?.Invoke(Index);
@@ -311,8 +312,11 @@ namespace ExamCards.UI
         /// <summary>Answered with something to explain: the info button opens the answer modal.</summary>
         bool IsExplained => IsAnswered(_state) && HasBack && !_playedOut;
 
-        /// <summary>Unanswered (and not removed by 50/50) with a diagram: the info button opens the steps.</summary>
-        bool ShowsSteps => _state == AnswerCardState.Interactive && _hasSteps;
+        /// <summary>
+        /// Unanswered (and not removed by 50/50), or tried while exploring, with a diagram: the info button opens the
+        /// steps.
+        /// </summary>
+        bool ShowsSteps => _hasSteps && (_state == AnswerCardState.Interactive || _playedOut && IsAnswered(_state));
 
         void OnCardClicked(ClickEvent evt)
         {
@@ -404,9 +408,10 @@ namespace ExamCards.UI
             _feedbackText.EnableInClassList(HiddenClass, !answered || hasOutcome || string.IsNullOrEmpty(_feedbackText.text));
             // With the info button, the cast chips leave the card: the answer modal shows them.
             var explained = IsExplained;
-            // Before answering, the same button opens the answer's steps; the cast chips stay on the card then.
+            // Without an explanation the same button opens the answer's steps. Unanswered, the cast chips stay on
+            // the card; a tried card has its impact chip too, so there they leave the header.
             _infoButton.EnableInClassList(HiddenClass, !explained && !ShowsSteps);
-            _card.EnableInClassList(ExplainedClass, explained);
+            _card.EnableInClassList(ExplainedClass, explained || answered && ShowsSteps);
             _outcomeSection.EnableInClassList(HiddenClass, !answered || !hasOutcome);
             _impactChip.EnableInClassList(HiddenClass, !answered || !hasOutcome);
             _consequenceText.EnableInClassList(HiddenClass, string.IsNullOrEmpty(_consequenceText.text));
