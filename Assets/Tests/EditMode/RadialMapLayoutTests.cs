@@ -8,16 +8,17 @@ namespace ExamCards.Exam.Tests
     public class RadialMapLayoutTests
     {
         /// <summary>
-        /// A map the size of the real one: 13 domains of 1 to 8 problems (64 in all) under 54 capabilities,
-        /// with long titles.
+        /// A map the size of the real one: 13 domains of 1 to 11 problems (70 in all) under 56 capabilities,
+        /// in the real map's order.
         /// </summary>
         static CapabilityMap FullSizeMap()
         {
             int[][] shape =
             {
-                new[] { 1, 1, 2, 1, 1, 1 }, new[] { 2, 1, 2, 2, 1 }, new[] { 1, 1, 1, 1 }, new[] { 1, 1, 1, 1, 1 },
-                new[] { 1, 1, 2 }, new[] { 1, 2, 1, 1, 2 }, new[] { 1, 1, 1, 1, 1, 1 }, new[] { 2, 1, 1, 2 },
-                new[] { 1, 1 }, new[] { 1 }, new[] { 1, 1, 1, 1, 1 }, new[] { 1, 1, 1, 2, 1 }, new[] { 1, 1, 1 },
+                new[] { 1, 1, 1, 1, 3, 1, 2, 1 }, new[] { 1, 1, 1, 1 }, new[] { 1, 2, 1, 1, 2 },
+                new[] { 1, 1, 1, 1, 1 }, new[] { 1, 1, 2 }, new[] { 1 }, new[] { 1, 2, 2, 1 },
+                new[] { 1, 1, 1, 1, 1 }, new[] { 1, 1, 1 }, new[] { 1, 1, 1 }, new[] { 1, 2, 2, 2 },
+                new[] { 1, 2, 2, 2, 1 }, new[] { 1, 1, 1, 1, 1, 1 },
             };
             var problem = 0;
             var domains = new List<CapabilityDomain>();
@@ -36,17 +37,24 @@ namespace ExamCards.Exam.Tests
             return new CapabilityMap("Claude", domains);
         }
 
-        /// <summary>Sizes like the page's: wrapped problem titles of 1 to 3 lines, fixed-width domains.</summary>
+        /// <summary>
+        /// Sizes measured on the page at the Extra large font: fixed widths, capability titles wrapped to 1 to 4 lines and
+        /// problem titles to 2 to 4.
+        /// </summary>
         static FlowSize SizeOf(string id)
         {
             if (id == RadialMapLayout.RootId)
-                return new FlowSize(120, 56);
+                return new FlowSize(141, 56);
             if (id.StartsWith("d:"))
-                return new FlowSize(170, 58);
+                return new FlowSize(190, 86);
             if (id.StartsWith("c:"))
-                return new FlowSize(170, 34);
+            {
+                // "c:domain-3:2": the domain's and the capability's numbers vary the lines.
+                var parts = id.Substring("c:domain-".Length).Split(':');
+                return new FlowSize(170, 21 + 16 * ((int.Parse(parts[0]) + int.Parse(parts[1])) % 4));
+            }
             var n = int.Parse(id.Substring("p:problem-".Length));
-            return new FlowSize(190, 26 + 16 * (n % 3));
+            return new FlowSize(210, 51 + 18 * (n % 3));
         }
 
         static FlowSize DotSize(string id) => id.StartsWith("c:") ? new FlowSize(10, 10) : SizeOf(id);
@@ -59,7 +67,7 @@ namespace ExamCards.Exam.Tests
             var result = RadialMapLayout.Compute(map, showCapabilities ? (Func<string, FlowSize>)SizeOf : DotSize,
                 showCapabilities);
 
-            Assert.AreEqual(1 + 13 + 54 + 64, result.Nodes.Count);
+            Assert.AreEqual(1 + 13 + 56 + 70, result.Nodes.Count);
             var rects = result.Nodes.ToList();
             for (var i = 0; i < rects.Count; i++)
             for (var j = i + 1; j < rects.Count; j++)
@@ -194,7 +202,7 @@ namespace ExamCards.Exam.Tests
             var map = FullSizeMap();
             var result = RadialMapLayout.Compute(map, SizeOf);
 
-            Assert.AreEqual(13 + 54 + 64, result.Edges.Count);
+            Assert.AreEqual(13 + 56 + 70, result.Edges.Count);
             Assert.AreEqual(13, result.Edges.Count(e => e.Kind == RadialEdgeKind.Domain && e.From == RadialMapLayout.RootId));
             foreach (var edge in result.Edges)
             {
