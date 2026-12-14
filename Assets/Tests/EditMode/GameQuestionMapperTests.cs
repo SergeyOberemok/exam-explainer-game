@@ -264,6 +264,46 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
+        public void Briefing_KeepsBackgroundFacts_InTheBackendsOrder()
+        {
+            var round = ParseRound();
+            var briefing = round.items[0].briefing.ToList();
+            briefing.Insert(1, new GamePartDto
+            {
+                role = "background", text = "An API validates each request.", entity_ids = new[] { "e1", "gone" },
+            });
+            round.items[0].briefing = briefing.ToArray();
+
+            var question = GameQuestionMapper.BuildQuestions(round)[0];
+
+            CollectionAssert.AreEqual(new[] { PartRole.Context, PartRole.Background, PartRole.Constraint },
+                question.Briefing.Select(p => p.Role));
+            Assert.AreEqual("An API validates each request.", question.Briefing[1].Text);
+            CollectionAssert.AreEqual(new[] { "e1" }, question.Briefing[1].EntityRefs);
+        }
+
+        [Test]
+        public void Briefing_KeepsTheAnalogy_AfterTheBackground()
+        {
+            var round = ParseRound();
+            var briefing = round.items[0].briefing.ToList();
+            briefing.Insert(1, new GamePartDto { role = "background", text = "An API validates each request." });
+            briefing.Insert(2, new GamePartDto
+            {
+                role = "analogy", text = "A guard checks every badge.", entity_ids = new[] { "e1", "gone" },
+            });
+            round.items[0].briefing = briefing.ToArray();
+
+            var question = GameQuestionMapper.BuildQuestions(round)[0];
+
+            CollectionAssert.AreEqual(
+                new[] { PartRole.Context, PartRole.Background, PartRole.Analogy, PartRole.Constraint },
+                question.Briefing.Select(p => p.Role));
+            Assert.AreEqual("A guard checks every badge.", question.Briefing[2].Text);
+            CollectionAssert.AreEqual(new[] { "e1" }, question.Briefing[2].EntityRefs);
+        }
+
+        [Test]
         public void Tools_KeepKnownComponents_AndCleanIcons()
         {
             var question = First();
@@ -452,6 +492,19 @@ namespace ExamCards.Exam.Tests
             Assert.AreEqual("Because.", review.Review.Explanation);
             CollectionAssert.AreEqual(new[] { "fa", "fb", "fc", "fd" }, review.Review.Feedbacks);
             Assert.AreEqual("The app ships.", review.StoryLine);
+            Assert.IsEmpty(review.AnalogyPayoff, "a backend without analogies");
+        }
+
+        [Test]
+        public void ToReview_MapsTheAnalogyPayoff_Trimmed()
+        {
+            var result = ParseAnswer();
+            result.analogy = " The guard reads the badge. ";
+
+            var review = GameQuestionMapper.ToReview(result, "q1", 0);
+
+            Assert.AreEqual("The guard reads the badge.", review.AnalogyPayoff);
+            Assert.AreEqual("The guard reads the badge.", review.Copy().AnalogyPayoff);
         }
 
         [Test]

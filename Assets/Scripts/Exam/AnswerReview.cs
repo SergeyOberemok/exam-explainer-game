@@ -108,6 +108,12 @@ namespace ExamCards.Exam
         /// </summary>
         public string StoryLine { get; set; } = string.Empty;
 
+        /// <summary>
+        /// The line that finishes the briefing's analogy (<see cref="PartRole.Analogy"/>) with the correct
+        /// mechanism. Empty without one, and in a partial review.
+        /// </summary>
+        public string AnalogyPayoff { get; set; } = string.Empty;
+
         /// <returns>
         /// What answer <paramref name="index"/> suggests the player got wrong; empty for a correct answer and
         /// when the backend has nothing to say about it.
@@ -143,6 +149,7 @@ namespace ExamCards.Exam
             Review = Review,
             Resolution = Resolution,
             StoryLine = StoryLine,
+            AnalogyPayoff = AnalogyPayoff,
         };
     }
 }

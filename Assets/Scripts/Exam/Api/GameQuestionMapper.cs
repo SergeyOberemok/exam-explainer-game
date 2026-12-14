@@ -580,6 +580,7 @@ namespace ExamCards.Exam.Api
                 },
                 Resolution = resolution.IsEmpty ? Resolution.Empty : resolution,
                 StoryLine = result.story_line?.Trim() ?? string.Empty,
+                AnalogyPayoff = result.analogy?.Trim() ?? string.Empty,
             };
         }
 
@@ -751,6 +752,8 @@ namespace ExamCards.Exam.Api
                 case "consequence": role = PartRole.Consequence; return true;
                 case "goal": role = PartRole.Goal; return true;
                 case "constraint": role = PartRole.Constraint; return true;
+                case "background": role = PartRole.Background; return true;
+                case "analogy": role = PartRole.Analogy; return true;
                 case "ask": role = PartRole.Ask; return true;
                 default: role = default; return false;
             }

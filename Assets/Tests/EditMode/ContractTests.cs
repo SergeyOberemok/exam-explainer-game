@@ -126,7 +126,10 @@ namespace ExamCards.Exam.Tests
         {
             var question = RoundQuestion();
 
-            Assert.AreEqual(PartRole.Context, question.Briefing.Single().Role);
+            CollectionAssert.AreEqual(new[] { PartRole.Context, PartRole.Background, PartRole.Analogy }, question.Briefing.Select(p => p.Role));
+            Assert.AreEqual("The API authenticates each request before it processes it.", question.Briefing[1].Text);
+            CollectionAssert.AreEqual(new[] { "e1" }, question.Briefing[1].EntityRefs);
+            Assert.AreEqual("A guard stops a visitor who holds the pass the wrong way.", question.Briefing[2].Text);
             Assert.AreEqual("A support agent calls the API.", question.Briefing[0].Text);
             CollectionAssert.AreEqual(new[] { "e1" }, question.Briefing[0].EntityRefs);
             Assert.AreEqual("Which header carries the API key?", question.Ask.Text);
@@ -155,6 +158,7 @@ namespace ExamCards.Exam.Tests
             Assert.AreEqual(1, review.CorrectIndex);
             Assert.IsFalse(string.IsNullOrEmpty(review.Review.Explanation));
             Assert.AreEqual("The agent reaches the API.", review.StoryLine);
+            Assert.AreEqual("The guard reads the pass only in its own slot.", review.AnalogyPayoff);
             Assert.IsEmpty(review.MisconceptionFor(1));
 
             var resolution = review.Resolution;
@@ -291,6 +295,7 @@ namespace ExamCards.Exam.Tests
             CollectionAssert.AreEqual(new[] { 2 }, review.Picked);
             Assert.IsTrue(review.IsCorrectAnswer(2));
             Assert.IsEmpty(review.StoryLine);
+            Assert.IsEmpty(review.AnalogyPayoff);
             var outcome = review.Resolution.Options.Single();
             Assert.AreEqual(2, outcome.Index);
             Assert.IsTrue(outcome.IsCorrect);

@@ -47,6 +47,7 @@ namespace ExamCards.Exam
             review.CorrectIndex = -1;
             review.CorrectIndices = Array.Empty<int>();
             review.StoryLine = string.Empty;
+            review.AnalogyPayoff = string.Empty;
             review.Review = new PromptReview { Explanation = string.Empty };
             review.Resolution = new Resolution
             {

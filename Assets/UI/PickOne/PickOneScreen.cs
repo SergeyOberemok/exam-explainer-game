@@ -122,6 +122,7 @@ namespace ExamCards.UI
 
         Label _categoryLabel;
         VisualElement _chapterChip;
+        VisualElement _originalChip;
         VisualElement _devIdChip;
         Label _devIdLabel;
         Label _chapterLabel;
@@ -140,6 +141,9 @@ namespace ExamCards.UI
         VisualElement _questionTab;
         VisualElement _misconceptionSection;
         Label _misconceptionText;
+        VisualElement _analogySection;
+        Label _analogySetup;
+        Label _analogyPayoff;
 
         /// <summary>The player asked to see the scenario paragraph of the current question again.</summary>
         bool _showScenario;
@@ -201,6 +205,7 @@ namespace ExamCards.UI
             var root = GetComponent<UIDocument>().rootVisualElement;
             _categoryLabel = root.Q<Label>("categoryLabel");
             _chapterChip = root.Q("chapterChip");
+            _originalChip = root.Q("originalChip");
             _chapterLabel = root.Q<Label>("chapterLabel");
             _storyBeat = root.Q<Label>("storyBeat");
             _storyOutcome = root.Q<Label>("storyOutcome");
@@ -219,7 +224,11 @@ namespace ExamCards.UI
             _questionTab.RegisterCallback<ClickEvent>(OnQuestionTabClicked);
             _misconceptionSection = root.Q("misconceptionSection");
             _misconceptionText = root.Q<Label>("misconceptionText");
+            _analogySection = root.Q("analogySection");
+            _analogySetup = root.Q<Label>("analogySetup");
+            _analogyPayoff = root.Q<Label>("analogyPayoff");
             _chapterChip.RegisterCallback<ClickEvent>(OnChapterClicked);
+            _originalChip.RegisterCallback<ClickEvent>(OnChapterClicked);
             _devIdChip = root.Q("devIdChip");
             _devIdLabel = root.Q<Label>("devIdLabel");
             _devIdChip.RegisterCallback<ClickEvent>(OnDevIdClicked);
@@ -359,6 +368,7 @@ namespace ExamCards.UI
             _session = null;
             _exitButton?.UnregisterCallback<ClickEvent>(OnExitClicked);
             _chapterChip?.UnregisterCallback<ClickEvent>(OnChapterClicked);
+            _originalChip?.UnregisterCallback<ClickEvent>(OnChapterClicked);
             _debriefTab?.UnregisterCallback<ClickEvent>(OnDebriefTabClicked);
             _questionTab?.UnregisterCallback<ClickEvent>(OnQuestionTabClicked);
             _devIdChip?.UnregisterCallback<ClickEvent>(OnDevIdClicked);
@@ -760,15 +770,10 @@ namespace ExamCards.UI
             RenderPrompt(animateQuestion: type);
         }
 
-        /// <summary>
-        /// The original text normally shows without its scenario paragraph (the chapter stands for it); the
-        /// chapter chip brings the paragraph back for the current question.
-        /// </summary>
-        // Dev only: shows the question id so it can be looked up in the database. Hidden in release builds.
+        // Shows the question id, in every build, so it can be copied and looked up in the database.
         void RenderDevId(string id)
         {
-            // Debug.isDebugBuild is true in the Editor and development builds.
-            var show = Debug.isDebugBuild && !string.IsNullOrEmpty(id);
+            var show = !string.IsNullOrEmpty(id);
             if (show)
                 _devIdLabel.text = $"ID {id}";
             _devIdChip.EnableInClassList(HiddenClass, !show);
@@ -777,13 +782,18 @@ namespace ExamCards.UI
         void OnDevIdClicked(ClickEvent evt)
         {
             var id = _session?.Current?.Id;
-            if (!Debug.isDebugBuild || string.IsNullOrEmpty(id))
+            if (string.IsNullOrEmpty(id))
                 return;
             GUIUtility.systemCopyBuffer = id;
             _devIdLabel.text = "COPIED";
             _devIdChip.schedule.Execute(() => _devIdLabel.text = $"ID {_session?.Current?.Id}").StartingIn(1200);
         }
 
+        /// <summary>
+        /// The original text normally shows without its scenario paragraph (the chapter stands for it); the
+        /// chapter chip, or the ORIGINAL chip of a decomposed question, brings the whole text back for the
+        /// current question.
+        /// </summary>
         void OnChapterClicked(ClickEvent evt)
         {
             if (_session?.Current == null || _session.IsFinished)
@@ -837,7 +847,7 @@ namespace ExamCards.UI
             _boardBackButton.SetEnabled(!_session.IsBusy);
 
             // A decomposed question shows its briefing, fact by fact, and then its ask; otherwise the stem (the
-            // chapter stands for the scenario paragraph). The chapter chip brings back the whole text.
+            // chapter stands for the scenario paragraph). The chapter and ORIGINAL chips bring back the whole text.
             var ask = _showScenario ? null : question.Ask?.Text;
             var text = _showScenario ? question.Text : ask ?? question.OriginalText;
             // Once answered, the panel shows the debrief or, on the question tab, the question without it.
@@ -877,6 +887,9 @@ namespace ExamCards.UI
 
             _chapterLabel.text = ChapterText(question);
             _chapterChip.EnableInClassList(HiddenClass, string.IsNullOrEmpty(question.Scenario));
+            // Without a chapter there is no chapter chip, so a decomposed question has its own way back to the text.
+            _originalChip.EnableInClassList(HiddenClass, question.Ask == null);
+            _originalChip.EnableInClassList("original-chip--active", _showScenario && !debrief);
             RenderDevId(question.Id);
             _difficultyLabel.text = QuestionLabels.Difficulty(question.Difficulty);
             _difficultyChip.EnableInClassList(HiddenClass, string.IsNullOrEmpty(_difficultyLabel.text));
@@ -893,6 +906,7 @@ namespace ExamCards.UI
             _resolutionRule.EnableInClassList(HiddenClass, string.IsNullOrEmpty(resolution?.Rule));
             _explanationSection.EnableInClassList(HiddenClass, !debrief);
             _explanationSection.EnableInClassList("explanation--alone", debrief);
+            RenderAnalogy(question, revealed ? _session.CurrentReview : null);
             RenderDebrief(revealed ? _session.CurrentReview : null);
 
             // The large icons say what the question and each answer are about; the chips show the cast. The
@@ -994,6 +1008,20 @@ namespace ExamCards.UI
             if (_session.Current.IsMultiSelect)
                 return _session.CurrentReview.CountedPicks;
             return _session.AnsweredIndex is int answer ? new[] { answer } : Array.Empty<int>();
+        }
+
+        /// <summary>
+        /// The briefing's analogy with the line that finishes it; the setup is repeated because the debrief hides
+        /// the briefing. Hidden without that line, and with a null review.
+        /// </summary>
+        void RenderAnalogy(Question question, AnswerReview review)
+        {
+            var payoff = review?.AnalogyPayoff;
+            var setup = question.Briefing.FirstOrDefault(part => part.Role == PartRole.Analogy)?.Text;
+            _analogySetup.text = setup ?? string.Empty;
+            _analogySetup.EnableInClassList(HiddenClass, string.IsNullOrEmpty(setup));
+            _analogyPayoff.text = payoff ?? string.Empty;
+            _analogySection.EnableInClassList(HiddenClass, string.IsNullOrEmpty(payoff));
         }
 
         /// <summary>

@@ -7,7 +7,8 @@ namespace ExamCards.UI
 {
     /// <summary>
     /// Fills a container with a question's briefing, one row per fact: a role chip, the text, and compact icons
-    /// for the cast members the fact names. For a new question the rows are built empty and handed to a
+    /// for the cast members the fact names. A background fact (general knowledge, not the scenario's) and the
+    /// analogy each have a row tinted apart. For a new question the rows are built empty and handed to a
     /// <see cref="TypingSequence"/> as <see cref="Steps"/>, so the player reads the context, the current state and
     /// the constraints typed out item by item before the ask. The container is hidden while it has nothing to show.
     /// </summary>
@@ -65,6 +66,10 @@ namespace ExamCards.UI
         {
             var row = new VisualElement();
             row.AddToClassList("question-part");
+            if (part.Role == PartRole.Background)
+                row.AddToClassList("question-part--background");
+            else if (part.Role == PartRole.Analogy)
+                row.AddToClassList("question-part--analogy");
 
             var chip = new VisualElement();
             chip.AddToClassList("chip");
@@ -97,6 +102,8 @@ namespace ExamCards.UI
             PartRole.Consequence => "RISK",
             PartRole.Goal => "GOAL",
             PartRole.Constraint => "CONSTRAINT",
+            PartRole.Background => "BACKGROUND",
+            PartRole.Analogy => "ANALOGY",
             _ => "QUESTION",
         };
 
@@ -105,6 +112,8 @@ namespace ExamCards.UI
             PartRole.Problem or PartRole.Consequence => "chip--pink",
             PartRole.Goal => "chip--mint",
             PartRole.Constraint => "chip--gold",
+            PartRole.Background => "chip--info",
+            PartRole.Analogy => "chip--analogy",
             _ => "chip--sand",
         };
     }

@@ -332,7 +332,7 @@ namespace ExamCards.Exam.Api
         public string[] items;
     }
 
-    /// <summary>One briefing item; <c>role</c> is context, current_state, problem, consequence, goal or constraint.</summary>
+    /// <summary>One briefing item; <c>role</c> is context, current_state, problem, consequence, goal, constraint, background or analogy.</summary>
     [Serializable]
     public sealed class GamePartDto
     {
@@ -566,6 +566,9 @@ namespace ExamCards.Exam.Api
 
         /// <summary>The chapter's story line after this answer (its win or fail line); empty without one.</summary>
         public string story_line;
+
+        /// <summary>The line that finishes the briefing's analogy; empty without one and before the scoring pick.</summary>
+        public string analogy;
 
         public GameReviewDto review;
         public string rule;

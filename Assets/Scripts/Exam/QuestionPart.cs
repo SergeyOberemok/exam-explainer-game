@@ -26,11 +26,19 @@ namespace ExamCards.Exam
 
         /// <summary>The question itself, word for word (<see cref="Question.Ask"/>).</summary>
         Ask,
+
+        /// <summary>General knowledge, not a fact of the scenario: how a component the question names works.</summary>
+        Background,
+
+        /// <summary>Not a fact either: an everyday situation that mirrors the scenario's problem, and stops at it.</summary>
+        Analogy,
     }
 
     /// <summary>
-    /// One piece of an original question, as the backend's decomposition splits it: a briefing item (one of the
-    /// scenario's facts) or the ask. Never names an entity only an answer names, so it gives nothing away.
+    /// One piece of a composed question: a briefing item (one of the scenario's facts, a
+    /// <see cref="PartRole.Background"/> fact about how its components work, or an
+    /// <see cref="PartRole.Analogy"/>, both written by the backend without the key) or the ask. Never about what
+    /// only an answer names, so it gives nothing away.
     /// </summary>
     [Serializable]
     public sealed class QuestionPart

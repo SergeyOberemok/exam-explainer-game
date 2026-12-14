@@ -291,6 +291,7 @@ namespace ExamCards.Exam.Tests
             Assert.IsFalse(resumed.Round.HasMore);
             Assert.AreEqual(1, resumed.Reviews[Q1].AnsweredIndex);
             Assert.AreEqual("The agent reaches the API.", resumed.Reviews[Q1].StoryLine);
+            Assert.AreEqual("The guard reads the pass only in its own slot.", resumed.Reviews[Q1].AnalogyPayoff);
             CollectionAssert.AreEqual(new[] { 0, 2 }, resumed.Eliminated[Q1]);
 
             var run = BoardRun.Restore(resumed, new[] { Q1 });

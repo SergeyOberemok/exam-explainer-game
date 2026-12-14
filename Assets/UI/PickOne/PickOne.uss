@@ -21,6 +21,14 @@
     --pink-ink: #410100;
     --pink-soft: #fff0ee;
     --gold-soft: #fff4dc;
+    /* Background facts: knowledge about the question's components, apart from the scenario's own. */
+    --info: #cfe3ff;
+    --info-ink: #0b2a4a;
+    --info-soft: #eef5ff;
+    /* The analogy: an everyday picture of the problem, apart from the facts. */
+    --analogy: #ffd9bd;
+    --analogy-ink: #4a2300;
+    --analogy-soft: #fff3ea;
     --white: #ffffff;
     /* The Reveal power-up and secret crates: a violet no other state uses. */
     --reveal: #6a3fd1;
@@ -153,6 +161,8 @@
 .chip--gold { background-color: var(--gold); }
 .chip--peach-2 { background-color: var(--peach-2); }
 .chip--pink { background-color: var(--pink); }
+.chip--info { background-color: var(--info); }
+.chip--analogy { background-color: var(--analogy); }
 .chip--dark { background-color: var(--ink); }
 
 .chip__text {
@@ -164,6 +174,8 @@
 .chip--mint > .chip__text { color: var(--mint-ink); }
 .chip--sand > .chip__text { color: var(--sand-ink); }
 .chip--pink > .chip__text { color: var(--pink-ink); }
+.chip--info > .chip__text { color: var(--info-ink); }
+.chip--analogy > .chip__text { color: var(--analogy-ink); }
 .chip--dark > .chip__text { color: var(--white); }
 
 .chip > .icon {
@@ -1677,6 +1689,28 @@
     white-space: normal;
 }
 
+/* A background fact or the analogy: tinted apart from the scenario's facts, chip and text still in line with theirs. */
+.question-part--background,
+.question-part--analogy {
+    margin-left: -6px;
+    margin-right: -6px;
+    padding: 3px 6px;
+    border-radius: 6px;
+    background-color: var(--info-soft);
+}
+
+.question-part--background > .question-part__text {
+    color: var(--info-ink);
+}
+
+.question-part--analogy {
+    background-color: var(--analogy-soft);
+}
+
+.question-part--analogy > .question-part__text {
+    color: var(--analogy-ink);
+}
+
 /* The one-line lesson of the answered question (the backend's resolution). */
 .resolution-rule {
     margin-bottom: 8px;
@@ -1712,6 +1746,19 @@
     background-color: var(--gold);
 }
 
+.original-chip:hover {
+    background-color: var(--gold);
+}
+
+.original-chip--active,
+.original-chip--active:hover {
+    background-color: var(--ink);
+}
+
+.original-chip--active > .chip__text {
+    color: var(--white);
+}
+
 .dev-id-chip {
     max-width: 260px;
 }
@@ -1738,6 +1785,21 @@
 .explanation__text {
     font-size: var(--fs-15);
     color: var(--muted);
+    white-space: normal;
+}
+
+/* The debrief's analogy: the picture from the briefing, then the line that finishes it. */
+.analogy-setup {
+    margin-bottom: 4px;
+    font-size: var(--fs-14);
+    color: var(--muted);
+    white-space: normal;
+}
+
+.analogy-payoff {
+    font-size: var(--fs-14);
+    -unity-font-style: bold;
+    color: var(--analogy-ink);
     white-space: normal;
 }
 

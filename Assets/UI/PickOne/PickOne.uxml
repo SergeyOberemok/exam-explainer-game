@@ -90,6 +90,9 @@
                                 <ui:VisualElement name="chapterChip" class="chip chip--gold chip--raised chapter-chip is-hidden">
                                     <ui:Label name="chapterLabel" text="CHAPTER" enable-rich-text="false" class="chip__text" />
                                 </ui:VisualElement>
+                                <ui:VisualElement name="originalChip" class="chip chip--sand chip--raised original-chip is-hidden">
+                                    <ui:Label text="ORIGINAL" class="chip__text" />
+                                </ui:VisualElement>
                                 <ui:VisualElement name="difficultyChip" class="chip chip--peach-2 chip--raised is-hidden">
                                     <ui:Label name="difficultyLabel" enable-rich-text="false" class="chip__text" />
                                 </ui:VisualElement>
@@ -127,6 +130,11 @@
                                 <ui:VisualElement name="explanationSection" class="explanation is-hidden">
                                     <ui:Label name="storyOutcome" enable-rich-text="false" class="story-outcome is-hidden" />
                                     <ui:Label name="resolutionRule" enable-rich-text="false" class="resolution-rule is-hidden" />
+                                    <ui:VisualElement name="analogySection" class="debrief-block is-hidden">
+                                        <ui:Label text="The analogy, finished" class="explanation__title" />
+                                        <ui:Label name="analogySetup" enable-rich-text="false" class="analogy-setup" />
+                                        <ui:Label name="analogyPayoff" enable-rich-text="false" class="analogy-payoff" />
+                                    </ui:VisualElement>
                                     <ui:VisualElement name="misconceptionSection" class="debrief-block is-hidden">
                                         <ui:Label text="Why it was tempting" class="explanation__title" />
                                         <ui:Label name="misconceptionText" enable-rich-text="false" class="misconception" />
