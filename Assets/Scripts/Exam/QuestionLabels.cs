@@ -12,6 +12,9 @@ namespace ExamCards.Exam
             _ => string.Empty,
         };
 
+        /// <returns>What a closed briefing group holds: "+ 1 statement", "+ 3 statements".</returns>
+        public static string Statements(int count) => count == 1 ? "+ 1 statement" : $"+ {count} statements";
+
         /// <returns>
         /// An objective key as chip text: "agents-sessions" as "AGENTS · SESSIONS" (its area, then the rest).
         /// Empty for a null or blank key. The backend's catalog has real titles; the game doesn't fetch it yet.

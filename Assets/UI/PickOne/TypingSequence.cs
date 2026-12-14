@@ -10,11 +10,12 @@ namespace ExamCards.UI
     /// <summary>One label of a <see cref="TypingSequence"/>, and the row it sits in, if any.</summary>
     public readonly struct TypingStep
     {
-        public TypingStep(Label label, string text, VisualElement row = null)
+        public TypingStep(Label label, string text, VisualElement row = null, VisualElement group = null)
         {
             Label = label;
             Text = text ?? string.Empty;
             Row = row;
+            Group = group;
         }
 
         public Label Label { get; }
@@ -25,6 +26,9 @@ namespace ExamCards.UI
         /// its text types; null for a label that stands alone.
         /// </summary>
         public VisualElement Row { get; }
+
+        /// <summary>What the row sits in and comes in with: hidden until this step's turn. Null for most steps.</summary>
+        public VisualElement Group { get; }
     }
 
     /// <summary>
@@ -72,6 +76,7 @@ namespace ExamCards.UI
                 step.Label.text = string.Empty;
                 step.Row?.AddToClassList(PendingClass);
                 step.Row?.RemoveFromClassList(TypingClass);
+                step.Group?.AddToClassList(PendingClass);
             }
 
             IsPlaying = true;
@@ -94,6 +99,7 @@ namespace ExamCards.UI
                 step.Label.text = step.Text;
                 step.Row?.RemoveFromClassList(PendingClass);
                 step.Row?.RemoveFromClassList(TypingClass);
+                step.Group?.RemoveFromClassList(PendingClass);
             }
         }
 
@@ -126,6 +132,7 @@ namespace ExamCards.UI
                         step.Label.text = string.Empty;
                     step.Row?.EnableInClassList(PendingClass, i > position.Index);
                     step.Row?.EnableInClassList(TypingClass, i == position.Index);
+                    step.Group?.EnableInClassList(PendingClass, i > position.Index);
                 }
                 _index = position.Index;
                 _length = -1;

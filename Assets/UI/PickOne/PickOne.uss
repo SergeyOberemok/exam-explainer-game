@@ -1635,12 +1635,14 @@
     white-space: normal;
 }
 
-/* The briefing, above the ask: one row per fact (QuestionPartsView), typed one after another (TypingSequence). */
+/* The briefing, above the ask: one group per role (QuestionPartsView), its statements typed one after another
+   (TypingSequence). */
 .question-parts {
     flex-shrink: 0;
     margin-bottom: 8px;
 }
 
+.briefing-group,
 .question-part {
     flex-direction: row;
     align-items: flex-start;
@@ -1653,6 +1655,44 @@
 .question-part--pending {
     opacity: 0;
     translate: 0 6px;
+}
+
+/* The group's own slide would add to its first statement's. */
+.briefing-group.question-part--pending {
+    translate: 0 0;
+}
+
+.briefing-group__body {
+    flex-grow: 1;
+    flex-shrink: 1;
+}
+
+/* The group spaces itself from the next one; only its second statement on needs room above. */
+.briefing-group__body > .question-part {
+    margin-bottom: 0;
+}
+
+.briefing-group__body > .question-part--following {
+    margin-top: 4px;
+}
+
+.briefing-group__summary {
+    display: none;
+    margin-top: 1px;
+    font-size: var(--fs-12);
+    color: var(--muted);
+}
+
+.briefing-group--closed .briefing-group__summary {
+    display: flex;
+}
+
+.briefing-group--closed .question-part {
+    display: none;
+}
+
+.briefing-group--closed:hover .briefing-group__summary {
+    color: var(--heading);
 }
 
 /* Icons for the cast members a fact names, at the row's end; they come in once the fact is typed. */
@@ -1670,15 +1710,24 @@
 }
 
 .question-part__role {
-    width: 92px;
+    width: 120px;
     margin-top: 1px;
     margin-right: 10px;
-    justify-content: center;
 }
 
-.question-part__role > .chip__text {
+/* Lighter under the pointer; nothing that changes its size, which would shift the row. */
+.question-part__role:hover {
+    opacity: 0.7;
+}
+
+.question-part__role > .briefing-group__role {
     -unity-text-align: middle-center;
     flex-grow: 1;
+}
+
+.question-part__role > .briefing-group__mark {
+    width: 8px;
+    -unity-text-align: middle-center;
 }
 
 .question-part__text {
@@ -1689,9 +1738,10 @@
     white-space: normal;
 }
 
-/* A background fact or the analogy: tinted apart from the scenario's facts, chip and text still in line with theirs. */
-.question-part--background,
-.question-part--analogy {
+/* A background group or the analogy's: tinted apart from the scenario's facts, chip and text still in line with
+   theirs. */
+.briefing-group--background,
+.briefing-group--analogy {
     margin-left: -6px;
     margin-right: -6px;
     padding: 3px 6px;
@@ -1699,15 +1749,17 @@
     background-color: var(--info-soft);
 }
 
-.question-part--background > .question-part__text {
+.briefing-group--background .question-part__text,
+.briefing-group--background .briefing-group__summary {
     color: var(--info-ink);
 }
 
-.question-part--analogy {
+.briefing-group--analogy {
     background-color: var(--analogy-soft);
 }
 
-.question-part--analogy > .question-part__text {
+.briefing-group--analogy .question-part__text,
+.briefing-group--analogy .briefing-group__summary {
     color: var(--analogy-ink);
 }
 

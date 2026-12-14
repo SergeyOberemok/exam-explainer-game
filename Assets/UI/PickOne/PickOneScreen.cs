@@ -211,6 +211,7 @@ namespace ExamCards.UI
             _storyOutcome = root.Q<Label>("storyOutcome");
             _resolutionRule = root.Q<Label>("resolutionRule");
             _questionParts = new QuestionPartsView(root.Q("questionParts"));
+            _questionParts.Toggled += OnBriefingGroupToggled;
             _difficultyChip = root.Q("difficultyChip");
             _difficultyLabel = root.Q<Label>("difficultyLabel");
             _pickChip = root.Q("pickChip");
@@ -363,6 +364,8 @@ namespace ExamCards.UI
                 _typing.StepStarted -= OnTypingStepStarted;
             }
             _questionScroll?.UnregisterCallback<ClickEvent>(OnQuestionPanelClicked);
+            if (_questionParts != null)
+                _questionParts.Toggled -= OnBriefingGroupToggled;
             _split?.Dispose();
             _split = null;
             _session = null;
@@ -760,6 +763,8 @@ namespace ExamCards.UI
             CloseMap();
             _showScenario = false;
             _showQuestionAfterAnswer = false;
+            // What the player opened or closed in a briefing lasts for that question only.
+            _questionParts.Reset();
             EnsureCardCount(question.Answers.Count);
             // A new question is read first; the cards wait in one row until the player wants them.
             _split.SetCardCount(question.Answers.Count);
@@ -984,6 +989,17 @@ namespace ExamCards.UI
         void OnQuestionPanelClicked(ClickEvent evt)
         {
             if (_typing.IsPlaying)
+                _typing.Complete();
+            _split.SetFocus(PlayFocus.Question);
+        }
+
+        /// <summary>
+        /// A briefing group was opened or closed, which is reading. Closing one also finishes the typing, so it
+        /// never types into hidden rows.
+        /// </summary>
+        void OnBriefingGroupToggled(bool opened)
+        {
+            if (!opened && _typing.IsPlaying)
                 _typing.Complete();
             _split.SetFocus(PlayFocus.Question);
         }
