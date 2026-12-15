@@ -237,6 +237,9 @@ namespace ExamCards.UI
             _questionEntities = new EntityStripView(root.Q("questionEntities"), compact: false, maxShown: MaxQuestionEntities);
             _questionScroll = root.Q<ScrollView>("questionScroll");
             _questionText = root.Q<Label>("questionText");
+            // The question's font is a Dynamic OS font: without the system's Verdana it draws no text at all.
+            if (Array.IndexOf(Font.GetOSInstalledFontNames(), "Verdana") >= 0)
+                _questionText.AddToClassList("question__text--verdana");
             _typing = new TypingSequence(_questionScroll, QuestionTyping, QuestionStepGapSeconds);
             _typing.StepStarted += OnTypingStepStarted;
             _questionScroll.RegisterCallback<ClickEvent>(OnQuestionPanelClicked);

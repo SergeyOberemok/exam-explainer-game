@@ -1573,10 +1573,14 @@
     flex-shrink: 1;
 }
 
-.question__text {
-    /* Verdana is wide and sturdy already, so regular weight reads better than bold for long text.
-       The asset is a Dynamic OS font (nothing shipped); the default font covers systems without Verdana. */
+/* Verdana is wide and sturdy already, so regular weight reads better than bold for long text. The asset is a
+   Dynamic OS font (nothing shipped) that renders nothing where the system has no Verdana (Android), so
+   PickOneScreen adds this class only when the system lists the font. */
+.question__text--verdana {
     -unity-font-definition: url("project://database/Assets/Resources/Fonts/Verdana%20SDF.asset");
+}
+
+.question__text {
     font-size: var(--fs-17);
     -unity-font-style: normal;
     letter-spacing: 0.2px;

@@ -324,7 +324,7 @@ ExamCards is a Unity 6 (`6000.6.3f1`, URP 2D) quiz game. The first view is the *
 - Labels showing exam data set `enable-rich-text="false"`, because the text can contain literal tags such as `<example>`.
 - Buttons are `focusable="false"`, so Enter and Space only act through `PickOneScreen`'s key handling and don't also trigger a focused button.
 - SVG icons in `Icons/` import as `VectorImage` and are referenced from USS via `url("project://database/...")`.
-- Fonts: the design uses Outfit and Nunito Sans, but the project currently uses Unity's default font.
+- Fonts: the design uses Outfit and Nunito Sans, but the project currently uses Unity's default font. The question text (`.question__text`) uses Verdana, a Dynamic OS font that draws nothing where the system has none (Android), so `PickOneScreen` adds `question__text--verdana` only when `Font.GetOSInstalledFontNames()` lists it.
 
 ## Working with the Editor
 
