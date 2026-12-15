@@ -84,8 +84,70 @@ namespace ExamCards.Exam.Tests
             Assert.AreEqual(1.6f, loaded.areaAspect);
             Assert.AreEqual("b", loaded.openQuestionId);
 
-            store.Delete();
+            store.Delete(RoundId);
             Assert.IsNull(store.Load());
+        }
+
+        [Test]
+        public void Store_KeepsEveryGame_NewestFirst_AndDeletesOnlyTheOneAsked()
+        {
+            var store = Store();
+            var first = Progress();
+            first.roundId = "first";
+            var second = Progress();
+            second.roundId = "second";
+            store.Save(first);
+            System.Threading.Thread.Sleep(5);
+            store.Save(second);
+
+            CollectionAssert.AreEqual(new[] { "second", "first" }, store.LoadAll().Select(p => p.roundId));
+            Assert.AreEqual("second", store.Load().roundId);
+            Assert.AreEqual("first", store.Load("first").roundId);
+
+            store.Delete("second");
+            CollectionAssert.AreEqual(new[] { "first" }, store.LoadAll().Select(p => p.roundId));
+        }
+
+        [Test]
+        public void Store_MovesTheOlderSingleFileIntoTheList()
+        {
+            var path = Path.Combine(_folder, BoardProgressStore.FileName);
+            File.WriteAllText(path, UnityEngine.JsonUtility.ToJson(Progress()));
+
+            var all = Store().LoadAll();
+
+            Assert.AreEqual(RoundId, all.Single().roundId);
+            Assert.IsFalse(File.Exists(path));
+        }
+
+        [Test]
+        public void Store_KeepsAtMostMaxSaves()
+        {
+            var store = Store();
+            for (var i = 0; i < BoardProgressStore.MaxSaves + 3; i++)
+            {
+                var progress = Progress();
+                progress.roundId = "r" + i;
+                store.Save(progress);
+            }
+
+            Assert.AreEqual(BoardProgressStore.MaxSaves, store.LoadAll().Count);
+        }
+
+        [Test]
+        public void QuestEntry_DescribesASaveWithoutTheKey()
+        {
+            var saved = Progress();
+            saved.savedAtUtc = new System.DateTime(2026, 1, 1, 10, 0, 0, System.DateTimeKind.Utc).ToString("o");
+
+            var entry = QuestEntry.From(saved, new System.DateTime(2026, 1, 1, 12, 0, 0, System.DateTimeKind.Utc));
+
+            Assert.AreEqual(RoundId, entry.RoundId);
+            Assert.AreEqual(BoardRequest.TryParse(saved.request).Describe(), entry.Title);
+            StringAssert.Contains("2 crates", entry.Detail);
+            StringAssert.Contains("1:15", entry.Detail);
+            StringAssert.Contains("2 h ago", entry.Detail);
+            Assert.IsNull(QuestEntry.From(new BoardProgress(), System.DateTime.UtcNow));
         }
 
         [Test]

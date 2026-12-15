@@ -451,6 +451,19 @@ namespace ExamCards.UI
                 return;
             }
 
+            if (_quests.IsOpen)
+            {
+                if (keyboard[Key.Escape].wasPressedThisFrame)
+                    CloseQuests();
+                else if (keyboard[Key.DownArrow].wasPressedThisFrame)
+                    _quests.Move(1);
+                else if (keyboard[Key.UpArrow].wasPressedThisFrame)
+                    _quests.Move(-1);
+                else if (keyboard[Key.Enter].wasPressedThisFrame || keyboard[Key.NumpadEnter].wasPressedThisFrame)
+                    _quests.ResumeSelected();
+                return;
+            }
+
             if (_newBoard.IsOpen)
             {
                 HandleNewBoardKeys(keyboard);

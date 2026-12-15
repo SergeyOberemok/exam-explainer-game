@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
@@ -106,6 +107,8 @@ namespace ExamCards.UI
         VisualElement _newGameButton;
         VisualElement _legendButton;
         LegendView _legend;
+        VisualElement _questsButton;
+        QuestsView _quests;
 
         void EnableBoard(VisualElement root)
         {
@@ -124,6 +127,12 @@ namespace ExamCards.UI
             _legendButton.RegisterCallback<ClickEvent>(OnLegendClicked);
             _legend = new LegendView(root);
             _legend.CloseRequested += CloseLegend;
+            _questsButton = root.Q("questsButton");
+            _questsButton.RegisterCallback<ClickEvent>(OnQuestsClicked);
+            _quests = new QuestsView(root);
+            _quests.ResumeRequested += OnQuestResumeRequested;
+            _quests.DeleteRequested += OnQuestDeleteRequested;
+            _quests.CloseRequested += CloseQuests;
             _newBoard = new NewBoardView(root, BoardChoiceStore.LoadNewOnly());
             _newBoard.StartRequested += StartNewBoard;
             _newBoard.CloseRequested += CloseNewBoard;
@@ -157,6 +166,15 @@ namespace ExamCards.UI
                 _legend.CloseRequested -= CloseLegend;
                 _legend.Dispose();
                 _legend = null;
+            }
+            _questsButton?.UnregisterCallback<ClickEvent>(OnQuestsClicked);
+            if (_quests != null)
+            {
+                _quests.ResumeRequested -= OnQuestResumeRequested;
+                _quests.DeleteRequested -= OnQuestDeleteRequested;
+                _quests.CloseRequested -= CloseQuests;
+                _quests.Dispose();
+                _quests = null;
             }
             CancelBoardOptions();
             DisableCapabilityMap();
@@ -302,7 +320,7 @@ namespace ExamCards.UI
             _clock.Stop(ClockNow());
             RenderTimer();
             _boardFinished = true;
-            _progressStore?.Delete();
+            _progressStore?.Delete(_run.RoundId);
             var answered = _run.AnsweredCount;
             _resultsTitle.text = "Game Over";
             _resultsScore.text = answered == 0
@@ -342,9 +360,12 @@ namespace ExamCards.UI
         {
             if (_run == null || _progressStore == null || string.IsNullOrEmpty(_run.RoundId))
                 return;
-            // An ended freeflow game was deleted, and isn't resumed.
-            if (_run.IsFreeflow && _boardFinished)
+            // A finished board or an ended freeflow game isn't resumed, so it leaves the Quests list.
+            if (_boardFinished)
+            {
+                _progressStore.Delete(_run.RoundId);
                 return;
+            }
             _progressStore.Save(new BoardProgress
             {
                 roundId = _run.RoundId,
@@ -739,6 +760,69 @@ namespace ExamCards.UI
         }
 
         void CloseLegend() => _legend?.Close();
+
+        // ---------- quests: unfinished games to resume ----------
+
+        /// <summary>The header's Quests link: lists every unfinished game saved on this device.</summary>
+        void OnQuestsClicked(ClickEvent evt) => OpenQuests();
+
+        void OpenQuests()
+        {
+            // An answer or 50/50 in flight belongs to the question on screen; leaving it for another game waits.
+            if (_quests == null || _quests.IsOpen || _session is { IsBusy: true } || (_run?.IsBusy ?? false))
+                return;
+            CloseSearch();
+            CloseSettings();
+            CloseLegend();
+            CloseMap();
+            CloseCriteria();
+            CloseAnswerInfo();
+            CloseDomainPanel();
+            if (_newBoard.IsOpen)
+                CloseNewBoard();
+            // The board on screen is saved first, so it is in the list too.
+            SaveProgress();
+            _quests.Open(QuestEntries(), _run?.RoundId);
+        }
+
+        void CloseQuests() => _quests?.Close();
+
+        /// <summary>The resumable saves, most recently played first, as rows.</summary>
+        IReadOnlyList<QuestEntry> QuestEntries()
+        {
+            var now = DateTime.UtcNow;
+            return (_progressStore?.LoadAll() ?? new List<BoardProgress>())
+                .Where(BoardLoader.IsResumable)
+                .Select(saved => QuestEntry.From(saved, now))
+                .Where(entry => entry != null)
+                .ToList();
+        }
+
+        void OnQuestResumeRequested(string roundId)
+        {
+            CloseQuests();
+            // The game on screen: back to it, from the map or the board.
+            if (_run != null && _run.RoundId == roundId)
+            {
+                if (_view == ScreenView.CapabilityMap)
+                    LeaveCapabilityMap();
+                return;
+            }
+            _loader.ResumeSaved(roundId);
+            LoadRound();
+        }
+
+        void OnQuestDeleteRequested(string roundId)
+        {
+            // Deleting the game on screen would only be written again by the next save, so it ends here too.
+            if (_run != null && _run.RoundId == roundId)
+                return;
+            _progressStore?.Delete(roundId);
+            _quests.Refresh(QuestEntries());
+            // The list shrank, so a map hiding its capabilities for that game may show them now.
+            if (_view == ScreenView.CapabilityMap)
+                LoadCapabilityMap();
+        }
 
         // ---------- search ----------
 

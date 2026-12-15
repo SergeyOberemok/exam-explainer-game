@@ -388,6 +388,47 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
+        public void ResumeSaved_WithARound_ResumesThatGame_AndOthersStayListed()
+        {
+            var keyed = Save();
+            _store.Save(new BoardProgress
+            {
+                roundId = "other-round",
+                server = ServerA,
+                request = SavedRequest.Serialize(),
+                questionIds = keyed.Select(k => k.Question.Id).ToArray(),
+            });
+            var server = new Server(ServerA) { Held = keyed };
+
+            _loader.ResumeSaved(SavedRound);
+            var load = Load(server);
+
+            Assert.AreEqual(SavedRound, load.Run.RoundId);
+            Assert.AreEqual(2, _store.LoadAll().Count);
+        }
+
+        [Test]
+        public void GoneChosenGame_LeavesTheOthersSaved()
+        {
+            var keyed = Save();
+            _store.Save(new BoardProgress
+            {
+                roundId = "other-round",
+                server = ServerA,
+                request = SavedRequest.Serialize(),
+                questionIds = keyed.Select(k => k.Question.Id).ToArray(),
+            });
+            var server = new Server(ServerA);
+            ExpectGoneWarning();
+
+            _loader.ResumeSaved(SavedRound);
+            Load(server);
+
+            Assert.IsNull(_store.Load(SavedRound));
+            Assert.IsNotNull(_store.Load("other-round"));
+        }
+
+        [Test]
         public void ChosenOnAnotherServer_DoesNotDropTheSaveOfThisOne()
         {
             var home = new Server(ServerA) { Held = Save() };

@@ -265,6 +265,10 @@
     background-color: var(--heading);
 }
 
+.nav-link--clickable:hover {
+    background-color: var(--cream);
+}
+
 .nav-link__text {
     font-size: 13px;
     -unity-font-style: bold;
@@ -3129,6 +3133,35 @@
     background-color: var(--page);
     font-size: var(--fs-12);
     color: var(--muted);
+}
+
+/* ---------- quests overlay: unfinished games to resume ---------- */
+
+.quests__row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.quests__text {
+    flex-grow: 1;
+    flex-shrink: 1;
+}
+
+.quests__detail {
+    margin-top: 4px;
+    font-size: var(--fs-13);
+    color: var(--muted);
+    white-space: normal;
+}
+
+.quests__actions {
+    flex-direction: row;
+    flex-shrink: 0;
+    margin-left: 12px;
+}
+
+.quests__actions > .server__button {
+    margin: 0 0 0 8px;
 }
 
 /* ---------- map overlay: the question's flow, or its resolution ---------- */

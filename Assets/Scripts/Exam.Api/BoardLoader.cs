@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -49,6 +50,9 @@ namespace ExamCards.Exam.Api
         // The server the player chose a new board on, until one shows; null when none is waiting.
         string _newBoardServer;
 
+        // The game the player picked from the list, until a board shows; null for the most recent.
+        string _chosenRoundId;
+
         // The saved board was gone or unreadable and its replacement hasn't shown yet.
         bool _expired;
 
@@ -64,20 +68,40 @@ namespace ExamCards.Exam.Api
         public void ChooseNewBoard(string server)
         {
             _newBoardServer = server ?? string.Empty;
+            _chosenRoundId = null;
             _expired = false;
         }
 
         /// <summary>
-        /// The player asked for the saved board: a new board chosen before (whose load failed or was left) no longer
-        /// keeps it from being resumed.
+        /// The player asked for a saved board: a new board chosen before (whose load failed or was left) no longer
+        /// keeps it from being resumed. With <paramref name="roundId"/>, that game; without, the most recent one
+        /// worth resuming.
         /// </summary>
-        public void ResumeSaved() => _newBoardServer = null;
+        public void ResumeSaved(string roundId = null)
+        {
+            _newBoardServer = null;
+            _chosenRoundId = string.IsNullOrEmpty(roundId) ? null : roundId;
+        }
 
         /// <summary>A loaded board is on screen, which settles whatever was waiting.</summary>
         public void BoardShown()
         {
             _newBoardServer = null;
+            _chosenRoundId = null;
             _expired = false;
+        }
+
+        /// <summary>A save with something left to play: a board not done, or any freeflow game.</summary>
+        public static bool IsResumable(BoardProgress saved) =>
+            saved != null && (!saved.done || BoardRequest.TryParse(saved.request) is { IsFreeflow: true });
+
+        BoardProgress PickSave()
+        {
+            var chosen = _chosenRoundId == null ? null : _store.Load(_chosenRoundId);
+            if (chosen != null)
+                return chosen;
+            var all = _store.LoadAll();
+            return all.FirstOrDefault(IsResumable) ?? all.FirstOrDefault();
         }
 
         /// <summary>
@@ -100,7 +124,7 @@ namespace ExamCards.Exam.Api
 
             var resumer = service as IRoundResumer;
             var chosenAnother = _newBoardServer != null && IsSameServer(_newBoardServer, resumer?.Server);
-            var saved = resumer == null || chosenAnother ? null : _store.Load();
+            var saved = resumer == null || chosenAnother ? null : PickSave();
             if (saved != null)
             {
                 request = BoardRequest.TryParse(saved.request);
@@ -154,7 +178,7 @@ namespace ExamCards.Exam.Api
                     }
                 }
 
-                _store.Delete();
+                _store.Delete(saved.roundId);
                 _expired = true;
                 startingOver?.Invoke();
             }

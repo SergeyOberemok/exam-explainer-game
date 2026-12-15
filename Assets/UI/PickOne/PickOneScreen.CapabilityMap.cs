@@ -148,15 +148,15 @@ namespace ExamCards.UI
                 _resultsOverlay.RemoveFromClassList(ResultsHiddenClass);
         }
 
-        /// <summary>The save waiting to be resumed, read once per use; null with a board loaded or none saved.</summary>
-        BoardProgress SavedBoard() => _run == null ? _progressStore?.Load() : null;
-
         /// <summary>
-        /// A save worth resuming: a board with something left to play (a finished one isn't), or any freeflow game,
-        /// which only the player ends.
+        /// Some saved game is worth resuming (<see cref="BoardLoader.IsResumable"/>): a board with something left to
+        /// play, or any freeflow game. False with a board loaded, since Enter then goes back to it.
         /// </summary>
-        static bool IsResumable(BoardProgress saved) =>
-            saved != null && (!saved.done || BoardRequest.TryParse(saved.request) is { IsFreeflow: true });
+        bool HasResumableSave() => _run == null && _progressStore != null && _progressStore.LoadAll().Any(ExamCards.Exam.Api.BoardLoader.IsResumable);
+
+        /// <summary>Another saved game, not the one on screen, is half-played.</summary>
+        bool HasOtherUnsettledSave() =>
+            _progressStore != null && _progressStore.LoadAll().Any(saved => !saved.done && saved.roundId != _run?.RoundId);
 
         /// <summary>
         /// No board could still be played half-way: none loaded with something unanswered or unsolved, and none saved
@@ -165,7 +165,8 @@ namespace ExamCards.UI
         bool ShowsCapabilities()
         {
             var loadedUnsettled = _run != null && !_boardFinished && !_run.IsSettled;
-            return CapabilityMapVisibility.ShowsCapabilities(loadedUnsettled, SavedBoard() is { done: false });
+            // Every saved game counts, not only the newest: any one half-played could still be answered.
+            return CapabilityMapVisibility.ShowsCapabilities(loadedUnsettled, HasOtherUnsettledSave());
         }
 
         async void LoadCapabilityMap()
@@ -388,7 +389,7 @@ namespace ExamCards.UI
         {
             if (_run != null)
                 LeaveCapabilityMap();
-            else if (IsResumable(SavedBoard()))
+            else if (HasResumableSave())
             {
                 // A board chosen before (one whose load failed or was left) no longer stands in the save's way.
                 _loader.ResumeSaved();
@@ -463,7 +464,7 @@ namespace ExamCards.UI
             {
                 if (_capabilityMap.CanRetry)
                     LoadCapabilityMap();
-                else if (_run != null || IsResumable(SavedBoard()))
+                else if (_run != null || HasResumableSave())
                     ResumeBoard();
                 else
                     OpenNewBoard();

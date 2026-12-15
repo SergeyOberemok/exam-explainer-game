@@ -55,6 +55,9 @@ namespace ExamCards.Exam
         /// </summary>
         public bool done;
 
+        /// <summary>When the store last wrote this save (UTC, round-trip format); empty before there was a store stamp.</summary>
+        public string savedAtUtc;
+
         /// <summary>True if there is enough here to resume: a board needs crates, a freeflow game doesn't.</summary>
         public bool IsUsable =>
             !string.IsNullOrEmpty(roundId) && BoardRequest.TryParse(request) is BoardRequest parsed

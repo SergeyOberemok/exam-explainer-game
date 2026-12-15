@@ -19,8 +19,8 @@
                         <ui:VisualElement class="nav-link">
                             <ui:Label text="Ranks" class="nav-link__text" />
                         </ui:VisualElement>
-                        <ui:VisualElement class="nav-link">
-                            <ui:Label text="Quests" class="nav-link__text" />
+                        <ui:VisualElement name="questsButton" tooltip="Resume an unfinished game" class="nav-link nav-link--clickable">
+                            <ui:Label text="Quests" class="nav-link__text" picking-mode="Ignore" />
                         </ui:VisualElement>
                     </ui:VisualElement>
                 </ui:VisualElement>
@@ -510,6 +510,24 @@
                             <ui:Button name="learnedResetDeveloperButton" text="Reset Developer" focusable="false" class="server__button" />
                             <ui:Button name="learnedResetAllButton" text="Reset all" focusable="false" class="server__button" />
                         </ui:VisualElement>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:VisualElement name="questsOverlay" class="search search--hidden">
+                <ui:VisualElement class="search__wrap brutal brutal--s4">
+                    <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
+                    <ui:VisualElement class="box search__panel">
+                        <ec:GradientElement class="search__strip" start-color="#FFDEAD" mid-color="#A83223" end-color="#FFDEAD" picking-mode="Ignore" />
+                        <ui:VisualElement class="search__header">
+                            <ui:Label text="Quests" class="search__title" />
+                            <ui:VisualElement name="questsCloseButton" tooltip="Close [Esc]" class="icon-button icon-button--close">
+                                <ui:VisualElement class="icon icon--exit" picking-mode="Ignore" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:Label name="questsStatus" enable-rich-text="false" class="search__status" />
+                        <ui:ScrollView name="questsList" class="search__results" />
+                        <ui:Label text="↑↓ CHOOSE · ENTER RESUME · ESC CLOSE" class="search__hint" />
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
