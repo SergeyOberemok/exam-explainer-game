@@ -1210,6 +1210,11 @@
     background-color: var(--ink);
 }
 
+/* Difficulty colours, from the game's own palette: easy green, medium gold, hard brand red. */
+.crate__bar--d1 > .crate__bar-seg--on { background-color: var(--latin); }
+.crate__bar--d2 > .crate__bar-seg--on { background-color: var(--gold); }
+.crate__bar--d3 > .crate__bar-seg--on { background-color: var(--brand); }
+
 .board__grid--compact .crate__title {
     display: none;
 }
@@ -1262,64 +1267,20 @@
     display: none;
 }
 
-/* A secret crate: the Reveal's bulb in a violet disc, on the right just under the domain's corner (the top-left holds
-   the picks marker, the bottom the difficulty bar); its top follows the corner's size at each density. Shown at every
-   density, since a secret is worth seeing even on a tiny crate (in the top-left there, which the hidden picks marker
-   leaves free, so the body's overflow can't clip it); it turns gold once its skill is earned. */
-.crate__secret {
+/* A secret crate: a permanent frame round it, violet (the hover's is red, so the two never look alike), gold once its
+   skill is earned. A child of the crate, since the body clips its overflow; it fades with an answered crate. */
+.crate__secret-frame {
     position: absolute;
-    right: 2px;
-    top: 20px;
-    width: 16px;
-    height: 16px;
-    align-items: center;
-    justify-content: center;
-    border-radius: 8px;
-    border-width: 1px;
-    border-color: var(--ink);
-    background-color: var(--reveal);
+    left: -3px;
+    top: -3px;
+    right: -3px;
+    bottom: -3px;
+    border-width: 2px;
+    border-color: var(--reveal);
 }
 
-.crate__secret-icon {
-    width: 7.5px;
-    height: 10px;
-    background-image: url("project://database/Assets/UI/PickOne/Icons/bulb-hint.svg");
-    -unity-background-image-tint-color: var(--reveal-ink);
-}
-
-.crate--skill-earned .crate__secret {
-    background-color: var(--gold);
-}
-
-.crate--skill-earned .crate__secret-icon {
-    -unity-background-image-tint-color: var(--ink);
-}
-
-.board__grid--compact .crate__secret,
-.board__grid--tiny .crate__secret {
-    width: 12px;
-    height: 12px;
-    border-radius: 6px;
-}
-
-.board__grid--compact .crate__secret {
-    top: 13px;
-}
-
-.board__grid--large .crate__secret {
-    top: 26px;
-}
-
-.board__grid--tiny .crate__secret {
-    top: 0;
-    right: auto;
-    left: 0;
-}
-
-.board__grid--compact .crate__secret-icon,
-.board__grid--tiny .crate__secret-icon {
-    width: 5.6px;
-    height: 7.5px;
+.crate--skill-earned > .crate__secret-frame {
+    border-color: var(--gold);
 }
 
 /* "x2" in a crate's top-left corner (the top-right one is the domain's): the question takes that many cards. */
@@ -1378,24 +1339,9 @@
 }
 
 .legend__swatch--secret {
-    align-items: center;
-    justify-content: center;
+    border-width: 2px;
+    border-color: var(--reveal);
     background-color: var(--white);
-}
-
-/* The crate's marker, in the swatch: in its flow, not at the crate's corner. */
-.legend__swatch--secret > .crate__secret {
-    position: relative;
-    top: 0;
-    right: 0;
-    width: 14px;
-    height: 14px;
-    border-radius: 7px;
-}
-
-.legend__swatch--secret .crate__secret-icon {
-    width: 6.5px;
-    height: 8.7px;
 }
 
 .legend__text {

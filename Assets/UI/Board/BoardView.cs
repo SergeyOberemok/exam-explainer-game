@@ -269,6 +269,7 @@ namespace ExamCards.UI
 
             var bar = Element("crate__bar");
             var filled = BoardPalette.DifficultyBars(question);
+            if (filled > 0) bar.AddToClassList("crate__bar--d" + filled);
             for (var i = 0; i < 3; i++)
             {
                 var segment = Element("crate__bar-seg");
@@ -277,14 +278,12 @@ namespace ExamCards.UI
             }
             body.Add(bar);
 
-            // A secret skill: a correct answer here earns a Reveal. The Reveal's bulb, in the corner opposite the
-            // domain's.
+            // A secret skill: a correct answer here earns a Reveal. A permanent violet frame round the crate (gold
+            // once earned), a child of the crate because the body clips its overflow.
             if (secret)
             {
                 crate.AddToClassList("crate--secret");
-                var marker = Element("crate__secret");
-                marker.Add(Element("crate__secret-icon"));
-                body.Add(marker);
+                crate.Add(Element("crate__secret-frame"));
             }
             cell.Add(crate);
 

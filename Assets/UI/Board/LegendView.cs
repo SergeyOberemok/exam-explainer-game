@@ -88,9 +88,6 @@ namespace ExamCards.UI
         static VisualElement SecretItem(int count)
         {
             var swatch = Element("legend__swatch", "legend__swatch--secret");
-            var marker = Element("crate__secret");
-            marker.Add(Element("crate__secret-icon"));
-            swatch.Add(marker);
             return Item(swatch, "Secret skill: answer right to earn a Reveal [H]", count);
         }
 
