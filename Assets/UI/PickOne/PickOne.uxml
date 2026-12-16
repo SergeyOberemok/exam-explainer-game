@@ -39,12 +39,14 @@
                     </ui:VisualElement>
                 </ui:VisualElement>
                 <ui:VisualElement class="header__group">
-                    <ui:VisualElement class="progress">
-                        <ui:Label name="progressLabel" text="Question 1 of 1" class="progress__label" />
+                    <ui:VisualElement name="progress" class="progress">
+                        <ui:Label name="progressLabel" text="Answered 0/0" class="progress__label" />
                         <ui:Label name="progressPercent" text="0%" class="progress__percent" />
                         <ui:VisualElement class="progress__bar">
                             <ui:VisualElement name="progressFill" class="progress__fill" />
                         </ui:VisualElement>
+                        <ui:Label name="scoreLabel" text="Score 0/0" class="progress__label progress__label--score" />
+                        <ui:Label name="scorePercent" text="0%" class="progress__percent progress__percent--score" />
                     </ui:VisualElement>
                     <ui:VisualElement class="stat stat--gold">
                         <ui:VisualElement class="icon icon--coin" />

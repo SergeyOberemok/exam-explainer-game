@@ -526,15 +526,20 @@ namespace ExamCards.UI
             }
             var answered = _run?.AnsweredCount ?? 0;
             var count = _run?.Count ?? 0;
-            // Freeflow has no fixed total: the bar is the score out of the questions answered.
+            var score = _run?.Score ?? 0;
+            // Freeflow has no fixed total, so no share answered and no bar: only the score's.
+            _progress.EnableInClassList("progress--freeflow", _run != null && IsFreeflow);
             _progressLabel.text = _run == null ? string.Empty
-                : IsFreeflow ? $"Answered {answered} · Score {_run.Score}"
-                : $"Answered {answered}/{count} · Score {_run.Score}";
-            var percent = IsFreeflow
-                ? answered == 0 ? 0 : Mathf.RoundToInt(100f * _run.Score / answered)
-                : count == 0 ? 0 : Mathf.RoundToInt(100f * answered / count);
+                : IsFreeflow ? $"Answered {answered}"
+                : $"Answered {answered}/{count}";
+            var percent = count == 0 ? 0 : Mathf.RoundToInt(100f * answered / count);
             _progressPercent.text = $"{percent}%";
             _progressFill.style.width = Length.Percent(percent);
+            _scoreLabel.text = _run == null ? string.Empty : $"Score {score}/{answered}";
+            _scorePercent.text = _run == null ? string.Empty : $"{ExamPass.Percent(score, answered)}%";
+            var passing = ExamPass.IsPassing(score, answered);
+            _scorePercent.EnableInClassList("progress__percent--passing", passing);
+            _scorePercent.EnableInClassList("progress__percent--failing", answered > 0 && !passing);
             _goldLabel.text = (_run?.Gold ?? 0).ToString("N0", CultureInfo.InvariantCulture);
         }
 

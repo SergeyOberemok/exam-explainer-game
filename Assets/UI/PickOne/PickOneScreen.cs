@@ -168,6 +168,9 @@ namespace ExamCards.UI
         Label _progressLabel;
         Label _progressPercent;
         VisualElement _progressFill;
+        VisualElement _progress;
+        Label _scoreLabel;
+        Label _scorePercent;
         Label _goldLabel;
         Label _timerLabel;
         VisualElement _cardsRow;
@@ -248,6 +251,9 @@ namespace ExamCards.UI
             _progressLabel = root.Q<Label>("progressLabel");
             _progressPercent = root.Q<Label>("progressPercent");
             _progressFill = root.Q("progressFill");
+            _progress = root.Q("progress");
+            _scoreLabel = root.Q<Label>("scoreLabel");
+            _scorePercent = root.Q<Label>("scorePercent");
             _goldLabel = root.Q<Label>("goldLabel");
             _timerLabel = root.Q<Label>("timerLabel");
             _cardsRow = root.Q("cardsRow");

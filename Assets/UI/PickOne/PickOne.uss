@@ -283,7 +283,6 @@
 .progress {
     flex-direction: row;
     align-items: center;
-    width: 250px;
     margin-right: 16px;
 }
 
@@ -291,22 +290,51 @@
     margin-right: 6px;
     font-size: 11px;
     letter-spacing: 0.55px;
+    white-space: nowrap;
     color: var(--muted);
 }
 
+.progress__label--score {
+    margin-left: 12px;
+}
+
 .progress__percent {
-    width: 32px;
+    min-width: 32px;
     font-size: 11px;
     -unity-font-style: bold;
     letter-spacing: 0.55px;
+    white-space: nowrap;
     color: var(--brand);
-    align-self: flex-start;
+}
+
+/* Against the exam's pass mark (ExamPass); muted until something is answered. */
+.progress__percent--score {
+    min-width: 0;
+    color: var(--muted);
+}
+
+.progress__percent--passing {
+    color: #1b7f4f;
+}
+
+.progress__percent--failing {
+    color: var(--brand);
+}
+
+/* Freeflow has no total, so nothing to be a share of. */
+.progress--freeflow > .progress__percent,
+.progress--freeflow > .progress__bar {
+    display: none;
+}
+
+.progress--freeflow > .progress__percent--score {
+    display: flex;
 }
 
 .progress__bar {
-    flex-grow: 1;
+    width: 80px;
     height: 10px;
-    margin-left: 12px;
+    margin-left: 6px;
     overflow: hidden;
     background-color: var(--white);
     border-width: 1px;
@@ -395,12 +423,7 @@
 }
 
 .screen--practice .progress {
-    width: 276px;
     margin-left: 12px;
-}
-
-.screen--practice .progress__label {
-    white-space: nowrap;
 }
 
 /* ---------- board ---------- */
