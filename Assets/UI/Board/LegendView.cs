@@ -9,12 +9,12 @@ namespace ExamCards.UI
 {
     /// <summary>
     /// The legend modal: what the board's crate colours and corners stand for, a colour per problem and a corner per
-    /// exam domain, with how many crates have each. It only informs; nothing in it chooses a board.
+    /// exam domain, each with its crates answered correctly, answered and in total. It only informs; nothing in it chooses a board.
     /// </summary>
     sealed class LegendView : IDisposable
     {
         const string HiddenClass = "map--hidden";
-        const string BoardCaption = "A crate's colour is its question's problem; its corner is the exam domain.";
+        const string BoardCaption = "A crate's colour is its question's problem; its corner is the exam domain. Counts are correct / answered / total.";
         const string NoBoardCaption = "There is no board yet.";
 
         readonly VisualElement _overlay;
@@ -39,11 +39,10 @@ namespace ExamCards.UI
 
         public bool IsOpen => !_overlay.ClassListContains(HiddenClass);
 
-        /// <param name="questions">The board's questions; null or empty while there is no board.</param>
-        /// <param name="secretCount">How many of the board's crates hold a secret skill.</param>
-        public void Open(IReadOnlyList<Question> questions, int secretCount = 0)
+        /// <param name="run">The board being played; null or without questions while there is no board.</param>
+        public void Open(BoardRun run)
         {
-            Bind(questions, secretCount);
+            Bind(run);
             _overlay.RemoveFromClassList(HiddenClass);
         }
 
@@ -55,64 +54,84 @@ namespace ExamCards.UI
             _closeButton.UnregisterCallback<ClickEvent>(OnCloseClicked);
         }
 
-        void Bind(IReadOnlyList<Question> questions, int secretCount)
+        void Bind(BoardRun run)
         {
             _list.Clear();
             _scroll.scrollOffset = Vector2.zero;
-            if (questions == null || questions.Count == 0)
+            if (run == null || run.Count == 0)
             {
                 _caption.text = NoBoardCaption;
                 return;
             }
             _caption.text = BoardCaption;
 
-            var problems = questions
-                .GroupBy(q => q.MainProblem?.Key ?? string.Empty)
-                .Select(group => (Problem: group.First().MainProblem, Count: group.Count()))
-                .OrderBy(entry => entry.Problem == null ? int.MaxValue : entry.Problem.Order);
-            foreach (var (problem, count) in problems)
-                _list.Add(ProblemItem(problem, count));
+            var questions = run.Questions;
+            var crates = Enumerable.Range(0, run.Count).ToList();
 
-            var domains = questions
-                .Where(q => BoardPalette.DomainOf(q) > 0)
-                .GroupBy(BoardPalette.DomainOf)
+            var problems = crates
+                .GroupBy(i => questions[i].MainProblem?.Key ?? string.Empty)
+                .Select(group => (Problem: questions[group.First()].MainProblem, Counts: Counts(run, group)))
+                .OrderBy(entry => entry.Problem == null ? int.MaxValue : entry.Problem.Order);
+            foreach (var (problem, counts) in problems)
+                _list.Add(ProblemItem(problem, counts));
+
+            var domains = crates
+                .Where(i => BoardPalette.DomainOf(questions[i]) > 0)
+                .GroupBy(i => BoardPalette.DomainOf(questions[i]))
                 .OrderBy(group => group.Key);
             foreach (var group in domains)
-                _list.Add(DomainItem(group.Key, DomainName(group.First().Section), group.Count()));
+                _list.Add(DomainItem(group.Key, DomainName(questions[group.First()].Section), Counts(run, group)));
 
-            if (secretCount > 0)
-                _list.Add(SecretItem(secretCount));
+            var secrets = crates.Where(run.IsSecret).ToList();
+            if (secrets.Count > 0)
+                _list.Add(SecretItem(Counts(run, secrets)));
+        }
+
+        /// <summary>"correct/answered/total" over some of the board's crates.</summary>
+        static string Counts(BoardRun run, IEnumerable<int> crates)
+        {
+            int correct = 0, answered = 0, total = 0;
+            foreach (var i in crates)
+            {
+                total++;
+                var state = run.StateOf(i);
+                if (state == CrateState.Right)
+                    correct++;
+                if (state is CrateState.Right or CrateState.Wrong or CrateState.Partial)
+                    answered++;
+            }
+            return $"{correct}/{answered}/{total}";
         }
 
         /// <summary>The secret crates' marker: a correct answer on one earns a Reveal.</summary>
-        static VisualElement SecretItem(int count)
+        static VisualElement SecretItem(string counts)
         {
             var swatch = Element("legend__swatch", "legend__swatch--secret");
-            return Item(swatch, "Secret skill: answer right to earn a Reveal [H]", count);
+            return Item(swatch, "Secret skill: answer right to earn a Reveal [H]", counts);
         }
 
-        static VisualElement ProblemItem(ProblemRef problem, int count)
+        static VisualElement ProblemItem(ProblemRef problem, string counts)
         {
             var swatch = Element("legend__swatch");
             swatch.AddToClassList(BoardPalette.ClassOf(problem));
-            return Item(swatch, problem?.Title ?? "No problem group", count);
+            return Item(swatch, problem?.Title ?? "No problem group", counts);
         }
 
-        static VisualElement DomainItem(int domain, string name, int count)
+        static VisualElement DomainItem(int domain, string name, string counts)
         {
             var swatch = Element("legend__swatch", "legend__swatch--domain");
             var corner = new CornerTriangle();
             corner.AddToClassList("crate__corner");
             corner.AddToClassList($"crate__corner--d{domain}");
             swatch.Add(corner);
-            return Item(swatch, $"D{domain} {name}", count);
+            return Item(swatch, $"D{domain} {name}", counts);
         }
 
-        static VisualElement Item(VisualElement swatch, string text, int count)
+        static VisualElement Item(VisualElement swatch, string text, string counts)
         {
             var item = Element("legend__item");
             item.Add(swatch);
-            var label = new Label($"{text} · {count}") { enableRichText = false };
+            var label = new Label($"{text} · {counts}") { enableRichText = false };
             label.AddToClassList("legend__text");
             item.Add(label);
             return item;

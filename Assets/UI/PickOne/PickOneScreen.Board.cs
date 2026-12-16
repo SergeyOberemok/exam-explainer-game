@@ -761,7 +761,7 @@ namespace ExamCards.UI
             CloseMap();
             CloseCriteria();
             CloseAnswerInfo();
-            _legend.Open(_run?.Questions, _run == null ? 0 : Enumerable.Range(0, _run.Count).Count(_run.IsSecret));
+            _legend.Open(_run);
         }
 
         void CloseLegend() => _legend?.Close();
