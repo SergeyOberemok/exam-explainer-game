@@ -12,9 +12,20 @@ namespace ExamCards.Exam.Api
     {
         public const string PrefsKey = "examcards.playerId";
 
-        /// <summary>The saved id, or a new one saved now; null only when preferences can't be used at all.</summary>
+        /// <summary>
+        /// The id every build and the Editor use for now: one person plays and tests the game, and a new build, device
+        /// or reinstall must keep their learned questions. Empty it to go back to a random id per device.
+        /// </summary>
+        public static readonly string FixedId = "01612b4fccce4bdc86382369fcb826a1";
+
+        /// <summary>
+        /// <see cref="FixedId"/> when set; otherwise the saved id, or a new one saved now (null only when preferences
+        /// can't be used at all).
+        /// </summary>
         public static string GetOrCreate()
         {
+            if (IsValid(FixedId))
+                return FixedId;
             try
             {
                 var saved = PlayerPrefs.GetString(PrefsKey, null);

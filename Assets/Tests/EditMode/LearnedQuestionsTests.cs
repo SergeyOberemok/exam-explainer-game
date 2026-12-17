@@ -130,6 +130,13 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
+        public void TheFixedPlayerIdIsValidAndUsed()
+        {
+            Assert.IsTrue(PlayerIdStore.IsValid(PlayerIdStore.FixedId));
+            Assert.AreEqual(PlayerIdStore.FixedId, PlayerIdStore.GetOrCreate());
+        }
+
+        [Test]
         public void PlayerIds_AreRandom_AndOnlyLettersDigitsAndHyphens()
         {
             var id = PlayerIdStore.NewId();
