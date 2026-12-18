@@ -211,6 +211,24 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
+        public void Highlights_BeforeAnswering_AreContextOnly()
+        {
+            var highlights = GameQuestionMapper.ToHighlights(Parse<GameHighlightsDto>("v2_highlights_context.json"), Q1);
+
+            Assert.AreEqual(HighlightScope.Context, highlights.Scope);
+            CollectionAssert.AreEqual(new[] { "API key" }, highlights.Phrases);
+        }
+
+        [Test]
+        public void Highlights_AfterAnswering_AreFull()
+        {
+            var highlights = GameQuestionMapper.ToHighlights(Parse<GameHighlightsDto>("v2_highlights.json"), Q1);
+
+            Assert.AreEqual(HighlightScope.Full, highlights.Scope);
+            CollectionAssert.AreEqual(new[] { "API key", "request header" }, highlights.Phrases);
+        }
+
+        [Test]
         public void EmptyBatch_MapsToNone()
         {
             Assert.AreEqual(0, GameQuestionMapper.BuildBatch(Parse<GameCardBatchDto>("v2_batch_empty.json"), 1).Count);

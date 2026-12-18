@@ -321,6 +321,10 @@ namespace ExamCards.Exam
             public string Fail = "The sample service stumbles, and the team digs in again.";
             public ProblemRef[] Problems = Array.Empty<ProblemRef>();
             public string[] Tags = Array.Empty<string>();
+
+            /// <summary>Every keyword (part of the key), and the ones that may show before the question is scored.</summary>
+            public string[] Highlights = Array.Empty<string>();
+            public string[] ContextHighlights = Array.Empty<string>();
         }
 
         /// <summary>The sample problems, as the vault would group the sample questions.</summary>
@@ -371,6 +375,8 @@ namespace ExamCards.Exam
             },
             Win = sample.Win,
             Fail = sample.Fail,
+            Highlights = sample.Highlights,
+            ContextHighlights = sample.ContextHighlights,
         };
 
         // ---------- questions ----------
@@ -391,6 +397,8 @@ namespace ExamCards.Exam
                 {
                     Id = "q1",
                     Problems = new[] { WrongAnswerProblem },
+                    Highlights = new[] { "session token", "logging in again", "authentication failure", "401" },
+                    ContextHighlights = new[] { "session token", "logging in again" },
                     Tags = new[] { "web", "sample/http" },
                     Section = "Sample: Web Fundamentals",
                     Objectives = new[] { "sample-http-status" },
@@ -734,6 +742,8 @@ namespace ExamCards.Exam
             yield return Make(new Sample
             {
                 Id = "d2",
+                Highlights = new[] { "max_tokens", "cut off", "JSON report", "complete, valid reply" },
+                ContextHighlights = new[] { "cut off", "JSON report" },
                 Kind = ExamKind.Developer,
                 Tags = new[] { "sample/api-errors" },
                 Section = "Sample: Debugging API Errors",

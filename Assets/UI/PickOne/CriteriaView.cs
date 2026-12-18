@@ -49,13 +49,14 @@ namespace ExamCards.UI
         /// <param name="criteria">What a correct answer has to achieve.</param>
         /// <param name="met">Whether the answer that counts meets each one, aligned with <paramref name="criteria"/>
         /// (shorter counts as not met); null while there is no verdict, which leaves every box empty.</param>
-        public void Bind(IReadOnlyList<string> criteria, IReadOnlyList<bool> met)
+        /// <param name="phrases">The keywords to show bold; none if null.</param>
+        public void Bind(IReadOnlyList<string> criteria, IReadOnlyList<bool> met, IReadOnlyList<string> phrases = null)
         {
             _list.Clear();
             for (var i = 0; criteria != null && i < criteria.Count; i++)
             {
                 bool? verdict = met == null ? null : i < met.Count && met[i];
-                _list.Add(RequirementsView.BuildRow(criteria[i], verdict));
+                _list.Add(RequirementsView.BuildRow(criteria[i], verdict, phrases));
             }
 
             var count = criteria?.Count ?? 0;

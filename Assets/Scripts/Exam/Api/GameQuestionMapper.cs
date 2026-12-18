@@ -705,6 +705,29 @@ namespace ExamCards.Exam.Api
             return new RevealResult(result.revealed_index, result.reveal_remaining);
         }
 
+        /// <summary>
+        /// A question's keywords: trimmed, without empty or repeated phrases. Only a scope of exactly <c>full</c> reads
+        /// as the whole key; anything else is <see cref="HighlightScope.Context"/>, the safe side.
+        /// </summary>
+        /// <exception cref="FormatException">The response is empty or for another question.</exception>
+        public static QuestionHighlights ToHighlights(GameHighlightsDto result, string questionId)
+        {
+            if (result == null)
+                throw new FormatException($"Question {questionId}: the highlights response is empty.");
+            if (result.question_id != questionId)
+                throw new FormatException($"Question {questionId}: the highlights response is for question {result.question_id}.");
+            var phrases = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var phrase in result.phrases ?? Array.Empty<string>())
+            {
+                var clean = phrase?.Trim();
+                if (!string.IsNullOrEmpty(clean) && seen.Add(clean))
+                    phrases.Add(clean);
+            }
+            var scope = result.scope == "full" ? HighlightScope.Full : HighlightScope.Context;
+            return new QuestionHighlights(questionId, phrases, scope);
+        }
+
         /// <exception cref="FormatException">The response is for another question.</exception>
         public static FiftyFiftyResult ToFiftyFifty(GameFiftyFiftyResultDto result, string questionId)
         {

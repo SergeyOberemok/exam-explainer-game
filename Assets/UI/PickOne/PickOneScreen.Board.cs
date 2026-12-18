@@ -232,6 +232,8 @@ namespace ExamCards.UI
         {
             _run = run;
             _runRequest = _boardRequest;
+            // The keyword power starts off on each board.
+            _highlightsOn = false;
             // A question missing today (its card couldn't be composed, or it is held) keeps its place for later.
             _savedIds = saved?.questionIds ?? run.Questions.Select(question => question.Id).ToArray();
             _runServer = (_questionService as IRoundResumer)?.Server;

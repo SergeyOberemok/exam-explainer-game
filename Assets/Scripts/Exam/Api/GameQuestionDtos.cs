@@ -646,6 +646,20 @@ namespace ExamCards.Exam.Api
         public int reveal_remaining;
     }
 
+    /// <summary>Response of <c>GET /v2/game/rounds/{round_id}/highlights/{question_id}</c>: the question's keywords.</summary>
+    [Serializable]
+    public sealed class GameHighlightsDto
+    {
+        public string question_id;
+        public string[] phrases = Array.Empty<string>();
+
+        /// <summary>
+        /// <c>context</c> or <c>full</c>. Empty by default, unlike the backend's model: a body without it must not read
+        /// as the whole key.
+        /// </summary>
+        public string scope = string.Empty;
+    }
+
     /// <summary>Body of <c>POST /v2/game/rounds/{round_id}/questions</c>.</summary>
     [Serializable]
     public sealed class GameRoundQuestionRequestDto

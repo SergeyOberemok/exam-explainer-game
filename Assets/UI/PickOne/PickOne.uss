@@ -138,6 +138,7 @@
 .icon--streak { width: 11.33px; height: 13.46px; background-image: url("project://database/Assets/UI/PickOne/Icons/streak.svg"); }
 .icon--fifty { width: 16.5px; height: 10.5px; background-image: url("project://database/Assets/UI/PickOne/Icons/fifty.svg"); }
 .icon--reveal { width: 11.25px; height: 15px; background-image: url("project://database/Assets/UI/PickOne/Icons/bulb-hint.svg"); }
+.icon--highlight { width: 15px; height: 15px; background-image: url("project://database/Assets/UI/PickOne/Icons/highlight.svg"); }
 .icon--codex { width: 16.5px; height: 14.63px; background-image: url("project://database/Assets/UI/PickOne/Icons/codex.svg"); }
 
 /* Small chip; .chip--raised adds the 1px offset shadow as a thicker right/bottom border. */
@@ -2766,6 +2767,15 @@
 
 .action-button--primary:hover {
     background-color: var(--brand-dark);
+}
+
+/* The keyword power while it is on (or the question is answered, when the keywords show anyway). */
+.powerup--active {
+    background-color: var(--gold);
+}
+
+.powerup--active:hover {
+    background-color: var(--gold);
 }
 
 .powerup__text {

@@ -66,6 +66,23 @@ namespace ExamCards.Exam.Api
             return GameQuestionMapper.ToReveal(result, questionId);
         }
 
+        public async Task<QuestionHighlights> GetHighlightsAsync(string questionId,
+            CancellationToken cancellationToken = default)
+        {
+            GameHighlightsDto result;
+            try
+            {
+                result = await _client.GetAsync<GameHighlightsDto>(
+                    _roundPath + "/highlights/" + Uri.EscapeDataString(questionId), cancellationToken);
+            }
+            catch (ApiException e) when (e.StatusCode == 404)
+            {
+                // An older backend without the route, or a round or question it no longer has: no keywords.
+                return QuestionHighlights.Empty(questionId);
+            }
+            return GameQuestionMapper.ToHighlights(result, questionId);
+        }
+
         public async Task<AnswerReview> SubmitAnswerAsync(string questionId, int answerIndex,
             CancellationToken cancellationToken = default)
         {

@@ -113,9 +113,16 @@ namespace ExamCards.UI
             _closeButton.UnregisterCallback<ClickEvent>(OnCloseClicked);
         }
 
-        /// <summary>Fills the modal; a section without text isn't added. <paramref name="keepScroll"/> keeps the reading position.</summary>
-        public void Bind(AnswerInfo info, bool keepScroll)
+        // The keywords shown bold in the texts being built.
+        IReadOnlyList<string> _phrases;
+
+        /// <summary>
+        /// Fills the modal; a section without text isn't added. <paramref name="keepScroll"/> keeps the reading position.
+        /// <paramref name="phrases"/> are the keywords to show bold.
+        /// </summary>
+        public void Bind(AnswerInfo info, bool keepScroll, IReadOnlyList<string> phrases = null)
         {
+            _phrases = phrases;
             var outcome = info.Outcome;
             _title.text = $"Answer {(char)('A' + info.Index)}";
             _impactLabel.text = outcome == null ? string.Empty : ImpactText(outcome.Impact);
@@ -201,16 +208,19 @@ namespace ExamCards.UI
             return section;
         }
 
-        static Label NewText(string text, string textClass = null)
+        Label NewText(string text, string textClass = null)
         {
-            var body = new Label(text) { enableRichText = false };
+            var body = new Label();
+            // A bold text's keywords are marked instead, since bold wouldn't show.
+            HighlightText.Set(body, text, _phrases,
+                textClass == null ? HighlightStyle.Bold : HighlightStyle.Mark);
             body.AddToClassList("answer-info__text");
             if (textClass != null)
                 body.AddToClassList(textClass);
             return body;
         }
 
-        static VisualElement NewRow(string tag, string text, string tagClass = null)
+        VisualElement NewRow(string tag, string text, string tagClass = null)
         {
             var row = new VisualElement();
             row.AddToClassList("answer-info__row");

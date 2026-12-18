@@ -59,6 +59,9 @@ namespace ExamCards.UI
         readonly VisualElement _card;
         readonly Label _letterBadge;
         readonly Label _answerText;
+
+        // The plain answer bound last: the label may hold markup for its keywords.
+        string _boundAnswer;
         readonly Label _compactText;
         readonly Label _feedbackText;
         readonly VisualElement _outcomeSection;
@@ -169,20 +172,24 @@ namespace ExamCards.UI
         /// <summary>
         /// Sets the text only; doesn't change the card's state. Another answer puts the card on its front.
         /// <paramref name="compactText"/> is what the card says in a compact row (what the answer proposes); null
-        /// or empty shows the answer itself.
+        /// or empty shows the answer itself. <paramref name="phrases"/> are the keywords to show bold.
         /// </summary>
-        public void Bind(string answerText, string feedbackText, string compactText = null)
+        public void Bind(string answerText, string feedbackText, string compactText = null,
+            IReadOnlyList<string> phrases = null)
         {
-            _compactText.text = string.IsNullOrWhiteSpace(compactText) ? answerText : compactText;
-            if (_answerText.text != answerText)
+            // The answer, its label and its back are bold already: their keywords are marked instead.
+            HighlightText.Set(_compactText, string.IsNullOrWhiteSpace(compactText) ? answerText : compactText, phrases,
+                HighlightStyle.Mark);
+            if (_boundAnswer != answerText)
             {
                 // Another question: the reused card starts on its front, unanswered.
                 _scroll.scrollOffset = Vector2.zero;
                 _state = AnswerCardState.Interactive;
                 ShowFace(false, animate: false);
             }
-            _answerText.text = answerText;
-            _feedbackText.text = feedbackText;
+            _boundAnswer = answerText;
+            HighlightText.Set(_answerText, answerText, phrases, HighlightStyle.Mark);
+            HighlightText.Set(_feedbackText, feedbackText, phrases);
         }
 
         /// <summary>Shows the large icon for what the answer proposes; null shows the default one.</summary>
@@ -209,9 +216,10 @@ namespace ExamCards.UI
         /// (its beats, what it taught and where to look next). The rest (why, requirements, gaps) is in the answer
         /// modal. A partial answer also tints the card. Doesn't touch the card's state.
         /// <paramref name="playedOut"/> is for a card tried while exploring: the back shows the whole play-out,
-        /// story line included, and there is no info button yet.
+        /// story line included, and there is no info button yet. <paramref name="phrases"/> are the keywords to show
+        /// bold.
         /// </summary>
-        public void BindResolution(AnswerOutcome outcome, bool playedOut = false)
+        public void BindResolution(AnswerOutcome outcome, bool playedOut = false, IReadOnlyList<string> phrases = null)
         {
             _outcome = outcome;
             _playedOut = playedOut;
@@ -223,7 +231,8 @@ namespace ExamCards.UI
                 _impactChip.EnableInClassList(ImpactChipClass + name, on);
             }
             _impactLabel.text = outcome == null ? string.Empty : ImpactText(outcome.Impact);
-            _consequenceText.text = outcome == null ? string.Empty : BackText(outcome, playedOut);
+            HighlightText.Set(_consequenceText, outcome == null ? string.Empty : BackText(outcome, playedOut), phrases,
+                HighlightStyle.Mark);
             UpdateReviewVisibility();
         }
 

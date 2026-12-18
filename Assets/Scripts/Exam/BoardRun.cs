@@ -496,6 +496,10 @@ namespace ExamCards.Exam
                 return result;
             }
 
+            public Task<QuestionHighlights> GetHighlightsAsync(string questionId,
+                CancellationToken cancellationToken = default) =>
+                _run._round.GetHighlightsAsync(Own(questionId), cancellationToken);
+
             public Task<Question> AddQuestionAsync(string questionId, CancellationToken cancellationToken = default) =>
                 throw new NotSupportedException("A crate plays one question; use BoardRun.OpenQuestionAsync.");
 

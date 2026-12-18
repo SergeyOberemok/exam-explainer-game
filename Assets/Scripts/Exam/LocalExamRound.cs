@@ -153,6 +153,17 @@ namespace ExamCards.Exam
             return Task.FromResult(new RevealResult(index, _revealsLeft));
         }
 
+        /// <summary>Like the backend: the context keywords until the question is scored, then every keyword.</summary>
+        public Task<QuestionHighlights> GetHighlightsAsync(string questionId, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var keyed = Find(questionId);
+            return Task.FromResult(_answers.ContainsKey(questionId)
+                ? new QuestionHighlights(questionId, keyed.Highlights ?? Array.Empty<string>(), HighlightScope.Full)
+                : new QuestionHighlights(questionId, keyed.ContextHighlights ?? Array.Empty<string>(),
+                    HighlightScope.Context));
+        }
+
         public Task<AnswerReview> SubmitAnswerAsync(string questionId, int answerIndex, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();

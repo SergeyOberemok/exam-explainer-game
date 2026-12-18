@@ -19,6 +19,12 @@ namespace ExamCards.Exam
         /// <summary>The chapter's story line after a wrong answer; empty without one.</summary>
         public string Fail { get; set; } = string.Empty;
 
+        /// <summary>Every keyword of the question (part of the key); none if empty.</summary>
+        public IReadOnlyList<string> Highlights { get; set; } = Array.Empty<string>();
+
+        /// <summary>The keywords that may show before the question is scored, as the backend picks them.</summary>
+        public IReadOnlyList<string> ContextHighlights { get; set; } = Array.Empty<string>();
+
         /// <returns>The review for <paramref name="answerIndex"/>, as the backend's answer result would carry it.</returns>
         public AnswerReview ReviewFor(int answerIndex) =>
             Review.WithAnsweredIndex(answerIndex, Review.IsCorrectAnswer(answerIndex) ? Win : Fail);

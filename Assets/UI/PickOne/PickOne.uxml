@@ -189,6 +189,10 @@
                                     <ui:Label name="revealCount" text="0" class="chip__text" />
                                 </ui:VisualElement>
                             </ui:VisualElement>
+                            <ui:VisualElement name="highlightButton" class="powerup powerup--button powerup--highlight">
+                                <ui:VisualElement class="icon icon--highlight" />
+                                <ui:Label text="Keywords [K]" class="powerup__text" />
+                            </ui:VisualElement>
                             <ui:VisualElement class="powerup">
                                 <ui:VisualElement class="icon icon--codex" />
                                 <ui:Label text="Codex Lore" class="powerup__text" />

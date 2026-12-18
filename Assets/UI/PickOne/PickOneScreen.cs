@@ -181,6 +181,10 @@ namespace ExamCards.UI
         Label _fiftyFiftyCount;
         VisualElement _revealButton;
         Label _revealCount;
+        VisualElement _highlightButton;
+
+        /// <summary>Classic: the player turned the keywords on (K); they stay on across the board's questions.</summary>
+        bool _highlightsOn;
         Label _streakText;
         Label _statusText;
         Button _nextButton;
@@ -262,6 +266,7 @@ namespace ExamCards.UI
             _fiftyFiftyCount = root.Q<Label>("fiftyFiftyCount");
             _revealButton = root.Q("revealButton");
             _revealCount = root.Q<Label>("revealCount");
+            _highlightButton = root.Q("highlightButton");
             _streakText = root.Q<Label>("streakText");
             _statusText = root.Q<Label>("statusText");
             _nextButton = root.Q<Button>("nextButton");
@@ -314,6 +319,7 @@ namespace ExamCards.UI
             _answerInfo.CloseRequested += CloseAnswerInfo;
             _fiftyFiftyButton.RegisterCallback<ClickEvent>(OnFiftyFiftyClicked);
             _revealButton.RegisterCallback<ClickEvent>(OnRevealClicked);
+            _highlightButton.RegisterCallback<ClickEvent>(OnHighlightClicked);
             _nextButton.clicked += OnNextPressed;
             _showAnswerButton.clicked += OnShowAnswerPressed;
             _endGameButton.clicked += EndFreeflow;
@@ -416,6 +422,7 @@ namespace ExamCards.UI
             }
             _fiftyFiftyButton?.UnregisterCallback<ClickEvent>(OnFiftyFiftyClicked);
             _revealButton?.UnregisterCallback<ClickEvent>(OnRevealClicked);
+            _highlightButton?.UnregisterCallback<ClickEvent>(OnHighlightClicked);
             if (_nextButton != null)
                 _nextButton.clicked -= OnNextPressed;
             if (_showAnswerButton != null)
@@ -600,6 +607,12 @@ namespace ExamCards.UI
                 return;
             }
 
+            if (keyboard[Key.K].wasPressedThisFrame)
+            {
+                OnHighlightPressed();
+                return;
+            }
+
             if (keyboard[Key.Q].wasPressedThisFrame)
             {
                 ShowQuestionAfterAnswer(!_showQuestionAfterAnswer);
@@ -685,7 +698,7 @@ namespace ExamCards.UI
             _cards.Clear();
             _panelView = null;
             ShowStatus(null);
-            _questionText.text = LoadingText;
+            HighlightText.SetPlain(_questionText, LoadingText);
             _session = null;
             _resultsOverlay.AddToClassList(ResultsHiddenClass);
             ResetBoard();
@@ -765,7 +778,7 @@ namespace ExamCards.UI
         {
             _loadFailed = true;
             _typing.Stop();
-            _questionText.text = message + ServerHintText;
+            HighlightText.SetPlain(_questionText, message + ServerHintText);
             _boardView.ShowMessage(message + ServerHintText, canRetry: true);
         }
 
@@ -886,31 +899,34 @@ namespace ExamCards.UI
             _questionTab.EnableInClassList(ActiveTabClass, revealed && !debrief);
             var showBeat = !debrief && !string.IsNullOrEmpty(question.Beat);
             _storyBeat.EnableInClassList(HiddenClass, !showBeat);
+            var phrases = HighlightPhrases();
             if (animateQuestion && !answered)
             {
                 // Typed one after another, like someone writing the player instructions: the beat, each fact
                 // of the briefing, then the ask.
-                _questionParts.Bind(briefing, question.CastFor, forTyping: true);
+                _questionParts.Bind(briefing, question.CastFor, forTyping: true, phrases: phrases);
                 var steps = new List<TypingStep>();
                 if (showBeat)
                     steps.Add(new TypingStep(_storyBeat, question.Beat));
                 steps.AddRange(_questionParts.Steps);
                 steps.Add(new TypingStep(_questionText, text));
-                _typing.Play(steps);
+                _typing.Play(steps, phrases);
             }
             else if (!answered && _typing.IsPlaying && _typing.FinalText == text)
             {
-                // Still typing (a 50/50 or another redraw): leave it be.
+                // Still typing (a 50/50, keywords arriving or another redraw): leave it be, with the keywords as now.
+                _typing.SetPhrases(phrases);
+                _questionParts.SetPhrases(phrases);
             }
             else
             {
                 // An answer or another text shows everything at once.
                 _typing.Complete();
-                _questionParts.Bind(briefing, question.CastFor);
-                _storyBeat.text = question.Beat;
-                _questionText.text = text;
+                _questionParts.Bind(briefing, question.CastFor, phrases: phrases);
+                HighlightText.Set(_storyBeat, question.Beat, phrases);
+                HighlightText.Set(_questionText, text, phrases);
             }
-            _explanationText.text = review?.Explanation;
+            HighlightText.Set(_explanationText, review?.Explanation, phrases);
 
             _chapterLabel.text = ChapterText(question);
             _chapterChip.EnableInClassList(HiddenClass, string.IsNullOrEmpty(question.Scenario));
@@ -926,15 +942,16 @@ namespace ExamCards.UI
             _objectiveLabel.text = revealed && question.Objectives.Count > 0 ? QuestionLabels.Objective(question.Objectives[0]) : string.Empty;
             _objectiveChip.EnableInClassList(HiddenClass, string.IsNullOrEmpty(_objectiveLabel.text));
             var storyLine = revealed ? _session.CurrentReview.StoryLine : null;
-            _storyOutcome.text = storyLine ?? string.Empty;
+            // The story line, the rule and the analogy's payoff are bold already: their keywords are marked instead.
+            HighlightText.Set(_storyOutcome, storyLine, phrases, HighlightStyle.Mark);
             _storyOutcome.EnableInClassList(HiddenClass, string.IsNullOrEmpty(storyLine));
             var resolution = revealed ? _session.CurrentReview.Resolution : null;
-            _resolutionRule.text = resolution?.Rule ?? string.Empty;
+            HighlightText.Set(_resolutionRule, resolution?.Rule, phrases, HighlightStyle.Mark);
             _resolutionRule.EnableInClassList(HiddenClass, string.IsNullOrEmpty(resolution?.Rule));
             _explanationSection.EnableInClassList(HiddenClass, !debrief);
             _explanationSection.EnableInClassList("explanation--alone", debrief);
-            RenderAnalogy(question, revealed ? _session.CurrentReview : null);
-            RenderDebrief(revealed ? _session.CurrentReview : null);
+            RenderAnalogy(question, revealed ? _session.CurrentReview : null, phrases);
+            RenderDebrief(revealed ? _session.CurrentReview : null, phrases);
 
             // The large icons say what the question and each answer are about; the chips show the cast. The
             // question's strip has the scene's members; a card shows everything its answer is made of, the
@@ -946,12 +963,12 @@ namespace ExamCards.UI
             {
                 var feedbacks = review?.Feedbacks;
                 _cards[i].Bind(question.Answers[i], feedbacks != null && i < feedbacks.Count ? feedbacks[i] : null,
-                    question.Tools[i].Label);
+                    question.Tools[i].Label, phrases);
                 _cards[i].BindIcon(question.IconForAnswer(i));
                 _cards[i].BindEntities(question.ToolComponents(i));
                 _cards[i].BindSteps(!question.Tools[i].Steps.IsEmpty);
                 // A multi-select pick before the score, or a card tried while exploring, shows a held-back outcome.
-                _cards[i].BindResolution(_session.ShownOutcome(i), _session.IsExploring);
+                _cards[i].BindResolution(_session.ShownOutcome(i), _session.IsExploring, phrases);
                 _cards[i].SetState(GetCardState(i), FlipDelayMs(i));
                 _cards[i].SetRevealed(_session.ShowsRevealed(i));
             }
@@ -965,6 +982,9 @@ namespace ExamCards.UI
             _fiftyFiftyButton.SetEnabled(_session.CanEliminate);
             _revealCount.text = _session.RevealRemaining.ToString();
             _revealButton.SetEnabled(_session.CanReveal);
+            // Exploration always shows the keywords, so there is nothing to turn on.
+            _highlightButton.EnableInClassList(HiddenClass, _session.Mode == BoardMode.Explore);
+            _highlightButton.EnableInClassList(HighlightActiveClass, _highlightsOn || _session.IsRevealed);
 
             _nextButton.text = IsFreeflow ? "Next Question"
                 : _run != null ? "Back to Board"
@@ -986,6 +1006,8 @@ namespace ExamCards.UI
                 RefreshCriteria();
             if (_answerInfo.IsOpen)
                 RefreshAnswerInfo(keepScroll: true);
+
+            LoadHighlights(_session);
 
             // Back to the top for a new question, the debrief or the other text; not for a 50/50 or a busy state.
             var view = $"{_session.CurrentIndex}|{question.Id}|{debrief}|{_showScenario}";
@@ -1052,13 +1074,13 @@ namespace ExamCards.UI
         /// The briefing's analogy with the line that finishes it; the setup is repeated because the debrief hides
         /// the briefing. Hidden without that line, and with a null review.
         /// </summary>
-        void RenderAnalogy(Question question, AnswerReview review)
+        void RenderAnalogy(Question question, AnswerReview review, IReadOnlyList<string> phrases)
         {
             var payoff = review?.AnalogyPayoff;
             var setup = question.Briefing.FirstOrDefault(part => part.Role == PartRole.Analogy)?.Text;
-            _analogySetup.text = setup ?? string.Empty;
+            HighlightText.Set(_analogySetup, setup, phrases);
             _analogySetup.EnableInClassList(HiddenClass, string.IsNullOrEmpty(setup));
-            _analogyPayoff.text = payoff ?? string.Empty;
+            HighlightText.Set(_analogyPayoff, payoff, phrases, HighlightStyle.Mark);
             _analogySection.EnableInClassList(HiddenClass, string.IsNullOrEmpty(payoff));
         }
 
@@ -1067,7 +1089,7 @@ namespace ExamCards.UI
         /// its letter). Each answer's feedback is on its own card and the criteria live in their own modal. A null
         /// review clears it.
         /// </summary>
-        void RenderDebrief(AnswerReview review)
+        void RenderDebrief(AnswerReview review, IReadOnlyList<string> phrases)
         {
             var lines = new List<(int Index, string Text)>();
             if (review != null)
@@ -1082,7 +1104,7 @@ namespace ExamCards.UI
             var misconception = lines.Count == 1
                 ? lines[0].Text
                 : string.Join("\n\n", lines.Select(line => $"{(char)('A' + line.Index)}. {line.Text}"));
-            _misconceptionText.text = misconception;
+            HighlightText.Set(_misconceptionText, misconception, phrases);
             _misconceptionSection.EnableInClassList(HiddenClass, string.IsNullOrEmpty(misconception));
         }
 
@@ -1212,6 +1234,68 @@ namespace ExamCards.UI
         }
 
         void OnRevealClicked(ClickEvent evt) => OnRevealPressed();
+
+        // ---------- keywords ----------
+
+        const string HighlightActiveClass = "powerup--active";
+
+        /// <summary>
+        /// The keywords show in exploration always, in classic once the question is scored and revealed, or while the
+        /// player has them on (K).
+        /// </summary>
+        bool HighlightsVisible =>
+            _session != null && (_session.Mode == BoardMode.Explore || _session.IsRevealed || _highlightsOn);
+
+        /// <summary>The keywords to show bold now: the session's (context only until revealed), or none.</summary>
+        IReadOnlyList<string> HighlightPhrases() =>
+            HighlightsVisible ? _session.ShownHighlights.Phrases : Array.Empty<string>();
+
+        void OnHighlightClicked(ClickEvent evt) => OnHighlightPressed();
+
+        /// <summary>Classic's keyword power: turns the bold keywords on or off; unlimited, for the rest of the board.</summary>
+        void OnHighlightPressed()
+        {
+            if (_session == null || _session.IsFinished || _session.Mode == BoardMode.Explore)
+                return;
+            _highlightsOn = !_highlightsOn;
+            RenderPrompt();
+        }
+
+        /// <summary>
+        /// Loads the session's keywords that are due (context, or every one once revealed), and redraws when they land
+        /// on the question still shown. Asked on every redraw, so a failure is tried again on the next one.
+        /// </summary>
+        async void LoadHighlights(ExamSession session)
+        {
+            if (session == null || !session.NeedsHighlights || _roundCancellation == null)
+                return;
+            var token = _roundCancellation.Token;
+            var questionId = session.Current.Id;
+            bool changed;
+            try
+            {
+                changed = await session.LoadHighlightsAsync(token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception e)
+            {
+                if (!token.IsCancellationRequested)
+                    Debug.LogWarning($"The keywords of question {questionId} could not be loaded: {e.Message}", this);
+                return;
+            }
+            if (!changed)
+                return;
+            // On the next panel update: a round that answers at once (the mock) lands here inside RenderPrompt.
+            _questionScroll.schedule.Execute(() =>
+            {
+                if (!token.IsCancellationRequested && session == _session && !session.IsFinished
+                    && session.Current.Id == questionId && _view == ScreenView.Question)
+                    RenderPrompt();
+            });
+        }
 
         void OnRevealPressed()
         {
@@ -1847,7 +1931,7 @@ namespace ExamCards.UI
                 met = resolution.RequirementsMetBy(counted);
             // The ticks are matched by the key's own list, so use it when answered; the up-front list has the same texts.
             var criteria = met != null ? resolution.AnswerRequirements : CurrentCriteria();
-            _criteria.Bind(criteria, met);
+            _criteria.Bind(criteria, met, HighlightPhrases());
         }
 
         // ---------- answer explanation ----------
@@ -1904,7 +1988,7 @@ namespace ExamCards.UI
                     // The steps don't judge the answer: the same diagram its card offered before answering.
                     FlowMapModel.ForAnswer(question, _infoIndex),
                     $"{question.Id}|answer|{_infoIndex}"),
-                keepScroll);
+                keepScroll, HighlightPhrases());
         }
 
         void ShowResults()
