@@ -87,7 +87,7 @@ namespace ExamCards.Exam.Api
                 Directory.CreateDirectory(_folder);
                 var target = FileOf(progress.roundId);
                 var temporary = target + ".tmp";
-                File.WriteAllText(temporary, JsonUtility.ToJson(progress));
+                File.WriteAllText(temporary, ToJson(progress));
                 if (File.Exists(target))
                     Replace(temporary, target);
                 else
@@ -98,6 +98,53 @@ namespace ExamCards.Exam.Api
             {
                 Debug.LogWarning($"Couldn't save the board: {e.Message}");
             }
+        }
+
+        /// <summary>The JSON a save is written as, on the device and on the server.</summary>
+        public static string ToJson(BoardProgress progress) => JsonUtility.ToJson(progress);
+
+        /// <summary>
+        /// Takes in saves kept elsewhere (the server's, after a reinstall): each usable one this store lacks, or holds
+        /// an older copy of, is written as it is, with its own <see cref="BoardProgress.savedAtUtc"/>. A broken one is
+        /// skipped.
+        /// </summary>
+        /// <returns>How many saves were written.</returns>
+        public int Merge(IEnumerable<string> saves)
+        {
+            if (saves == null)
+                return 0;
+            var written = 0;
+            try
+            {
+                foreach (var json in saves)
+                {
+                    BoardProgress progress;
+                    try
+                    {
+                        progress = string.IsNullOrEmpty(json) ? null : JsonUtility.FromJson<BoardProgress>(json);
+                    }
+                    catch (ArgumentException)
+                    {
+                        progress = null;
+                    }
+                    if (progress is not { IsUsable: true })
+                        continue;
+                    var held = Load(progress.roundId);
+                    if (held != null && string.CompareOrdinal(held.savedAtUtc ?? string.Empty,
+                            progress.savedAtUtc ?? string.Empty) >= 0)
+                        continue;
+                    Directory.CreateDirectory(_folder);
+                    File.WriteAllText(FileOf(progress.roundId), ToJson(progress));
+                    written++;
+                }
+                if (written > 0)
+                    Trim();
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"Couldn't take in the saved boards: {e.Message}");
+            }
+            return written;
         }
 
         public void Delete(string roundId)

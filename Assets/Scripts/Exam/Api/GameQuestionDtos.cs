@@ -80,6 +80,37 @@ namespace ExamCards.Exam.Api
         public string kind = string.Empty;
     }
 
+    /// <summary>Body of <c>PUT /v2/game/rounds/{round_id}/device</c>: the device's board save, as JSON.</summary>
+    [Serializable]
+    public sealed class GameRoundSaveRequestDto
+    {
+        public string progress = string.Empty;
+    }
+
+    /// <summary>Response of <c>PUT /v2/game/rounds/{round_id}/device</c>.</summary>
+    [Serializable]
+    public sealed class GameRoundSaveResultDto
+    {
+        public string round_id;
+        public string saved_at;
+    }
+
+    /// <summary>One item of <c>GET /v2/game/players/{player_id}/rounds</c>.</summary>
+    [Serializable]
+    public sealed class GameSavedRoundDto
+    {
+        public string round_id;
+        public string saved_at;
+        public string progress;
+    }
+
+    /// <summary>Response of <c>GET /v2/game/players/{player_id}/rounds</c>: most recently saved first.</summary>
+    [Serializable]
+    public sealed class GameSavedRoundListDto
+    {
+        public GameSavedRoundDto[] items;
+    }
+
     /// <summary>The <c>assessment_type</c> values the game sends.</summary>
     public static class GameAssessment
     {

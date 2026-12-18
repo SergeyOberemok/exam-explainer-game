@@ -16,7 +16,7 @@ namespace ExamCards.Exam.Api
     /// only" boards and counts leave them out (<see cref="ILearnedQuestions"/>); without one nothing is learned.
     /// </summary>
     public sealed class ApiQuestionService : IQuestionService, IQuestionSearch, IRoundResumer, ILearnedQuestions,
-        ICapabilityMapSource
+        ICapabilityMapSource, IRoundSaveSync
     {
         /// <summary>The API version the game speaks; a breaking backend change moves to a new prefix.</summary>
         public const string Prefix = "/v2";
@@ -270,6 +270,52 @@ namespace ExamCards.Exam.Api
             var results = GameQuestionMapper.ToSearchResults(list);
             _searchMarks.Replace(list?.learned_ids);
             return results;
+        }
+
+        // ---------- board saves kept on the server ----------
+
+        public bool CanSyncSaves => _playerId.Length > 0;
+
+        /// <summary><c>PUT /v2/game/rounds/{round_id}/device</c>; nothing without a player.</summary>
+        /// <exception cref="ApiException">The request failed (404 <c>round_not_found</c> for a round gone).</exception>
+        public async Task SaveAsync(string roundId, string progressJson, CancellationToken cancellationToken = default)
+        {
+            if (!CanSyncSaves || string.IsNullOrEmpty(roundId) || string.IsNullOrEmpty(progressJson))
+                return;
+            await _client.PutAsync<GameRoundSaveResultDto>(RoundPath(roundId) + "/device",
+                new GameRoundSaveRequestDto { progress = progressJson }, cancellationToken);
+        }
+
+        /// <summary><c>DELETE /v2/game/rounds/{round_id}/device</c>; a round the server no longer has is fine.</summary>
+        /// <exception cref="ApiException">The request failed.</exception>
+        public async Task ForgetAsync(string roundId, CancellationToken cancellationToken = default)
+        {
+            if (!CanSyncSaves || string.IsNullOrEmpty(roundId))
+                return;
+            try
+            {
+                await _client.DeleteAsync(RoundPath(roundId) + "/device", cancellationToken);
+            }
+            catch (ApiException e) when (e.Code == ApiErrorCodes.RoundNotFound)
+            {
+                // Gone already (expired): nothing left to list.
+            }
+        }
+
+        /// <summary><c>GET /v2/game/players/{player_id}/rounds</c>: the saves, most recently saved first.</summary>
+        /// <exception cref="ApiException">The request failed.</exception>
+        /// <exception cref="FormatException">The reply is not the expected JSON.</exception>
+        public async Task<IReadOnlyList<string>> LoadSavesAsync(CancellationToken cancellationToken = default)
+        {
+            if (!CanSyncSaves)
+                return Array.Empty<string>();
+            var path = Prefix + "/game/players/" + Uri.EscapeDataString(_playerId) + "/rounds?limit="
+                + BoardProgressStore.MaxSaves;
+            var list = await _client.GetAsync<GameSavedRoundListDto>(path, cancellationToken);
+            return (list?.items ?? Array.Empty<GameSavedRoundDto>())
+                .Where(item => item != null && !string.IsNullOrEmpty(item.progress))
+                .Select(item => item.progress)
+                .ToList();
         }
 
         // ---------- learned questions ----------

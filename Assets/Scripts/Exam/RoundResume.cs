@@ -24,6 +24,26 @@ namespace ExamCards.Exam
     }
 
     /// <summary>
+    /// A question service that keeps the device's board saves on the server too, under the player, so a reinstalled
+    /// game (same player id) finds its boards again. The saves are the <see cref="BoardProgress"/> JSON the device
+    /// writes; the server stores them as they come.
+    /// </summary>
+    public interface IRoundSaveSync
+    {
+        /// <summary>True if there is a player to keep saves for; without one the other members do nothing.</summary>
+        bool CanSyncSaves { get; }
+
+        /// <summary>Keeps <paramref name="progressJson"/> as the round's save, replacing the last one.</summary>
+        Task SaveAsync(string roundId, string progressJson, CancellationToken cancellationToken = default);
+
+        /// <summary>Drops the round's save (a finished or deleted game); the round itself stays.</summary>
+        Task ForgetAsync(string roundId, CancellationToken cancellationToken = default);
+
+        /// <summary>The player's saves, most recently saved first (none without a player).</summary>
+        Task<IReadOnlyList<string>> LoadSavesAsync(CancellationToken cancellationToken = default);
+    }
+
+    /// <summary>
     /// A round read back. <see cref="IExamRound.Questions"/> are all the questions it has, in the order they were
     /// added, and its charges are the ones left. Only answered questions come with a review, so still no key of an
     /// open question; a multi-select question picked but not scored comes with its partial review in

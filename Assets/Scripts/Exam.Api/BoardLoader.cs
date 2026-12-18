@@ -56,6 +56,9 @@ namespace ExamCards.Exam.Api
         // The saved board was gone or unreadable and its replacement hasn't shown yet.
         bool _expired;
 
+        // The server's saves were taken in (`RestoreAsync`).
+        bool _restored;
+
         public BoardLoader(BoardProgressStore store)
         {
             _store = store ?? throw new ArgumentNullException(nameof(store));
@@ -91,6 +94,29 @@ namespace ExamCards.Exam.Api
             _expired = false;
         }
 
+        /// <summary>
+        /// Takes in the player's saves the server keeps (<see cref="IRoundSaveSync"/>), once per loader, so a
+        /// reinstalled game lists and resumes its boards. A failure only logs: the device's own saves still work.
+        /// </summary>
+        /// <returns>How many saves were written into the store.</returns>
+        public async Task<int> RestoreAsync(IQuestionService service, CancellationToken cancellationToken = default)
+        {
+            if (_restored || service is not IRoundSaveSync sync || !sync.CanSyncSaves)
+                return 0;
+            try
+            {
+                var saves = await sync.LoadSavesAsync(cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                _restored = true;
+                return _store.Merge(saves);
+            }
+            catch (Exception e) when (!(e is OperationCanceledException))
+            {
+                Debug.LogWarning($"Couldn't read the saved boards from the server: {e.Message}");
+                return 0;
+            }
+        }
+
         /// <summary>A save with something left to play: a board not done, or any freeflow game.</summary>
         public static bool IsResumable(BoardProgress saved) =>
             saved != null && (!saved.done || BoardRequest.TryParse(saved.request) is { IsFreeflow: true });
@@ -122,6 +148,7 @@ namespace ExamCards.Exam.Api
             if (request == null)
                 throw new ArgumentNullException(nameof(request));
 
+            await RestoreAsync(service, cancellationToken);
             var resumer = service as IRoundResumer;
             var chosenAnother = _newBoardServer != null && IsSameServer(_newBoardServer, resumer?.Server);
             var saved = resumer == null || chosenAnother ? null : PickSave();
@@ -190,7 +217,8 @@ namespace ExamCards.Exam.Api
             return new BoardLoad(run, request, null, _expired);
         }
 
-        static bool IsSameServer(string a, string b) =>
+        /// <summary>True when both addresses name the same server.</summary>
+        public static bool IsSameServer(string a, string b) =>
             string.Equals(ApiEndpointStore.Normalize(a) ?? string.Empty, ApiEndpointStore.Normalize(b) ?? string.Empty,
                 StringComparison.OrdinalIgnoreCase);
     }

@@ -80,6 +80,11 @@ namespace ExamCards.UI
         /// <summary>Resumes the saved board or loads a new one.</summary>
         BoardLoader _loader;
 
+        /// <summary>Keeps the saves on the server for a reinstall; made for the question service it sends to.</summary>
+        SaveUploader _uploader;
+
+        IQuestionService _uploaderService;
+
         // The crates to save: the loaded run's, or a resumed save's, which also names those the server left out.
         string[] _savedIds;
 
@@ -322,7 +327,7 @@ namespace ExamCards.UI
             _clock.Stop(ClockNow());
             RenderTimer();
             _boardFinished = true;
-            _progressStore?.Delete(_run.RoundId);
+            DeleteSave(_run.RoundId, _runServer);
             var answered = _run.AnsweredCount;
             _resultsTitle.text = "Game Over";
             _resultsScore.text = answered == 0
@@ -355,6 +360,34 @@ namespace ExamCards.UI
         // ---------- saving ----------
 
         /// <summary>
+        /// The uploader for the current question service, when it keeps saves (<see cref="IRoundSaveSync"/>); null
+        /// otherwise. A changed service (another server) gets a new one.
+        /// </summary>
+        SaveUploader Uploader()
+        {
+            if (_questionService is not IRoundSaveSync sync || !sync.CanSyncSaves)
+                return null;
+            if (_uploader == null || !ReferenceEquals(_uploaderService, _questionService))
+            {
+                _uploader = new SaveUploader(sync);
+                _uploaderService = _questionService;
+            }
+            return _uploader;
+        }
+
+        /// <summary>True when the round was made on the server the question service talks to now.</summary>
+        bool OnCurrentServer(string server) =>
+            BoardLoader.IsSameServer(server, (_questionService as IRoundResumer)?.Server);
+
+        /// <summary>Drops a save on the device and, when it is this server's, its copy there.</summary>
+        void DeleteSave(string roundId, string server)
+        {
+            _progressStore?.Delete(roundId);
+            if (OnCurrentServer(server))
+                Uploader()?.Forget(roundId);
+        }
+
+        /// <summary>
         /// Remembers the board on screen. Does nothing while none is loaded, so a save still waiting to be resumed
         /// is never overwritten.
         /// </summary>
@@ -365,10 +398,10 @@ namespace ExamCards.UI
             // A finished board or an ended freeflow game isn't resumed, so it leaves the Quests list.
             if (_boardFinished)
             {
-                _progressStore.Delete(_run.RoundId);
+                DeleteSave(_run.RoundId, _runServer);
                 return;
             }
-            _progressStore.Save(new BoardProgress
+            var progress = new BoardProgress
             {
                 roundId = _run.RoundId,
                 server = _runServer,
@@ -381,7 +414,11 @@ namespace ExamCards.UI
                 done = _run.IsSettled,
                 openQuestionId = (_view == ScreenView.Question ? _session?.Current.Id : _questionToReopen)
                     ?? string.Empty,
-            });
+            };
+            _progressStore.Save(progress);
+            // The server's copy is what a reinstalled game resumes from.
+            if (OnCurrentServer(_runServer))
+                Uploader()?.Save(progress);
         }
 
         // Android may kill a backgrounded app without calling anything else, so leaving it is the time to save.
@@ -824,7 +861,7 @@ namespace ExamCards.UI
             // Deleting the game on screen would only be written again by the next save, so it ends here too.
             if (_run != null && _run.RoundId == roundId)
                 return;
-            _progressStore?.Delete(roundId);
+            DeleteSave(roundId, _progressStore?.Load(roundId)?.server);
             _quests.Refresh(QuestEntries());
             // The list shrank, so a map hiding its capabilities for that game may show them now.
             if (_view == ScreenView.CapabilityMap)

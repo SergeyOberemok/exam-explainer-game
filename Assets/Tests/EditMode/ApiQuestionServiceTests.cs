@@ -15,6 +15,8 @@ namespace ExamCards.Exam.Tests
         // The fake transport completes immediately, so these never block.
         static T Run<T>(Task<T> task) => task.GetAwaiter().GetResult();
 
+        static void Run(Task task) => task.GetAwaiter().GetResult();
+
         /// <summary>
         /// A round request as JsonUtility writes it: every filter, empty for "any", the exam (empty for both) and the
         /// most answers the game lays out, and the board's size (the count unless given; 0 for a round of no board).
@@ -162,6 +164,47 @@ namespace ExamCards.Exam.Tests
             Assert.AreEqual($"http://api.test/v2/game/players/{Player}/learned/reset", transport.Requests[1].Url);
             Assert.AreEqual("{\"kind\":\"developer\"}", transport.Requests[1].Body);
             Assert.AreEqual(0, after.Developer);
+        }
+
+        [Test]
+        public void BoardSaves_ArePutListedAndDropped_UnderThePlayer()
+        {
+            var transport = new FakeTransport()
+                .Reply(200, "{\"round_id\":\"r1\",\"saved_at\":\"2026-12-18T10:00:00.000Z\"}")
+                .Reply(200, "{\"items\":[{\"round_id\":\"r1\",\"saved_at\":\"x\",\"progress\":\"{\\\"roundId\\\":\\\"r1\\\"}\"},"
+                    + "{\"round_id\":\"r2\",\"saved_at\":\"x\",\"progress\":\"\"}]}")
+                .Reply(204, "")
+                .Reply(404, "{\"detail\":\"gone\",\"code\":\"round_not_found\"}");
+            var service = MakeService(transport, playerId: Player);
+
+            Run(service.SaveAsync("r1", "{\"roundId\":\"r1\"}"));
+            var saves = Run(service.LoadSavesAsync());
+            Run(service.ForgetAsync("r1"));
+            // A round the server no longer has has nothing to drop.
+            Run(service.ForgetAsync("r2"));
+
+            Assert.AreEqual(("PUT", "http://api.test/v2/game/rounds/r1/device"),
+                (transport.Requests[0].Method, transport.Requests[0].Url));
+            Assert.AreEqual("{\"progress\":\"{\\\"roundId\\\":\\\"r1\\\"}\"}", transport.Requests[0].Body);
+            Assert.AreEqual($"http://api.test/v2/game/players/{Player}/rounds?limit={BoardProgressStore.MaxSaves}",
+                transport.Requests[1].Url);
+            CollectionAssert.AreEqual(new[] { "{\"roundId\":\"r1\"}" }, saves);
+            Assert.AreEqual(("DELETE", "http://api.test/v2/game/rounds/r1/device"),
+                (transport.Requests[2].Method, transport.Requests[2].Url));
+            Assert.AreEqual(4, transport.Requests.Count);
+        }
+
+        [Test]
+        public void BoardSaves_WithoutAPlayer_SendNothing()
+        {
+            var transport = new FakeTransport();
+            var service = MakeService(transport);
+
+            Assert.IsFalse(service.CanSyncSaves);
+            Run(service.SaveAsync("r1", "{}"));
+            Run(service.ForgetAsync("r1"));
+            Assert.IsEmpty(Run(service.LoadSavesAsync()));
+            Assert.IsEmpty(transport.Requests);
         }
 
         [Test]

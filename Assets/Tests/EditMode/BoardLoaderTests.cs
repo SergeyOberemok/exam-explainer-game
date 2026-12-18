@@ -76,7 +76,7 @@ namespace ExamCards.Exam.Tests
                 _inner.FetchMoreAsync(cancellationToken);
         }
 
-        sealed class Server : IQuestionService, IRoundResumer
+        class Server : IQuestionService, IRoundResumer
         {
             readonly string _address;
 
@@ -118,6 +118,33 @@ namespace ExamCards.Exam.Tests
             public Task<BoardOptions> GetBoardOptionsAsync(ExamKind kind, bool newOnly = false,
                 CancellationToken cancellationToken = default) =>
                 throw new NotSupportedException();
+        }
+
+        /// <summary>A server that also keeps the player's saves (<see cref="IRoundSaveSync"/>).</summary>
+        sealed class SyncServer : Server, IRoundSaveSync
+        {
+            public SyncServer(string address) : base(address)
+            {
+            }
+
+            public List<string> Saves = new List<string>();
+            public Exception LoadError;
+            public int Loads;
+
+            public bool CanSyncSaves => true;
+
+            public Task SaveAsync(string roundId, string progressJson, CancellationToken cancellationToken = default) =>
+                Task.CompletedTask;
+
+            public Task ForgetAsync(string roundId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+            public Task<IReadOnlyList<string>> LoadSavesAsync(CancellationToken cancellationToken = default)
+            {
+                Loads++;
+                return LoadError != null
+                    ? Task.FromException<IReadOnlyList<string>>(LoadError)
+                    : Task.FromResult<IReadOnlyList<string>>(Saves);
+            }
         }
 
         static KeyedQuestion[] Keyed(int count) =>
@@ -441,6 +468,61 @@ namespace ExamCards.Exam.Tests
 
             Assert.AreEqual(SavedRound, load.Run.RoundId);
             Assert.IsEmpty(home.Started);
+        }
+    
+        static string ServerSave(KeyedQuestion[] keyed, string savedAt) => BoardProgressStore.ToJson(new BoardProgress
+        {
+            roundId = SavedRound,
+            server = ServerA,
+            request = SavedRequest.Serialize(),
+            questionIds = keyed.Select(k => k.Question.Id).ToArray(),
+            savedAtUtc = savedAt,
+        });
+
+        [Test]
+        public void AfterAReinstall_TheServersSaveIsTakenIn_AndResumed()
+        {
+            var keyed = Keyed(2);
+            var server = new SyncServer(ServerA) { Held = keyed };
+            server.Saves.Add(ServerSave(keyed, "2026-12-18T10:00:00.0000000Z"));
+            server.Saves.Add("not json");
+
+            var load = Load(server);
+
+            Assert.AreEqual(SavedRound, load.Run.RoundId);
+            Assert.AreEqual(SavedRound, _store.Load().roundId);
+            Assert.AreEqual("2026-12-18T10:00:00.0000000Z", _store.Load().savedAtUtc);
+            Assert.IsEmpty(server.Started);
+        }
+
+        [Test]
+        public void ANewerSaveOnTheDevice_IsKept_AndTheServerIsAskedOnce()
+        {
+            var keyed = Save();
+            var local = _store.Load().savedAtUtc;
+            var server = new SyncServer(ServerA) { Held = keyed };
+            server.Saves.Add(ServerSave(keyed, "2000-01-01T00:00:00.0000000Z"));
+
+            Load(server);
+            _loader.ChooseNewBoard(ServerA);
+            Load(server);
+
+            Assert.AreEqual(local, _store.Load(SavedRound).savedAtUtc);
+            Assert.AreEqual(1, server.Loads);
+        }
+
+        [Test]
+        public void TheServersSavesUnreadable_OnlyWarns_AndAskedAgainNextTime()
+        {
+            var server = new SyncServer(ServerA) { LoadError = new InvalidOperationException("offline") };
+            LogAssert.Expect(LogType.Warning, new Regex("from the server"));
+
+            var load = Load(server);
+
+            Assert.AreEqual("new-round", load.Run.RoundId);
+            server.LoadError = null;
+            Run(_loader.RestoreAsync(server));
+            Assert.AreEqual(2, server.Loads);
         }
     }
 }

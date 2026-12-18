@@ -35,6 +35,23 @@ namespace ExamCards.Exam.Api
             where TResponse : class =>
             SendAsync<TResponse>("POST", path, JsonUtility.ToJson(body), idempotent, cancellationToken);
 
+        /// <summary>A PUT, which replaces what is there, so a transient failure is retried once.</summary>
+        /// <exception cref="ApiException">No response, or a non-2xx status.</exception>
+        /// <exception cref="FormatException">The reply is not the expected JSON.</exception>
+        public Task<TResponse> PutAsync<TResponse>(string path, object body, CancellationToken cancellationToken)
+            where TResponse : class =>
+            SendAsync<TResponse>("PUT", path, JsonUtility.ToJson(body), true, cancellationToken);
+
+        /// <summary>A DELETE answered with no content; retried once on a transient failure.</summary>
+        /// <exception cref="ApiException">No response, or a non-2xx status.</exception>
+        public Task DeleteAsync(string path, CancellationToken cancellationToken) =>
+            SendAsync<NoContent>("DELETE", path, null, true, cancellationToken);
+
+        /// <summary>The response type of a request whose reply has no body: nothing is parsed.</summary>
+        sealed class NoContent
+        {
+        }
+
         /// <param name="pathAndQuery">The path with its query string, already escaped.</param>
         /// <param name="retry">False to fail on the first transient failure instead of trying once more.</param>
         /// <exception cref="ApiException">No response, or a non-2xx status.</exception>
@@ -77,6 +94,9 @@ namespace ExamCards.Exam.Api
                 var (detail, code) = ErrorOf(response.Body);
                 throw new ApiException(method, url, response.StatusCode, detail, code);
             }
+
+            if (typeof(TResponse) == typeof(NoContent))
+                return null;
 
             TResponse parsed;
             try
