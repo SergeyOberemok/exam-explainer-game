@@ -267,6 +267,19 @@ namespace ExamCards.UI
             title.AddToClassList("crate__title");
             body.Add(title);
 
+            // The question's shapes (near twin, version trap…), one small icon each; the legend names them.
+            if (question.Patterns.Count > 0)
+            {
+                var patterns = Element("crate__patterns");
+                foreach (var pattern in question.Patterns)
+                {
+                    var glyph = Element("crate__pattern");
+                    EntityIcons.Show(glyph, pattern.Icon);
+                    patterns.Add(glyph);
+                }
+                body.Add(patterns);
+            }
+
             var bar = Element("crate__bar");
             var filled = BoardPalette.DifficultyBars(question);
             if (filled > 0) bar.AddToClassList("crate__bar--d" + filled);

@@ -8,13 +8,14 @@ using UnityEngine.UIElements;
 namespace ExamCards.UI
 {
     /// <summary>
-    /// The legend modal: what the board's crate colours and corners stand for, a colour per problem and a corner per
-    /// exam domain, each with its crates answered correctly, answered and in total. It only informs; nothing in it chooses a board.
+    /// The legend modal: what the board's crate colours, corners and small icons stand for, a colour per problem, a
+    /// corner per exam domain and an icon per question shape, each with its crates answered correctly, answered and
+    /// in total. It only informs; nothing in it chooses a board.
     /// </summary>
     sealed class LegendView : IDisposable
     {
         const string HiddenClass = "map--hidden";
-        const string BoardCaption = "A crate's colour is its question's problem; its corner is the exam domain. Counts are correct / answered / total.";
+        const string BoardCaption = "A crate's colour is its question's problem; its corner is the exam domain; its small icons are the question's shapes. Counts are correct / answered / total.";
         const string NoBoardCaption = "There is no board yet.";
 
         readonly VisualElement _overlay;
@@ -82,6 +83,14 @@ namespace ExamCards.UI
             foreach (var group in domains)
                 _list.Add(DomainItem(group.Key, DomainName(questions[group.First()].Section), Counts(run, group)));
 
+            // The question shapes the crates' small icons stand for, the most common first.
+            foreach (var (pattern, _) in PatternRef.CountOn(crates.Select(i => questions[i])).OrderByDescending(c => c.Count))
+            {
+                var key = pattern.Key;
+                var with = crates.Where(i => questions[i].Patterns.Any(p => p.Key == key));
+                _list.Add(PatternItem(pattern, Counts(run, with)));
+            }
+
             var secrets = crates.Where(run.IsSecret).ToList();
             if (secrets.Count > 0)
                 _list.Add(SecretItem(Counts(run, secrets)));
@@ -108,6 +117,17 @@ namespace ExamCards.UI
         {
             var swatch = Element("legend__swatch", "legend__swatch--secret");
             return Item(swatch, "Secret skill: answer right to earn a Reveal [H]", counts);
+        }
+
+        /// <summary>A question shape: its icon (the one on the crates), title and what it means.</summary>
+        static VisualElement PatternItem(PatternRef pattern, string counts)
+        {
+            var swatch = Element("legend__swatch", "legend__swatch--pattern");
+            var icon = Element("legend__pattern-icon");
+            EntityIcons.Show(icon, pattern.Icon);
+            swatch.Add(icon);
+            var text = string.IsNullOrEmpty(pattern.Summary) ? pattern.Title : $"{pattern.Title}: {pattern.Summary}";
+            return Item(swatch, text, counts);
         }
 
         static VisualElement ProblemItem(ProblemRef problem, string counts)

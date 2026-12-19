@@ -321,6 +321,7 @@ namespace ExamCards.Exam
             public string Fail = "The sample service stumbles, and the team digs in again.";
             public ProblemRef[] Problems = Array.Empty<ProblemRef>();
             public string[] Tags = Array.Empty<string>();
+            public PatternRef[] Patterns = Array.Empty<PatternRef>();
 
             /// <summary>Every keyword (part of the key), and the ones that may show before the question is scored.</summary>
             public string[] Highlights = Array.Empty<string>();
@@ -333,6 +334,22 @@ namespace ExamCards.Exam
 
         public static readonly ProblemRef DataProblem =
             new ProblemRef { Key = "sample-slow-or-lost-data", Title = "Data that is slow or goes missing", Order = 1 };
+
+        /// <summary>The sample question shapes, as the backend's pattern catalog describes them.</summary>
+        static PatternRef Pattern(string key, string title, string summary) =>
+            new PatternRef { Key = key, Title = title, Icon = "pattern-" + key, Summary = summary };
+
+        static readonly PatternRef NearTwin = Pattern("near-twin", "Near twin",
+            "A wrong answer nearly copies a right one; one clause decides.");
+        static readonly PatternRef PartialFix = Pattern("partial", "Partial fix",
+            "A tempting answer makes the symptom go away but loses a guarantee.");
+        static readonly PatternRef ReadTheTrace = Pattern("read-the-trace", "Read the trace",
+            "The evidence in the question rules out a tempting answer; read it closely.");
+        static readonly PatternRef VersionTrap = Pattern("version-trap", "Version trap",
+            "A wrong answer was true on an older model or API, not on the one named.");
+        static readonly PatternRef RealNameMisused = Pattern("real-name-misused", "Real name, wrong role",
+            "A wrong answer uses a real API or Claude Code name where it doesn't belong.");
+        static readonly PatternRef Evident = Pattern("evident", "Evident", "Some answers are bad practice on their face.");
 
         static KeyedQuestion Make(Sample sample) => new KeyedQuestion
         {
@@ -359,6 +376,7 @@ namespace ExamCards.Exam
                 Flow = sample.Flow,
                 Problems = sample.Problems,
                 Tags = sample.Tags,
+                Patterns = sample.Patterns,
             },
             Review = new AnswerReview
             {
@@ -400,6 +418,7 @@ namespace ExamCards.Exam
                     Highlights = new[] { "session token", "logging in again", "authentication failure", "401" },
                     ContextHighlights = new[] { "session token", "logging in again" },
                     Tags = new[] { "web", "sample/http" },
+                    Patterns = new[] { NearTwin, PartialFix },
                     Section = "Sample: Web Fundamentals",
                     Objectives = new[] { "sample-http-status" },
                     Difficulty = 1,
@@ -574,6 +593,7 @@ namespace ExamCards.Exam
                 {
                     Id = "q3",
                     Tags = new[] { "git" },
+                    Patterns = new[] { ReadTheTrace },
                     Section = "Sample: Version Control",
                     Objectives = new[] { "sample-git-history" },
                     Difficulty = 2,
@@ -808,6 +828,7 @@ namespace ExamCards.Exam
             {
                 Id = "q6",
                 Tags = new[] { "sample/secrets" },
+                Patterns = new[] { VersionTrap, RealNameMisused, Evident },
                 Section = "Sample: Delivery",
                 Objectives = new[] { "sample-secrets" },
                 Difficulty = 2,
@@ -891,6 +912,7 @@ namespace ExamCards.Exam
                 Id = "q4",
                 Problems = new[] { WrongAnswerProblem },
                 Tags = new[] { "web", "sample/security" },
+                Patterns = new[] { PartialFix },
                 Section = "Sample: Web Fundamentals",
                 Objectives = new[] { "sample-browser-security", "sample-http-status" },
                 Difficulty = 2,

@@ -152,7 +152,9 @@ namespace ExamCards.Exam.Api
                 Actions = ToActions(card.actions, refs),
                 Flow = ToFlow(card.map, refs),
                 Problems = ToProblems(card.problems),
-                Tags = ToTags(card.tags),
+                Tags = ToTags(card.tags).Where(tag => !tag.StartsWith(PatternRef.TagPrefix, StringComparison.Ordinal))
+                    .ToArray(),
+                Patterns = ToPatterns(card.patterns, card.tags),
             };
             QuestionValidator.ValidateQuestion(question);
             return question;
@@ -176,6 +178,44 @@ namespace ExamCards.Exam.Api
                 })
                 .Where(problem => problem.Key != null && problem.Title.Length > 0 && keys.Add(problem.Key))
                 .ToArray();
+        }
+
+        /// <summary>
+        /// The card's patterns, leniently: one without a kebab-case key, or repeating one, is dropped; a missing title
+        /// is made from the key and a bad icon key is null. A card without <c>patterns</c> (a backend from before
+        /// they had their own field) gets them from its <c>pattern/*</c> tags, with titles from their keys.
+        /// </summary>
+        static IReadOnlyList<PatternRef> ToPatterns(GamePatternDto[] dtos, string[] tags)
+        {
+            var given = (dtos ?? Array.Empty<GamePatternDto>()).Where(dto => dto != null).ToArray();
+            if (given.Length == 0)
+                given = ToTags(tags)
+                    .Where(tag => tag.StartsWith(PatternRef.TagPrefix, StringComparison.Ordinal))
+                    .Select(tag => new GamePatternDto { key = tag.Substring(PatternRef.TagPrefix.Length) })
+                    .ToArray();
+
+            var keys = new HashSet<string>();
+            var patterns = new List<PatternRef>();
+            foreach (var dto in given)
+            {
+                var key = dto.key?.Trim() ?? string.Empty;
+                if (key.StartsWith(PatternRef.TagPrefix, StringComparison.Ordinal))
+                    key = key.Substring(PatternRef.TagPrefix.Length);
+                key = CleanTag(key);
+                if (key == null || !keys.Add(key))
+                    continue;
+                var title = dto.title?.Trim();
+                patterns.Add(new PatternRef
+                {
+                    Key = key,
+                    Title = string.IsNullOrEmpty(title) ? PatternRef.TitleFromKey(key) : title,
+                    Icon = EntityIconResolver.CleanKey(dto.icon),
+                    Summary = dto.summary?.Trim() ?? string.Empty,
+                });
+                if (patterns.Count == PatternRef.MaxShown)
+                    break;
+            }
+            return patterns;
         }
 
         /// <summary>Tags as the vault writes them: kebab-case words, nested with '/'. Anything else is dropped.</summary>
@@ -239,7 +279,8 @@ namespace ExamCards.Exam.Api
             {
                 var key = CleanTag(tag.key);
                 if (key != null && tag.count > 0)
-                    options.Add(new BoardOption(BoardFilter.Tag, key, key, tag.count));
+                    options.Add(new BoardOption(BoardFilter.Tag, key,
+                        string.IsNullOrWhiteSpace(tag.title) ? key : tag.title.Trim(), tag.count));
             }
             return new BoardOptions(options, TotalOf(story), unavailable);
         }

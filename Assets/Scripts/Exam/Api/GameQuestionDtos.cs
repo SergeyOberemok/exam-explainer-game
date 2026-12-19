@@ -194,8 +194,21 @@ namespace ExamCards.Exam.Api
         /// <summary>The problems listing the question, in the vault's order; empty when none does.</summary>
         public GameProblemRefDto[] problems;
 
-        /// <summary>The question's vault tags.</summary>
+        /// <summary>The question's vault tags (an older backend also sent its <c>pattern/*</c> tags here).</summary>
         public string[] tags;
+
+        /// <summary>The question's shape patterns, in display order; empty (or missing) from an older backend.</summary>
+        public GamePatternDto[] patterns;
+    }
+
+    /// <summary>A question-shape pattern on a card: key, title, icon key and a generic summary.</summary>
+    [Serializable]
+    public sealed class GamePatternDto
+    {
+        public string key;
+        public string title;
+        public string icon;
+        public string summary;
     }
 
     /// <summary>A problem as a card names it: key, title, its place in the vault's list and its crate colour.</summary>
@@ -307,6 +320,10 @@ namespace ExamCards.Exam.Api
     {
         public string key;
         public int count;
+
+        /// <summary>A <c>pattern/*</c> tag's title and icon key; empty for other tags and from an older backend.</summary>
+        public string title;
+        public string icon;
     }
 
     [Serializable]

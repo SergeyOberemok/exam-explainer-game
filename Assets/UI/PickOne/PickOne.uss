@@ -32,6 +32,9 @@
     --white: #ffffff;
     /* The Reveal power-up and secret crates: a violet no other state uses. */
     --reveal: #6a3fd1;
+    /* A question shape's chip (Near twin, Version trap…). */
+    --pattern: #e4dcff;
+    --pattern-ink: #2f1a6b;
     --reveal-ink: #ffffff;
     --reveal-tint: rgba(106, 63, 209, 0.12);
     --reveal-tint-strong: rgba(106, 63, 209, 0.3);
@@ -1243,8 +1246,28 @@
 .crate__bar--d2 > .crate__bar-seg--on { background-color: var(--gold); }
 .crate__bar--d3 > .crate__bar-seg--on { background-color: var(--brand); }
 
+/* The question's shapes: one small icon each, between the title and the difficulty bar. */
+.crate__patterns {
+    flex-direction: row;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-bottom: 2px;
+}
+
+.crate__pattern {
+    width: 10px;
+    height: 10px;
+    margin: 0 1px;
+    -unity-background-image-tint-color: var(--ink);
+}
+
 .board__grid--compact .crate__title {
     display: none;
+}
+
+.board__grid--compact .crate__pattern {
+    width: 8px;
+    height: 8px;
 }
 
 .board__grid--compact .crate__body {
@@ -1283,6 +1306,12 @@
     height: 9px;
 }
 
+.board__grid--large .crate__pattern {
+    width: 14px;
+    height: 14px;
+    margin: 0 2px;
+}
+
 .board__grid--large .crate__corner {
     width: 24px;
     height: 24px;
@@ -1291,6 +1320,7 @@
 .board__grid--tiny .crate__icon,
 .board__grid--tiny .crate__title,
 .board__grid--tiny .crate__bar,
+.board__grid--tiny .crate__patterns,
 .board__grid--tiny .crate__picks {
     display: none;
 }
@@ -1364,6 +1394,18 @@
 .legend__swatch--domain > .crate__corner {
     width: 16px;
     height: 16px;
+}
+
+.legend__swatch--pattern {
+    align-items: center;
+    justify-content: center;
+    background-color: var(--white);
+}
+
+.legend__pattern-icon {
+    width: 14px;
+    height: 14px;
+    -unity-background-image-tint-color: var(--ink);
 }
 
 .legend__swatch--secret {
@@ -2189,6 +2231,11 @@
 .entity--concept > .entity__icon { -unity-background-image-tint-color: var(--sand-ink); }
 .entity--action > .entity__name,
 .entity--concept > .entity__name { color: var(--sand-ink); }
+
+/* A question shape (near twin, version trap…) among the question's chips: lavender, apart from the cast's colours. */
+.entity--pattern { background-color: var(--pattern); }
+.entity--pattern > .entity__icon { -unity-background-image-tint-color: var(--pattern-ink); }
+.entity--pattern > .entity__name { color: var(--pattern-ink); }
 
 /* The one large icon of a question or an answer card: what it is about, always shown. */
 .hero-icon {

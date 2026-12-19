@@ -100,8 +100,17 @@ namespace ExamCards.Exam
         /// </summary>
         public IReadOnlyList<ProblemRef> Problems { get; set; } = Array.Empty<ProblemRef>();
 
-        /// <summary>The question's vault tags (kebab-case, nested with '/'); empty when it has none.</summary>
+        /// <summary>
+        /// The question's vault tags (kebab-case, nested with '/'); empty when it has none. Never a
+        /// <c>pattern/*</c> tag: those are <see cref="Patterns"/>.
+        /// </summary>
         public IReadOnlyList<string> Tags { get; set; } = Array.Empty<string>();
+
+        /// <summary>
+        /// The question's shape patterns, in the backend's display order (at most <see cref="PatternRef.MaxShown"/>);
+        /// empty when it has none. Shown before answering: they name the shape, never the fix.
+        /// </summary>
+        public IReadOnlyList<PatternRef> Patterns { get; set; } = Array.Empty<PatternRef>();
 
         /// <summary>The problem the question is grouped under: the first of <see cref="Problems"/>, or null.</summary>
         public ProblemRef MainProblem => Problems.Count > 0 ? Problems[0] : null;

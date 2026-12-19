@@ -245,6 +245,60 @@ namespace ExamCards.Exam.Tests
             CollectionAssert.AreEqual(new[] { "support", "domain/4" }, question.Tags);
         }
 
+        [Test]
+        public void Mapper_ReadsPatterns_Leniently()
+        {
+            var json = GameQuestionMapperTests.RoundJson.Replace(
+                "\"section\": \"Domain 5\",",
+                "\"section\": \"Domain 5\", \"tags\": [\"support\", \"pattern/evident\"], \"patterns\": ["
+                + "{\"key\": \"near-twin\", \"title\": \" Near twin \", \"icon\": \"pattern-near-twin\", \"summary\": \" One clause decides. \"},"
+                + " {\"key\": \"Bad Key\", \"title\": \"Bad\"}, {\"key\": \"near-twin\", \"title\": \"Again\"},"
+                + " {\"key\": \"pattern/new-shape\", \"icon\": \"Not A Key\"}, {\"key\": \"a\"}, {\"key\": \"b\"}, {\"key\": \"c\"}],");
+
+            var question = GameQuestionMapper.BuildQuestions(JsonUtility.FromJson<GameCardRoundDto>(json))[0];
+
+            CollectionAssert.AreEqual(new[] { "near-twin", "new-shape", "a", "b" }, question.Patterns.Select(p => p.Key),
+                "bad keys and repeats dropped, the prefix stripped, at most four");
+            Assert.AreEqual("Near twin", question.Patterns[0].Title);
+            Assert.AreEqual("pattern-near-twin", question.Patterns[0].Icon);
+            Assert.AreEqual("One clause decides.", question.Patterns[0].Summary);
+            Assert.AreEqual("New shape", question.Patterns[1].Title, "a missing title is made from the key");
+            Assert.IsNull(question.Patterns[1].Icon);
+            // The card's own list wins over its tags, and no pattern tag stays among the tags.
+            CollectionAssert.AreEqual(new[] { "support" }, question.Tags);
+        }
+
+        [Test]
+        public void Mapper_TakesPatternsFromTags_FromAnOlderBackend()
+        {
+            var json = GameQuestionMapperTests.RoundJson.Replace(
+                "\"section\": \"Domain 5\",",
+                "\"section\": \"Domain 5\", \"tags\": [\"support\", \"pattern/read-the-trace\", \"pattern/partial\"],");
+
+            var question = GameQuestionMapper.BuildQuestions(JsonUtility.FromJson<GameCardRoundDto>(json))[0];
+
+            CollectionAssert.AreEqual(new[] { "read-the-trace", "partial" }, question.Patterns.Select(p => p.Key));
+            CollectionAssert.AreEqual(new[] { "Read the trace", "Partial" }, question.Patterns.Select(p => p.Title));
+            CollectionAssert.AreEqual(new[] { "support" }, question.Tags);
+        }
+
+        [Test]
+        public void Patterns_CountOn_ListsEachOnceInFirstOrder()
+        {
+            PatternRef P(string key) => new PatternRef { Key = key, Title = key };
+            var questions = new[]
+            {
+                new Question { Patterns = new[] { P("near-twin"), P("evident") } },
+                new Question(),
+                new Question { Patterns = new[] { P("partial"), P("near-twin") } },
+            };
+
+            var counts = PatternRef.CountOn(questions);
+
+            CollectionAssert.AreEqual(new[] { "near-twin", "evident", "partial" }, counts.Select(c => c.Pattern.Key));
+            CollectionAssert.AreEqual(new[] { 2, 1, 1 }, counts.Select(c => c.Count));
+        }
+
         // ---------- mock ----------
 
         static T Run<T>(System.Threading.Tasks.Task<T> task) => task.GetAwaiter().GetResult();

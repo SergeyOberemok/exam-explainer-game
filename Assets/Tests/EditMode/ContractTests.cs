@@ -84,6 +84,27 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
+        public void Card_HasItsPatterns_FromEveryRoute()
+        {
+            foreach (var question in new[] { RoundQuestion(), AddedQuestion(), SearchedQuestion() })
+            {
+                CollectionAssert.AreEqual(new[] { "near-twin", "partial" }, question.Patterns.Select(p => p.Key));
+                Assert.AreEqual("Near twin", question.Patterns[0].Title);
+                Assert.AreEqual("pattern-near-twin", question.Patterns[0].Icon);
+                Assert.IsNotEmpty(question.Patterns[0].Summary);
+            }
+        }
+
+        [Test]
+        public void Tags_GivePatternTitles()
+        {
+            var options = GameQuestionMapper.ToBoardOptions(null, null, null, null, Parse<GameTagListDto>("v2_tags.json"));
+
+            var tag = options.For(BoardFilter.Tag).Single(o => o.Value == "pattern/near-twin");
+            Assert.AreEqual("Near twin", tag.Title);
+        }
+
+        [Test]
         public void ProblemRound_HoldsOnlyItsQuestions()
         {
             var question = GameQuestionMapper.BuildQuestions(Parse<GameCardRoundDto>("v2_round_problem.json")).Single();
@@ -114,7 +135,7 @@ namespace ExamCards.Exam.Tests
 
             // A problem without a playable question is not offered.
             Assert.AreEqual("API keys leak into requests", options.For(BoardFilter.Problem).Single().Title);
-            CollectionAssert.AreEquivalent(new[] { "domain-2", "tools-and-mcps" }, options.For(BoardFilter.Tag).Select(o => o.Value));
+            CollectionAssert.AreEquivalent(new[] { "domain-2", "pattern/near-twin", "pattern/partial", "tools-and-mcps" }, options.For(BoardFilter.Tag).Select(o => o.Value));
             Assert.IsTrue(options.For(BoardFilter.Chapter).All(o => o.Count > 0));
             Assert.IsTrue(options.For(BoardFilter.Objective).All(o => o.Count > 0 && o.Detail.Length > 0));
             // The story's total of playable questions, chapter or not.

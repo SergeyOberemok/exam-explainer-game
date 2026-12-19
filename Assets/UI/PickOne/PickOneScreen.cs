@@ -957,7 +957,8 @@ namespace ExamCards.UI
             // question's strip has the scene's members; a card shows everything its answer is made of, the
             // members only it names first.
             EntityIcons.Show(_questionIcon, question.Icon);
-            _questionEntities.Bind(question.SceneCast);
+            // The question's shapes lead its chips, in their own colour.
+            _questionEntities.Bind(question.SceneCast, question.Patterns);
 
             for (var i = 0; i < _cards.Count; i++)
             {
