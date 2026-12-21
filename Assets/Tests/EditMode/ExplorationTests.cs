@@ -26,25 +26,17 @@ namespace ExamCards.Exam.Tests
         // Every task here has completed by the time it is run, so this never blocks.
         static T Run<T>(Task<T> task) => task.GetAwaiter().GetResult();
 
-        /// <summary>A question whose correct answer is 1; answer 0 would partly work, the others fail.</summary>
+        /// <summary>A question whose correct answer is 1; the others fail.</summary>
         static KeyedQuestion Keyed()
         {
             var keyed = ExamSessionTests.MakeQuestion(1);
             keyed.Review.Resolution = new Resolution
             {
-                Rule = "The rule.",
                 Options = Enumerable.Range(0, keyed.Question.Answers.Count).Select(i => new AnswerOutcome
                 {
                     Index = i,
                     IsCorrect = i == 1,
-                    Impact = i == 1 ? AnswerImpact.Success : i == 0 ? AnswerImpact.Partial : AnswerImpact.Failure,
-                    Consequence = "Consequence " + i,
-                    Finding = "Finding " + i,
-                    NextMove = "Next " + i,
-                    Reason = "Reason " + i,
-                    Misconception = i == 1 ? string.Empty : "Misconception " + i,
-                    Gaps = new[] { "Gap " + i },
-                    SupportedRequirements = new[] { "Requirement " + i },
+                    Impact = i == 1 ? AnswerImpact.Success : AnswerImpact.Failure,
                 }).ToArray(),
             };
             return keyed;
@@ -77,7 +69,7 @@ namespace ExamCards.Exam.Tests
 
             Assert.IsTrue(session.IsRevealed);
             Assert.IsFalse(session.Try(1));
-            Assert.AreEqual("Reason 3", session.ShownOutcome(3).Reason);
+            Assert.IsNotNull(session.ShownOutcome(3), "every card's outcome shows once revealed");
         }
 
         [Test]
@@ -90,12 +82,8 @@ namespace ExamCards.Exam.Tests
             Assert.IsTrue(session.IsExploring);
             Assert.IsNull(session.ShownOutcome(1), "an untried card shows nothing");
             var tried = session.ShownOutcome(2);
-            Assert.AreEqual("Consequence 2", tried.Consequence);
-            Assert.AreEqual("Next 2", tried.NextMove);
-            Assert.IsEmpty(tried.Reason);
-            Assert.IsEmpty(tried.Misconception);
-            Assert.IsEmpty(tried.Gaps);
-            Assert.IsEmpty(tried.SupportedRequirements);
+            Assert.IsFalse(tried.IsCorrect);
+            Assert.AreEqual(AnswerImpact.Failure, tried.Impact);
         }
 
         [Test]
@@ -117,7 +105,7 @@ namespace ExamCards.Exam.Tests
             Assert.AreEqual(0, session.CorrectStreak);
             Assert.AreEqual(ExamSession.MaxLives - 1, session.Lives);
             Assert.AreEqual(CrateState.Wrong, run.StateOf(0));
-            Assert.AreEqual("Reason 3", session.ShownOutcome(3).Reason);
+            Assert.IsNotNull(session.ShownOutcome(3));
         }
 
         [Test]
@@ -157,21 +145,20 @@ namespace ExamCards.Exam.Tests
             Run(session.AnswerAsync(1));
 
             Assert.IsTrue(session.IsExploring);
-            var found = session.ShownOutcome(0);
-            Assert.IsEmpty(found.Consequence, "a correct card's story may name the other");
+            Assert.IsTrue(session.ShownOutcome(0).IsCorrect);
             Assert.IsTrue(session.Try(2));
             Assert.IsTrue(session.IsRevealed);
             Assert.IsFalse(session.IsCurrentCorrect);
         }
 
         [Test]
-        public void PartlyWorkingAnswer_IsItsOwnCrateState_AndCountsAsAnswered()
+        public void WrongAnswer_CountsAsAnswered()
         {
             var run = Board(BoardMode.Classic, Keyed());
 
             Run(run.Open(0).AnswerAsync(0));
 
-            Assert.AreEqual(CrateState.Partial, run.StateOf(0));
+            Assert.AreEqual(CrateState.Wrong, run.StateOf(0));
             Assert.AreEqual(1, run.AnsweredCount);
             Assert.AreEqual(0, run.Score);
             Assert.IsTrue(run.IsDone);

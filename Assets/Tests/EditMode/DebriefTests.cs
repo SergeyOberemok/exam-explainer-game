@@ -3,71 +3,26 @@ using NUnit.Framework;
 
 namespace ExamCards.Exam.Tests
 {
-    /// <summary>The domain helpers behind the debrief and the cards: requirements met, card cast and chip texts.</summary>
+    /// <summary>The domain helpers behind the debrief and the cards: outcomes by answer, card cast and chip texts.</summary>
     public class DebriefTests
     {
-        static Resolution MakeResolution() => new Resolution
+        [Test]
+        public void ForAnswer_FindsTheOutcomeByIndex_AndIsNullWithoutOne()
         {
-            AnswerRequirements = new[] { "Gets the full history", "Targets the right session", "Passes the ID explicitly" },
-            Options = new[]
+            var resolution = new Resolution
             {
-                new AnswerOutcome { Index = 0, IsCorrect = false },
-                new AnswerOutcome
+                Options = new[]
                 {
-                    Index = 1,
-                    IsCorrect = false,
-                    // Text with stray whitespace still matches; one that isn't a requirement is ignored.
-                    SupportedRequirements = new[] { "  Gets the full history ", "Passes the ID explicitly", "Something else" },
+                    new AnswerOutcome { Index = 1, IsCorrect = true, Impact = AnswerImpact.Success },
+                    new AnswerOutcome { Index = 0 },
                 },
-                new AnswerOutcome
-                {
-                    Index = 2,
-                    IsCorrect = true,
-                    SupportedRequirements = new[] { "Gets the full history", "Targets the right session", "Passes the ID explicitly" },
-                },
-            },
-        };
-
-        [Test]
-        public void RequirementsMetBy_MatchesTrimmedText_AndIgnoresUnknownOnes()
-        {
-            var resolution = MakeResolution();
-
-            CollectionAssert.AreEqual(new[] { true, false, true }, resolution.RequirementsMetBy(1));
-            Assert.AreEqual(2, resolution.MetCount(1));
-            Assert.AreEqual(3, resolution.MetCount(2));
-            CollectionAssert.AreEqual(new[] { false, false, false }, resolution.RequirementsMetBy(0));
-        }
-
-        [Test]
-        public void RequirementsMetBy_IsEmptyForAnAnswerWithoutAnEvaluation()
-        {
-            Assert.IsEmpty(MakeResolution().RequirementsMetBy(3));
-            Assert.AreEqual(0, MakeResolution().MetCount(3));
-            Assert.IsEmpty(Resolution.Empty.RequirementsMetBy(0));
-        }
-
-        [Test]
-        public void RequirementsMetBy_CaseMatters()
-        {
-            var resolution = MakeResolution();
-            resolution.Options[0].SupportedRequirements = new[] { "gets the full history" };
-
-            Assert.AreEqual(0, resolution.MetCount(0));
-        }
-
-        [Test]
-        public void HasRequirementMatches_IsFalseWithoutAnySupportedRequirement()
-        {
-            Assert.IsTrue(MakeResolution().HasRequirementMatches);
-
-            var stored = new Resolution
-            {
-                AnswerRequirements = new[] { "Gets the full history" },
-                Options = new[] { new AnswerOutcome { Index = 0, IsCorrect = true } },
             };
-            Assert.IsFalse(stored.HasRequirementMatches);
-            Assert.IsFalse(Resolution.Empty.HasRequirementMatches);
+
+            Assert.AreEqual(AnswerImpact.Success, resolution.ForAnswer(1).Impact);
+            Assert.AreEqual(AnswerImpact.Failure, resolution.ForAnswer(0).Impact);
+            Assert.IsNull(resolution.ForAnswer(2));
+            Assert.IsNull(Resolution.Empty.ForAnswer(0));
+            Assert.IsTrue(Resolution.Empty.IsEmpty);
         }
 
         static CastMember Member(string reference, bool scene) => new CastMember { Ref = reference, Name = reference, InScene = scene };
@@ -112,27 +67,6 @@ namespace ExamCards.Exam.Tests
             CollectionAssert.AreEqual(new[] { "e7", "e1" },
                 question.CastFor(new[] { "e7", "ghost", "e1", "e7", null }).Select(m => m.Ref));
             Assert.IsNull(question.FindCast("ghost"));
-        }
-
-        [Test]
-        public void MisconceptionFor_FollowsTheAnswer_AndIsEmptyForTheCorrectOne()
-        {
-            var review = new AnswerReview
-            {
-                CorrectIndex = 1,
-                Resolution = new Resolution
-                {
-                    Options = new[]
-                    {
-                        new AnswerOutcome { Index = 0, Misconception = "Believes X." },
-                        new AnswerOutcome { Index = 1, IsCorrect = true, Misconception = "Never shown." },
-                    },
-                },
-            };
-
-            Assert.AreEqual("Believes X.", review.MisconceptionFor(0));
-            Assert.IsEmpty(review.MisconceptionFor(1));
-            Assert.IsEmpty(review.MisconceptionFor(2));
         }
 
         [TestCase(0, "")]

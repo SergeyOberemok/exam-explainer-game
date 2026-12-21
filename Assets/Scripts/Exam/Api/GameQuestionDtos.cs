@@ -159,9 +159,6 @@ namespace ExamCards.Exam.Api
         /// <summary>Learning-objective keys, the main one first; empty for an untagged question.</summary>
         public string[] objectives;
 
-        /// <summary>What a correct answer has to achieve; empty for an older document.</summary>
-        public string[] requirements;
-
         /// <summary>1 (easy) to 3 (hard); 0 for an untagged question.</summary>
         public int difficulty;
 
@@ -367,8 +364,8 @@ namespace ExamCards.Exam.Api
         public GameChapterDto[] chapters;
 
         /// <summary>
-        /// Every playable question the counts cover, with a chapter or without (a developer question has none);
-        /// -1 from an older backend that doesn't send it.
+        /// Every playable question the counts cover, with a chapter or without; -1 from an older backend that doesn't
+        /// send it.
         /// </summary>
         public int total = -1;
     }
@@ -612,46 +609,24 @@ namespace ExamCards.Exam.Api
         /// <summary>Every answer's outcome by index; empty from a backend that sends only <see cref="outcome"/>.</summary>
         public GameOutcomeDto[] outcomes;
 
-        /// <summary>The chapter's story line after this answer (its win or fail line); empty without one.</summary>
-        public string story_line;
-
         /// <summary>The line that finishes the briefing's analogy; empty without one and before the scoring pick.</summary>
         public string analogy;
 
         public GameReviewDto review;
-        public string rule;
-        public string[] answer_requirements;
-
-        /// <summary>The map continued with the correct mechanism (nodes and edges marked <c>added</c>).</summary>
-        public GameFlowDto resolution_flow;
     }
 
-    /// <summary>What one answer leads to. <c>verdict</c>: correct, incorrect; <c>impact</c>: success, partial, failure.</summary>
+    /// <summary>
+    /// What one answer leads to. <c>verdict</c>: correct, incorrect; <c>impact</c>: success, failure. The backend still
+    /// sends empty <c>consequence</c>, <c>misconception</c>, <c>reason</c>, <c>gaps</c>, <c>supported_requirements</c>,
+    /// <c>beats</c>, <c>finding</c> and <c>next_move</c> (its resolve and play-out steps are off since 2026-12-20);
+    /// the game doesn't read them.
+    /// </summary>
     [Serializable]
     public sealed class GameOutcomeDto
     {
         public int index;
         public string verdict;
         public string impact;
-        public string consequence;
-        public string misconception;
-        public string reason;
-        public string[] gaps;
-        public string[] supported_requirements;
-
-        /// <summary>The answer played out step by step; empty before the backend has done that for the question.</summary>
-        public GamePlayoutBeatDto[] beats;
-
-        public string finding;
-        public string next_move;
-    }
-
-    /// <summary>One step of an answer being tried; <c>kind</c> is action, effect or signal.</summary>
-    [Serializable]
-    public sealed class GamePlayoutBeatDto
-    {
-        public string kind;
-        public string text;
     }
 
     /// <summary>Feedback per answer and the explanation of an answered question.</summary>
@@ -692,20 +667,6 @@ namespace ExamCards.Exam.Api
         public string question_id;
         public int revealed_index = -1;
         public int reveal_remaining;
-    }
-
-    /// <summary>Response of <c>GET /v2/game/rounds/{round_id}/highlights/{question_id}</c>: the question's keywords.</summary>
-    [Serializable]
-    public sealed class GameHighlightsDto
-    {
-        public string question_id;
-        public string[] phrases = Array.Empty<string>();
-
-        /// <summary>
-        /// <c>context</c> or <c>full</c>. Empty by default, unlike the backend's model: a body without it must not read
-        /// as the whole key.
-        /// </summary>
-        public string scope = string.Empty;
     }
 
     /// <summary>Body of <c>POST /v2/game/rounds/{round_id}/questions</c>.</summary>

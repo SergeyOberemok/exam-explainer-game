@@ -27,9 +27,6 @@
                 </ui:VisualElement>
                 <ui:VisualElement name="cardBack" class="card__face card__face--back is-hidden">
                     <ui:Label name="feedbackText" text="Feedback" enable-rich-text="false" class="card__feedback is-hidden" />
-                    <ui:VisualElement name="outcomeSection" class="card__outcome is-hidden">
-                        <ui:Label name="consequenceText" enable-rich-text="false" class="card__consequence is-hidden" />
-                    </ui:VisualElement>
                 </ui:VisualElement>
             </ui:ScrollView>
             <ui:VisualElement class="select-wrap brutal brutal--s3">

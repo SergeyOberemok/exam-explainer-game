@@ -51,7 +51,7 @@ namespace ExamCards.UI
         /// <summary>Half a flip: the time the card takes to squash to its edge (the USS transition-duration).</summary>
         const long FlipHalfMs = 140;
 
-        static readonly AnswerImpact[] Impacts = { AnswerImpact.Success, AnswerImpact.Partial, AnswerImpact.Failure };
+        static readonly AnswerImpact[] Impacts = { AnswerImpact.Success, AnswerImpact.Failure };
 
         /// <summary>Answer-only cast members a card shows; more would crowd out the text.</summary>
         const int MaxEntities = 4;
@@ -60,14 +60,12 @@ namespace ExamCards.UI
         readonly Label _letterBadge;
         readonly Label _answerText;
 
-        // The plain answer bound last: the label may hold markup for its keywords.
+        // The answer bound last: another one puts the card back on its front.
         string _boundAnswer;
         readonly Label _compactText;
         readonly Label _feedbackText;
-        readonly VisualElement _outcomeSection;
         readonly VisualElement _impactChip;
         readonly Label _impactLabel;
-        readonly Label _consequenceText;
         readonly VisualElement _infoButton;
         readonly ScrollView _scroll;
         readonly VisualElement _front;
@@ -86,10 +84,8 @@ namespace ExamCards.UI
             _answerText = root.Q<Label>("answerText");
             _compactText = root.Q<Label>("compactText");
             _feedbackText = root.Q<Label>("feedbackText");
-            _outcomeSection = root.Q("outcomeSection");
             _impactChip = root.Q("impactChip");
             _impactLabel = root.Q<Label>("impactLabel");
-            _consequenceText = root.Q<Label>("consequenceText");
             _infoButton = root.Q("infoButton");
             _scroll = root.Q<ScrollView>("cardScroll");
             _front = root.Q("cardFront");
@@ -130,7 +126,8 @@ namespace ExamCards.UI
 
         AnswerCardState _state;
         AnswerOutcome _outcome;
-        bool _playedOut;
+        bool _tried;
+        string _feedback = string.Empty;
         bool _hasSteps;
         bool _backShown;
         bool _targetBack;
@@ -172,14 +169,11 @@ namespace ExamCards.UI
         /// <summary>
         /// Sets the text only; doesn't change the card's state. Another answer puts the card on its front.
         /// <paramref name="compactText"/> is what the card says in a compact row (what the answer proposes); null
-        /// or empty shows the answer itself. <paramref name="phrases"/> are the keywords to show bold.
+        /// or empty shows the answer itself.
         /// </summary>
-        public void Bind(string answerText, string feedbackText, string compactText = null,
-            IReadOnlyList<string> phrases = null)
+        public void Bind(string answerText, string feedbackText, string compactText = null)
         {
-            // The answer, its label and its back are bold already: their keywords are marked instead.
-            HighlightText.Set(_compactText, string.IsNullOrWhiteSpace(compactText) ? answerText : compactText, phrases,
-                HighlightStyle.Mark);
+            _compactText.text = string.IsNullOrWhiteSpace(compactText) ? answerText : compactText;
             if (_boundAnswer != answerText)
             {
                 // Another question: the reused card starts on its front, unanswered.
@@ -188,8 +182,9 @@ namespace ExamCards.UI
                 ShowFace(false, animate: false);
             }
             _boundAnswer = answerText;
-            HighlightText.Set(_answerText, answerText, phrases, HighlightStyle.Mark);
-            HighlightText.Set(_feedbackText, feedbackText, phrases);
+            _answerText.text = answerText;
+            _feedback = feedbackText ?? string.Empty;
+            UpdateBackText();
         }
 
         /// <summary>Shows the large icon for what the answer proposes; null shows the default one.</summary>
@@ -210,19 +205,16 @@ namespace ExamCards.UI
         }
 
         /// <summary>
-        /// Fills the card with what the answer leads to: the impact chip in the header and the story line on the
-        /// back. Without an outcome the back shows the source feedback. A pick of a multi-select question that isn't
-        /// scored yet has a held-back outcome without its story line: the back then shows the strategy played out
-        /// (its beats, what it taught and where to look next). The rest (why, requirements, gaps) is in the answer
-        /// modal. A partial answer also tints the card. Doesn't touch the card's state.
-        /// <paramref name="playedOut"/> is for a card tried while exploring: the back shows the whole play-out,
-        /// story line included, and there is no info button yet. <paramref name="phrases"/> are the keywords to show
-        /// bold.
+        /// Fills the card with what the answer leads to: the impact chip in the header. The back shows the source
+        /// feedback; without it (a pick of a multi-select question not scored yet, or a card tried while exploring
+        /// before the answer is revealed) a line saying whether the card answers the question. Doesn't touch the
+        /// card's state. <paramref name="tried"/> is for a card tried while exploring: there is no answer modal yet,
+        /// so its info button opens the answer's steps.
         /// </summary>
-        public void BindResolution(AnswerOutcome outcome, bool playedOut = false, IReadOnlyList<string> phrases = null)
+        public void BindResolution(AnswerOutcome outcome, bool tried = false)
         {
             _outcome = outcome;
-            _playedOut = playedOut;
+            _tried = tried;
             foreach (var impact in Impacts)
             {
                 var name = ImpactName(impact);
@@ -231,36 +223,21 @@ namespace ExamCards.UI
                 _impactChip.EnableInClassList(ImpactChipClass + name, on);
             }
             _impactLabel.text = outcome == null ? string.Empty : ImpactText(outcome.Impact);
-            HighlightText.Set(_consequenceText, outcome == null ? string.Empty : BackText(outcome, playedOut), phrases,
-                HighlightStyle.Mark);
+            UpdateBackText();
+        }
+
+        /// <summary>The feedback, or without it the verdict of an outcome, so the card never turns over to an empty face.</summary>
+        void UpdateBackText()
+        {
+            _feedbackText.text = !string.IsNullOrEmpty(_feedback) || _outcome == null
+                ? _feedback
+                : _outcome.IsCorrect ? HeldBackCorrectText : HeldBackWrongText;
             UpdateReviewVisibility();
         }
 
-        /// <summary>The story line, or for a held-back outcome the play-out: beats, finding and next move.</summary>
-        static string BackText(AnswerOutcome outcome, bool playedOut)
-        {
-            if (!playedOut && !string.IsNullOrEmpty(outcome.Consequence))
-                return outcome.Consequence;
-            var lines = new List<string>();
-            foreach (var beat in outcome.Beats)
-                lines.Add("• " + beat.Text);
-            if (!string.IsNullOrEmpty(outcome.Consequence))
-                lines.Add(outcome.Consequence);
-            if (!string.IsNullOrEmpty(outcome.Finding))
-                lines.Add(outcome.Finding);
-            if (!string.IsNullOrEmpty(outcome.NextMove))
-                lines.Add("Next: " + outcome.NextMove);
-            // Not played out yet: only the verdict, so the card never turns over to an empty face.
-            if (lines.Count == 0)
-                return outcome.IsCorrect ? HeldBackCorrectText : HeldBackWrongText;
-            return string.Join("\n", lines);
-        }
+        const string HeldBackCorrectText = "One of the cards that answer it. The explanation comes with the answer.";
 
-        const string HeldBackCorrectText =
-            "One of the cards that answer it. The whole story comes once the question is scored.";
-
-        const string HeldBackWrongText =
-            "Not one of the cards that answer it. The whole story comes once the question is scored.";
+        const string HeldBackWrongText = "Not a card that answers it. The explanation comes with the answer.";
 
         /// <summary>
         /// Sets the card's state. Once answered the card flips to its back after <paramref name="flipDelayMs"/>,
@@ -288,7 +265,7 @@ namespace ExamCards.UI
             {
                 AnswerCardState.Eliminated => "Eliminated",
                 AnswerCardState.Correct => "Correct!",
-                AnswerCardState.Wrong => _outcome?.Impact == AnswerImpact.Partial ? "Partly works" : "Wrong",
+                AnswerCardState.Wrong => "Wrong",
                 AnswerCardState.Dimmed => "Not Selected",
                 AnswerCardState.Missed => "Missed",
                 _ => "Select Card",
@@ -305,8 +282,8 @@ namespace ExamCards.UI
         static bool IsAnswered(AnswerCardState state) =>
             state != AnswerCardState.Interactive && state != AnswerCardState.Eliminated;
 
-        /// <summary>The back has something to show: an outcome, or else the source feedback.</summary>
-        bool HasBack => _outcome != null || !string.IsNullOrEmpty(_feedbackText.text);
+        /// <summary>The back has something to show: the source feedback, or an outcome's verdict.</summary>
+        bool HasBack => !string.IsNullOrEmpty(_feedbackText.text);
 
         void OnInfoClicked(ClickEvent evt)
         {
@@ -319,13 +296,13 @@ namespace ExamCards.UI
         }
 
         /// <summary>Answered with something to explain: the info button opens the answer modal.</summary>
-        bool IsExplained => IsAnswered(_state) && HasBack && !_playedOut;
+        bool IsExplained => IsAnswered(_state) && !string.IsNullOrEmpty(_feedback) && !_tried;
 
         /// <summary>
         /// Unanswered (and not removed by 50/50), or tried while exploring, with a diagram: the info button opens the
         /// steps.
         /// </summary>
-        bool ShowsSteps => _hasSteps && (_state == AnswerCardState.Interactive || _playedOut && IsAnswered(_state));
+        bool ShowsSteps => _hasSteps && (_state == AnswerCardState.Interactive || _tried && IsAnswered(_state));
 
         void OnCardClicked(ClickEvent evt)
         {
@@ -394,36 +371,28 @@ namespace ExamCards.UI
         static string ImpactName(AnswerImpact impact) => impact switch
         {
             AnswerImpact.Success => "success",
-            AnswerImpact.Partial => "partial",
             _ => "failure",
         };
 
         static string ImpactText(AnswerImpact impact) => impact switch
         {
             AnswerImpact.Success => "WORKS",
-            AnswerImpact.Partial => "PARTLY WORKS",
             _ => "FAILS",
         };
 
-        /// <summary>
-        /// The feedback and the outcome show only once the question is answered, and each line only when it
-        /// has text.
-        /// </summary>
+        /// <summary>The back's text and the impact chip show only once the question is answered.</summary>
         void UpdateReviewVisibility()
         {
             var answered = IsAnswered(_state);
             var hasOutcome = _outcome != null;
-            // The feedback is the back's fallback; with an outcome it lives in the answer modal.
-            _feedbackText.EnableInClassList(HiddenClass, !answered || hasOutcome || string.IsNullOrEmpty(_feedbackText.text));
+            _feedbackText.EnableInClassList(HiddenClass, !answered || string.IsNullOrEmpty(_feedbackText.text));
             // With the info button, the cast chips leave the card: the answer modal shows them.
             var explained = IsExplained;
             // Without an explanation the same button opens the answer's steps. Unanswered, the cast chips stay on
             // the card; a tried card has its impact chip too, so there they leave the header.
             _infoButton.EnableInClassList(HiddenClass, !explained && !ShowsSteps);
             _card.EnableInClassList(ExplainedClass, explained || answered && ShowsSteps);
-            _outcomeSection.EnableInClassList(HiddenClass, !answered || !hasOutcome);
             _impactChip.EnableInClassList(HiddenClass, !answered || !hasOutcome);
-            _consequenceText.EnableInClassList(HiddenClass, string.IsNullOrEmpty(_consequenceText.text));
         }
     }
 }

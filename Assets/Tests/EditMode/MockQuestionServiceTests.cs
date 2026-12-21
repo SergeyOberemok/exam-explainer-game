@@ -29,7 +29,6 @@ namespace ExamCards.Exam.Tests
                 var review = round.SubmitAnswerAsync(question.Id, 0).GetAwaiter().GetResult();
                 Assert.That(review.CorrectIndex, Is.InRange(0, 3), question.Id);
                 Assert.IsFalse(string.IsNullOrWhiteSpace(review.Review.Explanation), question.Id);
-                Assert.IsNotEmpty(review.StoryLine, question.Id);
                 // Every briefing and tool ref names a cast member.
                 foreach (var reference in question.Briefing.SelectMany(p => p.EntityRefs).Concat(question.Tools.SelectMany(t => t.ComponentRefs)))
                     Assert.IsNotNull(question.FindCast(reference), $"{question.Id} {reference}");
@@ -48,35 +47,12 @@ namespace ExamCards.Exam.Tests
             Assert.GreaterOrEqual(resolved.Count, 2);
             foreach (var (question, review) in resolved)
             {
-                Assert.IsNotEmpty(review.Resolution.Rule, question.Id);
                 for (var i = 0; i < question.Answers.Count; i++)
                 {
                     var outcome = review.Resolution.ForAnswer(i);
                     Assert.AreEqual(i == review.CorrectIndex, outcome.IsCorrect, $"{question.Id} answer {i}");
                     Assert.AreEqual(outcome.IsCorrect, outcome.Impact == AnswerImpact.Success, $"{question.Id} answer {i}");
-                    Assert.IsNotEmpty(outcome.Consequence, $"{question.Id} answer {i}");
                 }
-            }
-            Assert.IsTrue(resolved.Any(r => r.Review.Resolution.Options.Any(o => o.Impact == AnswerImpact.Partial)));
-        }
-
-        [Test]
-        public void Requirements_TheCorrectAnswerMeetsAll_AndAWrongOneOnlySome()
-        {
-            var round = new MockQuestionService(latencyMs: 0).StartRoundAsync().GetAwaiter().GetResult();
-            var withRequirements = round.Questions
-                .Select(q => (q.Id, Review: round.SubmitAnswerAsync(q.Id, 0).GetAwaiter().GetResult()))
-                .Where(r => r.Review.Resolution.AnswerRequirements.Count > 0)
-                .ToList();
-
-            Assert.IsNotEmpty(withRequirements);
-            foreach (var (id, review) in withRequirements)
-            {
-                var resolution = review.Resolution;
-                var total = resolution.AnswerRequirements.Count;
-                Assert.AreEqual(total, resolution.MetCount(review.CorrectIndex), id);
-                CollectionAssert.AreEqual(resolution.AnswerRequirements, round.Questions.First(q => q.Id == id).Requirements, id);
-                Assert.IsTrue(Enumerable.Range(0, 4).Any(i => i != review.CorrectIndex && resolution.MetCount(i) > 0 && resolution.MetCount(i) < total), id);
             }
         }
 

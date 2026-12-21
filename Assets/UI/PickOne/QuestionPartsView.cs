@@ -31,13 +31,6 @@ namespace ExamCards.UI
         readonly HashSet<PartRole> _toggled = new();
         IReadOnlyList<QuestionPart> _shown;
 
-        /// <summary>
-        /// Each statement's label and text, to write them again when the keywords change; typed ones are the typing's
-        /// until it ends.
-        /// </summary>
-        readonly List<(Label Label, string Text, bool Typed)> _rows = new();
-        IReadOnlyList<string> _phrases = Array.Empty<string>();
-
         public QuestionPartsView(VisualElement container)
         {
             _container = container;
@@ -62,49 +55,20 @@ namespace ExamCards.UI
         /// <param name="parts">The briefing; null or empty hides the container.</param>
         /// <param name="castFor">The cast members a statement's refs name; null shows no icons.</param>
         /// <param name="forTyping">Build the rows empty and hidden, for a <see cref="TypingSequence"/> to type
-        /// from <see cref="Steps"/>. Otherwise the same briefing as last time is left as it is, only its keywords
-        /// written again when they changed.</param>
-        /// <param name="phrases">The keywords to show bold; none if null.</param>
+        /// from <see cref="Steps"/>. Otherwise the same briefing as last time is left as it is.</param>
         public void Bind(IReadOnlyList<QuestionPart> parts, Func<IReadOnlyList<string>, IReadOnlyList<CastMember>> castFor = null,
-            bool forTyping = false, IReadOnlyList<string> phrases = null)
+            bool forTyping = false)
         {
-            phrases ??= Array.Empty<string>();
             if (parts != null && parts.Count == 0)
                 parts = null;
             if (!forTyping && ReferenceEquals(parts, _shown))
-            {
-                if (!phrases.SequenceEqual(_phrases))
-                {
-                    _phrases = phrases;
-                    foreach (var (label, text, _) in _rows)
-                        HighlightText.Set(label, text, _phrases);
-                }
                 return;
-            }
 
             Clear();
             _shown = parts;
-            _phrases = phrases;
             foreach (var group in BriefingGroups.Group(parts))
                 _container.Add(CreateGroup(group, castFor, forTyping));
             _container.EnableInClassList(HiddenClass, _container.childCount == 0);
-        }
-
-        /// <summary>
-        /// New keywords while the briefing types: the statements it doesn't type (a closed group's) are written again;
-        /// the typed ones get them from the <see cref="TypingSequence"/>.
-        /// </summary>
-        public void SetPhrases(IReadOnlyList<string> phrases)
-        {
-            phrases ??= Array.Empty<string>();
-            if (phrases.SequenceEqual(_phrases))
-                return;
-            _phrases = phrases;
-            foreach (var (label, text, typed) in _rows)
-            {
-                if (!typed)
-                    HighlightText.Set(label, text, _phrases);
-            }
         }
 
         void Clear()
@@ -112,7 +76,6 @@ namespace ExamCards.UI
             _shown = null;
             _container.Clear();
             _steps.Clear();
-            _rows.Clear();
             _container.AddToClassList(HiddenClass);
         }
 
@@ -155,9 +118,8 @@ namespace ExamCards.UI
             {
                 var part = group.Parts[i];
                 var (row, text) = CreateRow(part, castFor?.Invoke(part.EntityRefs));
-                HighlightText.Set(text, part.Text, _phrases);
+                text.text = part.Text;
                 var typed = forTyping && !closed;
-                _rows.Add((text, part.Text, typed));
                 if (i > 0)
                     row.AddToClassList("question-part--following");
                 body.Add(row);

@@ -15,9 +15,6 @@ namespace ExamCards.Exam
 
         /// <summary>A multi-select question with some cards picked, not scored yet.</summary>
         Picking,
-
-        /// <summary>Answered with a wrong card that would partly work; scores like <see cref="Wrong"/>.</summary>
-        Partial,
     }
 
     /// <summary>
@@ -111,7 +108,7 @@ namespace ExamCards.Exam
 
         /// <summary>How many of the board's questions have been answered.</summary>
         public int AnsweredCount => Enumerable.Range(0, Count)
-            .Count(i => StateOf(i) is CrateState.Right or CrateState.Wrong or CrateState.Partial);
+            .Count(i => StateOf(i) is CrateState.Right or CrateState.Wrong);
 
         /// <summary>How many of the board's questions have been answered correctly.</summary>
         public int Score => Enumerable.Range(0, Count).Count(i => StateOf(i) == CrateState.Right);
@@ -312,11 +309,7 @@ namespace ExamCards.Exam
                 return CrateState.Unopened;
             if (!session.IsCurrentAnswered)
                 return session.CurrentPicks.Count > 0 ? CrateState.Picking : CrateState.Unopened;
-            if (session.IsCurrentCorrect)
-                return CrateState.Right;
-            var partial = !session.Current.IsMultiSelect && session.AnsweredIndex is int answer
-                && session.CurrentReview.Resolution?.ForAnswer(answer)?.Impact == AnswerImpact.Partial;
-            return partial ? CrateState.Partial : CrateState.Wrong;
+            return session.IsCurrentCorrect ? CrateState.Right : CrateState.Wrong;
         }
 
         /// <summary>True if a question, on the board or found by search, has been answered in this run.</summary>
@@ -495,10 +488,6 @@ namespace ExamCards.Exam
                     _run.FiftyFiftyRemaining = Math.Max(0, result.Remaining);
                 return result;
             }
-
-            public Task<QuestionHighlights> GetHighlightsAsync(string questionId,
-                CancellationToken cancellationToken = default) =>
-                _run._round.GetHighlightsAsync(Own(questionId), cancellationToken);
 
             public Task<Question> AddQuestionAsync(string questionId, CancellationToken cancellationToken = default) =>
                 throw new NotSupportedException("A crate plays one question; use BoardRun.OpenQuestionAsync.");

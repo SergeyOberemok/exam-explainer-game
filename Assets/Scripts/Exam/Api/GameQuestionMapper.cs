@@ -136,7 +136,6 @@ namespace ExamCards.Exam.Api
                 Text = card.question ?? string.Empty,
                 Tools = ToTools(card, refs),
                 Objectives = ToObjectives(card.objectives),
-                Requirements = CleanList(card.requirements),
                 Difficulty = card.difficulty >= 1 && card.difficulty <= 3 ? card.difficulty : 0,
                 // Decides play, so the validator checks it; JsonUtility gives 1 (the field's default) when missing.
                 PickCount = card.pick_count,
@@ -594,14 +593,7 @@ namespace ExamCards.Exam.Api
                 throw new FormatException($"Question {questionId}: the answer response has no review.");
 
             // QuestionValidator.ValidateReview checks the index range and feedback counts against the question.
-            var resolution = new Resolution
-            {
-                AnswerRequirements = CleanList(result.answer_requirements),
-                // The cast isn't in the answer; the question's own flow already had its refs cleaned.
-                Flow = ToFlow(result.resolution_flow, null),
-                Options = ToOutcomes(result, correct),
-                Rule = result.rule?.Trim() ?? string.Empty,
-            };
+            var resolution = new Resolution { Options = ToOutcomes(result, correct) };
             return new AnswerReview
             {
                 AnsweredIndex = result.answer_index,
@@ -620,7 +612,6 @@ namespace ExamCards.Exam.Api
                     Feedbacks = result.review.feedbacks.Select(feedback => feedback ?? string.Empty).ToArray(),
                 },
                 Resolution = resolution.IsEmpty ? Resolution.Empty : resolution,
-                StoryLine = result.story_line?.Trim() ?? string.Empty,
                 AnalogyPayoff = result.analogy?.Trim() ?? string.Empty,
             };
         }
@@ -628,7 +619,7 @@ namespace ExamCards.Exam.Api
         /// <summary>
         /// Every answer's outcome, or only the answer's own from a backend that sends no list. Drops outcomes with
         /// a negative or repeated index or an unknown verdict, and all of them if a verdict contradicts
-        /// <paramref name="correct"/> (the correct answers; the correct picks of a partial result): reasons that
+        /// <paramref name="correct"/> (the correct answers; the correct picks of a partial result): verdicts that
         /// disagree with the key would mislead. One for an answer the question doesn't have is harmless, since the
         /// screen asks by index.
         /// </summary>
@@ -659,50 +650,12 @@ namespace ExamCards.Exam.Api
                 {
                     Index = dto.index,
                     IsCorrect = isCorrect,
-                    Impact = ToImpact(dto.impact, isCorrect),
-                    Consequence = dto.consequence?.Trim() ?? string.Empty,
-                    // Never shown next to a correct answer.
-                    Misconception = isCorrect ? string.Empty : dto.misconception?.Trim() ?? string.Empty,
-                    Reason = dto.reason?.Trim() ?? string.Empty,
-                    SupportedRequirements = CleanList(dto.supported_requirements),
-                    Gaps = CleanList(dto.gaps),
-                    Beats = ToBeats(dto.beats),
-                    Finding = dto.finding?.Trim() ?? string.Empty,
-                    NextMove = dto.next_move?.Trim() ?? string.Empty,
+                    // The verdict decides: an older backend's "partial" impact reads as a failure.
+                    Impact = isCorrect ? AnswerImpact.Success : AnswerImpact.Failure,
                 });
             }
             return outcomes;
         }
-
-        /// <summary>Drops beats without text or with an unknown kind.</summary>
-        static IReadOnlyList<PlayoutBeat> ToBeats(GamePlayoutBeatDto[] dtos)
-        {
-            var beats = new List<PlayoutBeat>();
-            foreach (var dto in dtos ?? Array.Empty<GamePlayoutBeatDto>())
-            {
-                if (dto == null || string.IsNullOrWhiteSpace(dto.text) || !TryParseBeatKind(dto.kind, out var kind))
-                    continue;
-                beats.Add(new PlayoutBeat { Kind = kind, Text = dto.text.Trim() });
-            }
-            return beats;
-        }
-
-        static bool TryParseBeatKind(string value, out PlayoutBeatKind kind)
-        {
-            switch (value)
-            {
-                case "action": kind = PlayoutBeatKind.Action; return true;
-                case "effect": kind = PlayoutBeatKind.Effect; return true;
-                case "signal": kind = PlayoutBeatKind.Signal; return true;
-                default: kind = default; return false;
-            }
-        }
-
-        /// <summary>The impact the verdict allows: a correct answer is a success, a wrong one partial or a failure.</summary>
-        static AnswerImpact ToImpact(string value, bool isCorrect) =>
-            isCorrect ? AnswerImpact.Success
-            : value == "partial" ? AnswerImpact.Partial
-            : AnswerImpact.Failure;
 
         /// <returns>
         /// The secret crates among <paramref name="questions"/>, each once. Lenient: an id the round's questions don't
@@ -744,29 +697,6 @@ namespace ExamCards.Exam.Api
                 throw new FormatException($"Question {questionId}: the Reveal left {result.reveal_remaining} charges.");
             // QuestionValidator.ValidateReveal checks the index against the question.
             return new RevealResult(result.revealed_index, result.reveal_remaining);
-        }
-
-        /// <summary>
-        /// A question's keywords: trimmed, without empty or repeated phrases. Only a scope of exactly <c>full</c> reads
-        /// as the whole key; anything else is <see cref="HighlightScope.Context"/>, the safe side.
-        /// </summary>
-        /// <exception cref="FormatException">The response is empty or for another question.</exception>
-        public static QuestionHighlights ToHighlights(GameHighlightsDto result, string questionId)
-        {
-            if (result == null)
-                throw new FormatException($"Question {questionId}: the highlights response is empty.");
-            if (result.question_id != questionId)
-                throw new FormatException($"Question {questionId}: the highlights response is for question {result.question_id}.");
-            var phrases = new List<string>();
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var phrase in result.phrases ?? Array.Empty<string>())
-            {
-                var clean = phrase?.Trim();
-                if (!string.IsNullOrEmpty(clean) && seen.Add(clean))
-                    phrases.Add(clean);
-            }
-            var scope = result.scope == "full" ? HighlightScope.Full : HighlightScope.Context;
-            return new QuestionHighlights(questionId, phrases, scope);
         }
 
         /// <exception cref="FormatException">The response is for another question.</exception>

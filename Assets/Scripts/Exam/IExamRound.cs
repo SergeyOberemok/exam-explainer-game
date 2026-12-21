@@ -67,13 +67,5 @@ namespace ExamCards.Exam
         /// <exception cref="NoRevealChargesException">The round has no Reveal charge left.</exception>
         Task<RevealResult> RevealAsync(string questionId, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException("This round has no Reveal.");
-
-        /// <summary>
-        /// A question's keywords, at any time (the game decides when to show them). Before the round scored the
-        /// question they are <see cref="HighlightScope.Context"/> only; once scored, <see cref="HighlightScope.Full"/>.
-        /// Empty for a round without them.
-        /// </summary>
-        Task<QuestionHighlights> GetHighlightsAsync(string questionId, CancellationToken cancellationToken = default) =>
-            Task.FromResult(QuestionHighlights.Empty(questionId));
     }
 }

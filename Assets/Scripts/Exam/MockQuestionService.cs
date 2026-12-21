@@ -101,7 +101,7 @@ namespace ExamCards.Exam
                 .OrderBy(group => group.First().Order)
                 .Select(group => new BoardOption(BoardFilter.Problem, group.Key, group.First().Title, group.Count(),
                     order: group.First().Order, colour: group.First().Colour)));
-            // The developer exam has no chapters.
+            // The mock's developer samples have no chapter.
             var chapter = questions.Count(q => q.Scenario == SampleScenario);
             if (chapter > 0)
                 options.Add(new BoardOption(BoardFilter.Chapter, SampleScenario, "The Sample Service", chapter, "Sample district"));
@@ -256,25 +256,8 @@ namespace ExamCards.Exam
             return tool;
         }
 
-        static AnswerOutcome Outcome(int index, bool correct, AnswerImpact impact, string consequence, string reason,
-            string misconception = "", string[] meets = null, string[] gaps = null, PlayoutBeat[] beats = null,
-            string finding = "", string nextMove = "") =>
-            new AnswerOutcome
-            {
-                Index = index,
-                IsCorrect = correct,
-                Impact = impact,
-                Consequence = consequence,
-                Reason = reason,
-                Misconception = misconception,
-                SupportedRequirements = meets ?? Array.Empty<string>(),
-                Gaps = gaps ?? Array.Empty<string>(),
-                Beats = beats ?? Array.Empty<PlayoutBeat>(),
-                Finding = finding,
-                NextMove = nextMove,
-            };
-
-        static PlayoutBeat Beat(PlayoutBeatKind kind, string text) => new PlayoutBeat { Kind = kind, Text = text };
+        static AnswerOutcome Outcome(int index, bool correct, AnswerImpact impact) =>
+            new AnswerOutcome { Index = index, IsCorrect = correct, Impact = impact };
 
         static FlowNode Node(string id, FlowNodeType type, string label, bool isQuestion = false, bool added = false,
             string[] refs = null) =>
@@ -313,19 +296,10 @@ namespace ExamCards.Exam
             public int[] CorrectAll;
             public string[] Feedbacks;
             public string Explanation;
-            public string[] Requirements = Array.Empty<string>();
             public AnswerOutcome[] Outcomes = Array.Empty<AnswerOutcome>();
-            public DecisionFlow ResolutionFlow = DecisionFlow.Empty;
-            public string Rule = string.Empty;
-            public string Win = "The sample service moves on.";
-            public string Fail = "The sample service stumbles, and the team digs in again.";
             public ProblemRef[] Problems = Array.Empty<ProblemRef>();
             public string[] Tags = Array.Empty<string>();
             public PatternRef[] Patterns = Array.Empty<PatternRef>();
-
-            /// <summary>Every keyword (part of the key), and the ones that may show before the question is scored.</summary>
-            public string[] Highlights = Array.Empty<string>();
-            public string[] ContextHighlights = Array.Empty<string>();
         }
 
         /// <summary>The sample problems, as the vault would group the sample questions.</summary>
@@ -362,10 +336,9 @@ namespace ExamCards.Exam
                 Text = sample.Text,
                 Tools = sample.Tools,
                 Objectives = sample.Objectives,
-                Requirements = sample.Requirements ?? Array.Empty<string>(),
                 Difficulty = sample.Difficulty,
                 PickCount = sample.CorrectAll?.Length ?? 1,
-                // A developer question has no chapter.
+                // The mock's developer samples have no chapter (the real bank places them in domain chapters).
                 Scenario = sample.Kind == ExamKind.Developer ? string.Empty : SampleScenario,
                 Stage = sample.Stage,
                 Beat = sample.Beat,
@@ -383,18 +356,8 @@ namespace ExamCards.Exam
                 CorrectIndex = sample.CorrectAll?[0] ?? sample.Correct,
                 CorrectIndices = sample.CorrectAll ?? new[] { sample.Correct },
                 Review = new PromptReview { Explanation = sample.Explanation, Feedbacks = sample.Feedbacks },
-                Resolution = new Resolution
-                {
-                    AnswerRequirements = sample.Requirements,
-                    Options = sample.Outcomes,
-                    Flow = sample.ResolutionFlow,
-                    Rule = sample.Rule,
-                },
+                Resolution = new Resolution { Options = sample.Outcomes },
             },
-            Win = sample.Win,
-            Fail = sample.Fail,
-            Highlights = sample.Highlights,
-            ContextHighlights = sample.ContextHighlights,
         };
 
         // ---------- questions ----------
@@ -402,10 +365,6 @@ namespace ExamCards.Exam
         /// <summary>Every question search can find: the round's, and some that only search reaches.</summary>
         static IReadOnlyList<KeyedQuestion> BuildCatalog() =>
             BuildQuestions().Concat(BuildExtraQuestions()).Concat(BuildDeveloperQuestions()).ToList();
-
-        const string Q1Failure = "Reports an authentication failure";
-        const string Q1LogIn = "Tells the client to log in again";
-        const string Q1Resource = "Keeps the resource's existence accurate";
 
         static IReadOnlyList<KeyedQuestion> BuildQuestions()
         {
@@ -415,8 +374,6 @@ namespace ExamCards.Exam
                 {
                     Id = "q1",
                     Problems = new[] { WrongAnswerProblem },
-                    Highlights = new[] { "session token", "logging in again", "authentication failure", "401" },
-                    ContextHighlights = new[] { "session token", "logging in again" },
                     Tags = new[] { "web", "sample/http" },
                     Patterns = new[] { NearTwin, PartialFix },
                     Section = "Sample: Web Fundamentals",
@@ -507,44 +464,12 @@ namespace ExamCards.Exam
                         "404 means the resource does not exist, which would mislead the client.",
                     },
                     Explanation = "HTTP separates authentication from authorization. An expired token is an authentication failure, which is what 401 reports.",
-                    Requirements = new[] { Q1Failure, Q1LogIn, Q1Resource },
                     Outcomes = new[]
                     {
-                        Outcome(0, false, AnswerImpact.Failure, "The client retries the same request and fails again.",
-                            "400 blames the request's format, but the request is well formed.",
-                            "A failed login is a problem with the request's format.",
-                            new[] { Q1Resource }, new[] { "Doesn't report an authentication failure" }),
-                        Outcome(1, true, AnswerImpact.Success, "The client sends the user to the login page, and the session starts again.",
-                            "401 says valid credentials are needed, which is exactly what logging in again provides.",
-                            meets: new[] { Q1Failure, Q1LogIn, Q1Resource }),
-                        Outcome(2, false, AnswerImpact.Partial, "The user is told they aren't allowed, though logging in again would have worked.",
-                            "403 says the identity is known and refused, so logging in again would not help.",
-                            "An expired session means the user isn't allowed.",
-                            new[] { Q1Failure, Q1Resource }, new[] { "Doesn't tell the client to log in again" }),
-                        Outcome(3, false, AnswerImpact.Failure, "The client decides the page is gone and stops asking for it.",
-                            "404 says the resource is missing, which sends the client looking in the wrong place.",
-                            "Hiding the resource is a safe answer to any failed request.",
-                            gaps: new[] { "Doesn't report an authentication failure", "Misleads the client about the resource" }),
-                    },
-                    Rule = "Missing or expired credentials are 401; known but not allowed is 403.",
-                    // The backend reuses the decision's id for the step that replaces it, as here (n5).
-                    ResolutionFlow = new DecisionFlow
-                    {
-                        Primary = "process_flow",
-                        Trigger = "A request with an expired token",
-                        Nodes = new[]
-                        {
-                            Node("n1", FlowNodeType.Start, "Request arrives", refs: new[] { "e4" }),
-                            Node("n2", FlowNodeType.Process, "Check the session token", refs: new[] { "e2", "e3" }),
-                            Node("n4", FlowNodeType.Output, "The token has expired", refs: new[] { "e3" }),
-                            Node("n5", FlowNodeType.Process, "Answer 401 Unauthorized", added: true, refs: new[] { "e2", "e5" }),
-                            Node("n6", FlowNodeType.End, "The client sends the user to log in again", added: true, refs: new[] { "e1", "e5" }),
-                        },
-                        Edges = new[]
-                        {
-                            Edge("n1", "n2"), Edge("n2", "n4"), Edge("n4", "n5", added: true, label: "authentication failed"),
-                            Edge("n5", "n6", added: true),
-                        },
+                        Outcome(0, false, AnswerImpact.Failure),
+                        Outcome(1, true, AnswerImpact.Success),
+                        Outcome(2, false, AnswerImpact.Failure),
+                        Outcome(3, false, AnswerImpact.Failure),
                     },
                 }),
                 Make(new Sample
@@ -634,26 +559,14 @@ namespace ExamCards.Exam
                     Explanation = "On shared branches, prefer adding a commit over rewriting history. git revert does that.",
                     Outcomes = new[]
                     {
-                        Outcome(0, true, AnswerImpact.Success, "The fix lands as a new commit and nobody's checkout breaks.",
-                            "A revert adds a commit that undoes the change, so nobody's history is rewritten."),
-                        Outcome(1, false, AnswerImpact.Failure, "Teammates' next pull fails, and work they pushed is gone.",
-                            "A hard reset and force-push rewrite history that teammates already have.",
-                            "Rewriting a pushed commit is harmless if you force-push.", gaps: new[] { "Keeps shared history intact" }),
-                        Outcome(2, false, AnswerImpact.Partial, "The bug is gone, along with a morning of someone's work.",
-                            "Recreating the branch is disruptive and loses work that isn't in that copy.",
-                            "Any copy of a branch is as good as the shared one.", gaps: new[] { "Keeps everyone's work" }),
-                        Outcome(3, false, AnswerImpact.Failure, "The bug stays on the branch for everyone else.",
-                            "Edits that are never committed never reach the branch.",
-                            "Local edits change the shared branch.", gaps: new[] { "Actually changes the shared branch" }),
+                        Outcome(0, true, AnswerImpact.Success),
+                        Outcome(1, false, AnswerImpact.Failure),
+                        Outcome(2, false, AnswerImpact.Failure),
+                        Outcome(3, false, AnswerImpact.Failure),
                     },
-                    Rule = "On a shared branch, undo with a new commit instead of rewriting history.",
                 }),
             };
         }
-
-        const string D1Transient = "Recovers from a transient overload";
-        const string D1Invalid = "Never resends a request the API rejected as invalid";
-        const string D2Complete = "Acts only on a complete reply";
 
         /// <summary>
         /// The developer exam's samples: bare stems without a chapter. One has five answers, which only a client
@@ -707,63 +620,19 @@ namespace ExamCards.Exam
                     "An empty summary hides the failure from the user and from the team.",
                 },
                 Explanation = "Tell transient errors from permanent ones: retry an overload with backoff, and fix a request the API rejected instead of resending it.",
-                Requirements = new[] { D1Transient, D1Invalid },
                 Outcomes = new[]
                 {
-                    Outcome(0, true, AnswerImpact.Success, "The peak passes and the queued summaries go through.",
-                        "An overload is transient, so a later try succeeds.", meets: new[] { D1Transient },
-                        beats: new[]
-                        {
-                            Beat(PlayoutBeatKind.Action, "The client waits longer after each 529, with a random spread."),
-                            Beat(PlayoutBeatKind.Signal, "The retries land after the peak and succeed."),
-                        },
-                        finding: "Some failures only need time.", nextMove: "Look at the failures time doesn't fix."),
-                    Outcome(1, false, AnswerImpact.Failure, "The same 400s repeat until the rate limit runs out.",
-                        "An invalid request fails the same way every time.", "Every error is worth a retry.",
-                        gaps: new[] { D1Invalid },
-                        beats: new[]
-                        {
-                            Beat(PlayoutBeatKind.Action, "The client resends each rejected request."),
-                            Beat(PlayoutBeatKind.Signal, "Each retry gets the same invalid_request_error."),
-                        },
-                        finding: "Resending changes nothing the API checks.", nextMove: "Read what the 400 names."),
-                    Outcome(2, true, AnswerImpact.Success, "No request without the field leaves the service any more.",
-                        "The API rejects the same body every time; only a fixed one passes.", meets: new[] { D1Invalid },
-                        beats: new[]
-                        {
-                            Beat(PlayoutBeatKind.Action, "The service checks each request against the schema first."),
-                            Beat(PlayoutBeatKind.Signal, "The 400s stop; the missing field is caught before sending."),
-                        },
-                        finding: "A rejected request has to change.", nextMove: "Check the overloads too."),
-                    Outcome(3, false, AnswerImpact.Failure, "Both errors keep coming, now with longer replies.",
-                        "max_tokens sizes the reply; it has nothing to do with either error.", "A bigger budget avoids errors.",
-                        gaps: new[] { D1Transient, D1Invalid },
-                        beats: new[]
-                        {
-                            Beat(PlayoutBeatKind.Action, "max_tokens is doubled."),
-                            Beat(PlayoutBeatKind.Signal, "The 529s and 400s arrive as before."),
-                        },
-                        finding: "The reply's size isn't what fails.", nextMove: "Read each error's type."),
-                    Outcome(4, false, AnswerImpact.Failure, "Users get blank summaries, and nobody sees why.",
-                        "Swallowing errors hides them without handling them.", "A quiet failure is a handled one.",
-                        gaps: new[] { D1Transient, D1Invalid },
-                        beats: new[]
-                        {
-                            Beat(PlayoutBeatKind.Action, "Every exception returns an empty summary."),
-                            Beat(PlayoutBeatKind.Signal, "Support tickets about empty summaries pile up."),
-                        },
-                        finding: "A hidden failure still fails.", nextMove: "Sort the errors by type."),
+                    Outcome(0, true, AnswerImpact.Success),
+                    Outcome(1, false, AnswerImpact.Failure),
+                    Outcome(2, true, AnswerImpact.Success),
+                    Outcome(3, false, AnswerImpact.Failure),
+                    Outcome(4, false, AnswerImpact.Failure),
                 },
-                Rule = "Retry what time fixes; change what the API rejected.",
-                Win = "The summary service rides out the next peak, and its error log goes quiet.",
-                Fail = "The summary service keeps failing in the same two ways.",
             });
 
             yield return Make(new Sample
             {
                 Id = "d2",
-                Highlights = new[] { "max_tokens", "cut off", "JSON report", "complete, valid reply" },
-                ContextHighlights = new[] { "cut off", "JSON report" },
                 Kind = ExamKind.Developer,
                 Tags = new[] { "sample/api-errors" },
                 Section = "Sample: Debugging API Errors",
@@ -800,26 +669,15 @@ namespace ExamCards.Exam
                     "The same request with the same budget will often stop at the same place.",
                 },
                 Explanation = "stop_reason \"max_tokens\" means the reply was cut off: give it room or continue it, and act only on a complete, valid reply.",
-                Requirements = new[] { D2Complete },
                 Outcomes = new[]
                 {
-                    Outcome(0, false, AnswerImpact.Failure, "Reports go out with invented values.",
-                        "Defaults fill in what the model never said.", "A partial reply is mostly right.", gaps: new[] { D2Complete }),
-                    Outcome(1, true, AnswerImpact.Success, "Every report the application stores is complete and valid.",
-                        "It acts only once the reply is whole.", meets: new[] { D2Complete }),
-                    Outcome(2, false, AnswerImpact.Failure, "Replies are as long as before, and still cut off.",
-                        "Temperature doesn't limit length.", "Randomness makes replies longer.", gaps: new[] { D2Complete }),
-                    Outcome(3, false, AnswerImpact.Partial, "Some retries finish, most stop at the same place.",
-                        "The budget that cut the reply is unchanged.", "A retry fixes any bad reply.", gaps: new[] { D2Complete }),
+                    Outcome(0, false, AnswerImpact.Failure),
+                    Outcome(1, true, AnswerImpact.Success),
+                    Outcome(2, false, AnswerImpact.Failure),
+                    Outcome(3, false, AnswerImpact.Failure),
                 },
-                Rule = "Act only on a reply that ended on its own.",
-                Win = "The reports parse cleanly every time.",
-                Fail = "Half-written reports keep reaching the database.",
             });
         }
-
-        const string Q6OutOfLogs = "Keeps the key out of the build logs";
-        const string Q6OutOfRepo = "Keeps the key out of the repository";
 
         static IEnumerable<KeyedQuestion> BuildExtraQuestions()
         {
@@ -865,46 +723,13 @@ namespace ExamCards.Exam
                     "A private repository is still copied to every clone and every fork.",
                 },
                 Explanation = "Keep a secret out of both the logs and the code: mask it in CI, and fetch it at run time from a secrets manager.",
-                Requirements = new[] { Q6OutOfLogs, Q6OutOfRepo },
                 Outcomes = new[]
                 {
-                    Outcome(0, true, AnswerImpact.Success, "The next log shows *** where the key was.",
-                        "CI masks a registered secret in every line it writes.", meets: new[] { Q6OutOfLogs, Q6OutOfRepo },
-                        beats: new[]
-                        {
-                            Beat(PlayoutBeatKind.Action, "The team registers the key as a masked secret."),
-                            Beat(PlayoutBeatKind.Signal, "The deploy log prints *** where a step echoes it."),
-                        },
-                        finding: "The log can't leak what CI never writes.", nextMove: "Check where else the key lives."),
-                    Outcome(1, false, AnswerImpact.Failure, "The key is in the log again by lunch.",
-                        "A printed key is in every copy of the log.", "Printing a secret once is harmless.",
-                        meets: new[] { Q6OutOfRepo }, gaps: new[] { Q6OutOfLogs },
-                        beats: new[]
-                        {
-                            Beat(PlayoutBeatKind.Action, "The job prints the key to show it loaded."),
-                            Beat(PlayoutBeatKind.Signal, "The key appears in plain text in the build log."),
-                        },
-                        finding: "Every line of the log is shared.", nextMove: "Look at what reaches the log."),
-                    Outcome(2, true, AnswerImpact.Success, "The key exists only while the job runs.",
-                        "A secrets manager hands it over at run time and nowhere else.", meets: new[] { Q6OutOfLogs, Q6OutOfRepo },
-                        beats: new[]
-                        {
-                            Beat(PlayoutBeatKind.Action, "The job asks the secrets manager for the key."),
-                            Beat(PlayoutBeatKind.Effect, "No file in the repository holds it any more."),
-                            Beat(PlayoutBeatKind.Signal, "The audit trail lists each job that fetched it."),
-                        },
-                        finding: "A key fetched when needed is stored nowhere else.", nextMove: "Check what the log shows."),
-                    Outcome(3, false, AnswerImpact.Partial, "The log is clean, but every clone now has the key.",
-                        "A repository is copied to every clone and fork.", "A private repository keeps a secret safe.",
-                        meets: new[] { Q6OutOfLogs }, gaps: new[] { Q6OutOfRepo },
-                        beats: new[]
-                        {
-                            Beat(PlayoutBeatKind.Action, "The key is committed next to the code."),
-                            Beat(PlayoutBeatKind.Signal, "A new laptop clones the repository, key included."),
-                        },
-                        finding: "Code travels further than the team.", nextMove: "Look at who has a copy."),
+                    Outcome(0, true, AnswerImpact.Success),
+                    Outcome(1, false, AnswerImpact.Failure),
+                    Outcome(2, true, AnswerImpact.Success),
+                    Outcome(3, false, AnswerImpact.Failure),
                 },
-                Rule = "A secret belongs neither in the logs nor in the code.",
             });
 
             yield return Make(new Sample

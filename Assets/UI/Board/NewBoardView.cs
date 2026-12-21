@@ -353,7 +353,7 @@ namespace ExamCards.UI
                 return;
             _freeflow = false;
             ShowKind(kind);
-            // Values differ per exam (a developer board has no chapter), so the tab's preferred value goes.
+            // Values differ per exam, so the tab's preferred value goes.
             _preferredValue = null;
             _canRetry = false;
             Render();
@@ -442,8 +442,6 @@ namespace ExamCards.UI
             var retry = IsRetry;
             _status.text = retry
                 ? $"Couldn't load the {label}s from the server."
-                : options.Length == 0 && _filter == BoardFilter.Chapter && _kind == ExamKind.Developer
-                    ? "The developer exam has no story chapters."
                 : options.Length == 0
                     ? $"The server lists no {label}s to choose from."
                     : _filter == BoardFilter.All

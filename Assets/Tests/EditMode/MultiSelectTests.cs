@@ -47,11 +47,11 @@ namespace ExamCards.Exam.Tests
             Assert.AreEqual(0, session.Score);
             Assert.AreEqual(ExamSession.MaxLives, session.Lives);
             Assert.AreEqual(0, session.CorrectStreak, "only the scoring pick counts into the streak");
-            // The held-back outcome has the play-out but not the story line.
+            // The held-back outcome says only that the card is a correct one.
             var outcome = session.CurrentPickReview.Resolution.ForAnswer(0);
-            Assert.IsNotEmpty(outcome.Beats);
-            Assert.IsEmpty(outcome.Consequence);
-            Assert.IsEmpty(outcome.Misconception);
+            Assert.IsTrue(outcome.IsCorrect);
+            Assert.AreEqual(AnswerImpact.Success, outcome.Impact);
+            Assert.IsNull(session.CurrentPickReview.Resolution.ForAnswer(1), "only the picked cards' outcomes");
             Assert.Throws<InvalidOperationException>(() => Run(session.AnswerAsync(0)), "a card is picked once");
         }
 
@@ -72,7 +72,6 @@ namespace ExamCards.Exam.Tests
             Assert.AreEqual(2, session.AnsweredIndex, "the first counted pick");
             CollectionAssert.AreEqual(new[] { 0, 2 }, session.CurrentReview.CorrectIndices);
             Assert.AreEqual(4, session.CurrentReview.Resolution.Options.Count, "the whole key once scored");
-            Assert.IsNotEmpty(session.CurrentReview.StoryLine);
         }
 
         [Test]
@@ -88,8 +87,6 @@ namespace ExamCards.Exam.Tests
             Assert.IsFalse(result.IsCorrect);
             Assert.IsFalse(session.IsCurrentCorrect);
             Assert.AreEqual(ExamSession.MaxLives - 1, session.Lives);
-            Assert.IsNotEmpty(session.CurrentReview.MisconceptionFor(1));
-            Assert.IsEmpty(session.CurrentReview.MisconceptionFor(0));
         }
 
         [Test]

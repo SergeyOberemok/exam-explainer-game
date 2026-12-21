@@ -41,25 +41,6 @@ namespace ExamCards.Exam.Tests
             };
         }
 
-        static AnswerReview MakeReview()
-        {
-            var capture = Node("n6", FlowNodeType.Process, "e1", "e7");
-            capture.Added = true;
-            return new AnswerReview
-            {
-                CorrectIndex = 2,
-                Resolution = new Resolution
-                {
-                    Rule = "Capture the session ID and resume it explicitly.",
-                    Flow = new DecisionFlow
-                    {
-                        Nodes = new[] { Node("n1", FlowNodeType.Start, "e1"), capture },
-                        Edges = new[] { Edge("n1", "n6", added: true) },
-                    },
-                },
-            };
-        }
-
         [Test]
         public void ForQuestion_PassesTheNodesIconKeyOn()
         {
@@ -117,29 +98,6 @@ namespace ExamCards.Exam.Tests
 
             Assert.IsTrue(FlowMapModel.ForQuestion(question).IsEmpty);
             Assert.IsTrue(FlowMapModel.ForQuestion(null).IsEmpty);
-        }
-
-        [Test]
-        public void ForResolution_MarksTheAddedSteps_ShowsTheWholeCast_AndTheRule()
-        {
-            var model = FlowMapModel.ForResolution(MakeQuestion(), MakeReview());
-
-            Assert.AreEqual(FlowMapKind.Resolution, model.Kind);
-            Assert.AreEqual("Capture the session ID and resume it explicitly.", model.Caption);
-            Assert.IsFalse(model.Nodes.Any(node => node.IsAnswer));
-            // Same id as the question's decision, but a new step: Added says so.
-            var capture = model.Nodes.Single(node => node.Id == "n6");
-            Assert.IsTrue(capture.Added);
-            Assert.IsFalse(capture.IsQuestion);
-            CollectionAssert.AreEqual(new[] { "e1", "e7" }, capture.Cast.Select(member => member.Ref));
-            Assert.AreEqual(MapEdgeStyle.Added, model.Edges.Single().Style);
-        }
-
-        [Test]
-        public void ForResolution_WithoutAResolutionFlow_IsEmpty()
-        {
-            Assert.IsTrue(FlowMapModel.ForResolution(MakeQuestion(), new AnswerReview()).IsEmpty);
-            Assert.IsTrue(FlowMapModel.ForResolution(MakeQuestion(), null).IsEmpty);
         }
 
         /// <summary>The question with steps for answer 2, which name the scene, its own Session ID and answer 0's member.</summary>
@@ -208,9 +166,8 @@ namespace ExamCards.Exam.Tests
         {
             var round = new MockQuestionService(latencyMs: 0).StartRoundAsync().GetAwaiter().GetResult();
             var question = round.Questions.Single(q => q.Id == "q1");
-            var review = round.SubmitAnswerAsync(question.Id, 1).GetAwaiter().GetResult();
 
-            var models = new[] { FlowMapModel.ForQuestion(question), FlowMapModel.ForResolution(question, review) }
+            var models = new[] { FlowMapModel.ForQuestion(question) }
                 .Concat(question.Tools.Select(tool => FlowMapModel.ForAnswer(question, tool.Index)));
             foreach (var model in models)
             {
@@ -235,9 +192,8 @@ namespace ExamCards.Exam.Tests
                 }
                 Assert.IsTrue(layout.Edges.All(edge => edge.Count >= 2), model.Kind.ToString());
             }
-            // "Log In" (e5) is named only by the correct answer: on the resolution's map, never on the question's.
+            // "Log In" (e5) is named only by the correct answer: never on the question's map.
             Assert.IsFalse(FlowMapModel.ForQuestion(question).Nodes.SelectMany(n => n.Cast).Any(m => m.Ref == "e5"));
-            Assert.IsTrue(FlowMapModel.ForResolution(question, review).Nodes.SelectMany(n => n.Cast).Any(m => m.Ref == "e5"));
             // ...and on its own steps, which the card already shows, but on no other answer's.
             Assert.IsTrue(FlowMapModel.ForAnswer(question, 1).Nodes.SelectMany(n => n.Cast).Any(m => m.Ref == "e5"));
             foreach (var index in new[] { 0, 2, 3 })

@@ -141,7 +141,7 @@
 .icon--streak { width: 11.33px; height: 13.46px; background-image: url("project://database/Assets/UI/PickOne/Icons/streak.svg"); }
 .icon--fifty { width: 16.5px; height: 10.5px; background-image: url("project://database/Assets/UI/PickOne/Icons/fifty.svg"); }
 .icon--reveal { width: 11.25px; height: 15px; background-image: url("project://database/Assets/UI/PickOne/Icons/bulb-hint.svg"); }
-.icon--highlight { width: 15px; height: 15px; background-image: url("project://database/Assets/UI/PickOne/Icons/highlight.svg"); }
+
 .icon--codex { width: 16.5px; height: 14.63px; background-image: url("project://database/Assets/UI/PickOne/Icons/codex.svg"); }
 
 /* Small chip; .chip--raised adds the 1px offset shadow as a thicker right/bottom border. */
@@ -514,11 +514,6 @@
 .board__badge--wrong {
     color: var(--pink-ink);
     background-color: var(--pink);
-}
-
-.board__badge--partial {
-    color: var(--sand-ink);
-    background-color: var(--gold-soft);
 }
 
 /* A multi-select question with some cards picked: not answered yet, so the crate doesn't fade. */
@@ -1366,7 +1361,7 @@
     padding: 1px 2px;
 }
 
-/* ---------- legend modal (uses the criteria modal's frame): what the colours and corners stand for ---------- */
+/* ---------- legend modal (uses the shared .criteria modal frame): what the colours and corners stand for ---------- */
 
 .legend__list {
     padding: 12px 14px;
@@ -1783,33 +1778,12 @@
     color: var(--analogy-ink);
 }
 
-/* The one-line lesson of the answered question (the backend's resolution). */
-.resolution-rule {
-    margin-bottom: 8px;
-    padding: 6px 10px;
-    border-left-width: 3px;
-    border-color: var(--latin);
-    background-color: var(--mint-soft);
-    font-size: var(--fs-14);
-    -unity-font-style: bold;
-    color: var(--mint-ink);
-    white-space: normal;
-}
-
-/* The story line before a question, and the one after its answer. */
+/* The story line before a question. */
 .story-beat {
     margin-bottom: 8px;
     font-size: var(--fs-14);
     -unity-font-style: italic;
     color: var(--brand);
-    white-space: normal;
-}
-
-.story-outcome {
-    margin-bottom: 8px;
-    font-size: var(--fs-15);
-    -unity-font-style: bold;
-    color: var(--heading);
     white-space: normal;
 }
 
@@ -1882,62 +1856,9 @@
     border-top-width: 0;
 }
 
-/* Misconception and answer notes of the debrief; the criteria rows are shared with the criteria modal. */
+/* A block of the debrief (the finished analogy). */
 .debrief-block {
     margin-bottom: 10px;
-}
-
-/* The answer notes follow the explanation text, which has no margin of its own. */
-#answerNotesSection {
-    margin-top: 12px;
-}
-
-.misconception {
-    font-size: var(--fs-14);
-    -unity-font-style: italic;
-    color: var(--pink-ink);
-    white-space: normal;
-}
-
-.requirement {
-    flex-direction: row;
-    align-items: flex-start;
-    margin-bottom: 4px;
-}
-
-.requirement__mark {
-    width: 20px;
-    height: 20px;
-    margin-right: 8px;
-    flex-shrink: 0;
-    border-width: 1px;
-    border-color: var(--ink);
-    font-size: 12px;
-    -unity-font-style: bold;
-    -unity-text-align: middle-center;
-}
-
-.requirement__mark--met {
-    background-color: var(--mint);
-    color: var(--mint-ink);
-}
-
-.requirement__mark--missed {
-    background-color: var(--pink);
-    color: var(--pink-ink);
-}
-
-/* An unchecked box: the criteria modal before the question is answered. */
-.requirement__mark--empty {
-    background-color: var(--white);
-}
-
-.requirement__text {
-    flex-shrink: 1;
-    flex-grow: 1;
-    font-size: var(--fs-14);
-    color: var(--heading);
-    white-space: normal;
 }
 
 /* At the right of the chip row: the debrief / question switch of an answered question, and the map button. */
@@ -1977,15 +1898,7 @@
     background-color: var(--gold);
 }
 
-.meta-actions > .criteria-chip {
-    background-color: var(--mint);
-}
-
-.meta-actions > .criteria-chip:hover {
-    background-color: var(--gold);
-}
-
-/* The criteria modal reuses the map overlay's frame; narrower, and its list is not a canvas. */
+/* The .criteria modal frame (answer, legend, domain panel) reuses the map overlay's; narrower, and not a canvas. */
 .criteria .map__wrap {
     width: 640px;
     flex-grow: 0;
@@ -2083,50 +1996,7 @@
     white-space: normal;
 }
 
-/* A step of trying the answer, or what it teaches: a tag in a fixed column, then the text. */
-.answer-info__row {
-    flex-direction: row;
-    align-items: flex-start;
-    margin-top: 8px;
-}
-
-.answer-info__tag {
-    width: 84px;
-    flex-shrink: 0;
-    margin-right: 10px;
-    padding: 2px 0;
-    font-size: 11px;
-    -unity-font-style: bold;
-    -unity-text-align: middle-center;
-    color: var(--ink);
-    border-width: 1px;
-    border-color: var(--ink);
-}
-
-.answer-info__tag--action { background-color: var(--mint); }
-.answer-info__tag--effect { background-color: var(--page); }
-.answer-info__tag--signal { background-color: var(--gold); }
-
-.answer-info__row-text {
-    flex-grow: 1;
-    flex-shrink: 1;
-}
-
 .answer-info__text--strong { -unity-font-style: bold; }
-.answer-info__text--gaps { -unity-font-style: bold; color: var(--brand); }
-.answer-info__text--met { -unity-font-style: bold; color: var(--latin); }
-
-.criteria__list {
-    padding: 12px 14px;
-}
-
-.criteria .requirement {
-    margin-bottom: 8px;
-}
-
-.criteria .requirement__text {
-    font-size: var(--fs-16);
-}
 
 /* Why the last answer or 50/50 request failed; right-aligned in the question's chip row. */
 .status-text {
@@ -2393,16 +2263,10 @@
     display: none;
 }
 
-.card__face--back > .card__feedback,
-.card__face--back > .card__outcome {
+.card__face--back > .card__feedback {
     margin-top: 0;
     padding-top: 0;
     border-top-width: 0;
-}
-
-/* Feedback above the outcome: space between them. */
-.card__face--back > .card__feedback {
-    margin-bottom: 10px;
 }
 
 .card__box {
@@ -2453,16 +2317,6 @@
     white-space: normal;
 }
 
-/* Once answered: what the answer leads to in the story (a chip for how well it goes, then the line), why it
-   is right or wrong, and what it misses. It takes the feedback's place on the card, so it has the feedback's
-   separator. */
-.card__outcome {
-    margin-top: 10px;
-    padding-top: 8px;
-    border-top-width: 1px;
-    border-color: var(--ink);
-}
-
 .card__header-end {
     flex-direction: row;
     align-items: center;
@@ -2509,18 +2363,9 @@
 
 .card__impact--success { background-color: var(--mint); }
 .card__impact--success > .chip__text { color: var(--mint-ink); }
-.card__impact--partial { background-color: var(--gold); }
-.card__impact--partial > .chip__text { color: var(--sand-ink); }
+
 .card__impact--failure { background-color: var(--pink); }
 .card__impact--failure > .chip__text { color: var(--pink-ink); }
-
-.card__consequence {
-    margin-top: 6px;
-    font-size: var(--fs-13);
-    -unity-font-style: bold;
-    color: var(--heading);
-    white-space: normal;
-}
 
 /* Sized to its text, so the card is as tall as its answer; scrolls only when the row's cap cuts it. */
 .card__scroll {
@@ -2654,19 +2499,6 @@
     color: var(--pink-ink);
 }
 
-/* A wrong answer that would partly work reads as less wrong than a plain failure. */
-.answer-card--wrong.answer-card--impact-partial > .card__box {
-    background-color: var(--gold-soft);
-}
-
-.answer-card--wrong.answer-card--impact-partial .select-button {
-    background-color: var(--gold);
-}
-
-.answer-card--wrong.answer-card--impact-partial .select-button__text {
-    color: var(--sand-ink);
-}
-
 .answer-card--dimmed {
     opacity: 1;
 }
@@ -2690,7 +2522,6 @@
 .answer-card--missed .icon--select {
     display: none;
 }
-
 
 /* ---------- bottom HUD ---------- */
 
@@ -2814,15 +2645,6 @@
 
 .action-button--primary:hover {
     background-color: var(--brand-dark);
-}
-
-/* The keyword power while it is on (or the question is answered, when the keywords show anyway). */
-.powerup--active {
-    background-color: var(--gold);
-}
-
-.powerup--active:hover {
-    background-color: var(--gold);
 }
 
 .powerup__text {
@@ -3248,7 +3070,7 @@
     margin: 0 0 0 8px;
 }
 
-/* ---------- map overlay: the question's flow, or its resolution ---------- */
+/* ---------- map overlay: the question's flow, or one answer's steps ---------- */
 
 .map {
     position: absolute;
@@ -3295,30 +3117,6 @@
     font-size: var(--fs-22);
     -unity-font-style: bold;
     color: var(--heading);
-}
-
-.map__tabs {
-    flex-direction: row;
-    flex-grow: 1;
-    margin-left: 18px;
-}
-
-.map__tab {
-    margin-right: 6px;
-    padding: 3px 11px;
-    background-color: var(--cream);
-}
-
-.map__tab:hover {
-    background-color: var(--peach-2);
-}
-
-.map__tab--active {
-    background-color: var(--ink);
-}
-
-.map__tab--active > .chip__text {
-    color: var(--white);
 }
 
 .map__header > .icon-button--close {
@@ -3483,7 +3281,7 @@
     -unity-background-image-tint-color: var(--brand);
 }
 
-/* A step the resolution added: the correct mechanism. */
+/* A step marked added by the backend (no current map has one since the resolution map went). */
 .flow-node--added {
     background-color: var(--mint);
     border-color: var(--latin);

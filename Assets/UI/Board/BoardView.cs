@@ -313,18 +313,16 @@ namespace ExamCards.UI
         /// </summary>
         static void SetState(VisualElement crate, Label badge, CrateState state, bool unsolved)
         {
-            var answered = state is CrateState.Right or CrateState.Wrong or CrateState.Partial;
+            var answered = state is CrateState.Right or CrateState.Wrong;
             crate.EnableInClassList("crate--opened", answered && !unsolved);
             badge.EnableInClassList(HiddenClass, state == CrateState.Unopened);
             badge.EnableInClassList("board__badge--right", state == CrateState.Right);
             badge.EnableInClassList("board__badge--wrong", state == CrateState.Wrong);
-            badge.EnableInClassList("board__badge--partial", state == CrateState.Partial);
             badge.EnableInClassList("board__badge--picking", state == CrateState.Picking);
             badge.text = state switch
             {
                 CrateState.Right => "✓ RIGHT",
                 CrateState.Wrong => unsolved ? "TRY AGAIN" : "✗ WRONG",
-                CrateState.Partial => unsolved ? "TRY AGAIN" : "~ PARTLY",
                 CrateState.Picking => "PICKING",
                 _ => string.Empty,
             };

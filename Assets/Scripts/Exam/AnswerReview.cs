@@ -9,8 +9,7 @@ namespace ExamCards.Exam
     /// <para>
     /// A multi-select question (<see cref="Question.PickCount"/> &gt; 1) is answered one pick per request. Before the
     /// scoring pick the review is partial (<see cref="IsScored"/> false): it says only which of the picked cards are
-    /// correct (<see cref="Found"/>) and carries their held-back outcomes (impact and play-out, no consequence, reason
-    /// or misconception); <see cref="CorrectIndex"/> is -1 and there is no <see cref="Review"/> feedback. The pick that
+    /// correct (<see cref="Found"/>) and carries their held-back outcomes (verdict and impact); <see cref="CorrectIndex"/> is -1 and there is no <see cref="Review"/> feedback. The pick that
     /// reaches <see cref="Needed"/> scores the question, all or nothing, and brings the whole key.
     /// </para>
     /// </summary>
@@ -99,14 +98,8 @@ namespace ExamCards.Exam
         /// <summary>Feedback per answer and the explanation. Empty feedback in a partial review.</summary>
         public PromptReview Review { get; set; }
 
-        /// <summary>Requirements, outcomes per answer, the resolved flow and the rule; <see cref="Exam.Resolution.Empty"/> when the backend has none.</summary>
+        /// <summary>The outcome per answer; <see cref="Exam.Resolution.Empty"/> when the backend has none.</summary>
         public Resolution Resolution { get; set; } = Resolution.Empty;
-
-        /// <summary>
-        /// The chapter's story line after the answer that counts (its win or fail line). Empty when the backend
-        /// has no story for the question, and in a partial review.
-        /// </summary>
-        public string StoryLine { get; set; } = string.Empty;
 
         /// <summary>
         /// The line that finishes the briefing's analogy (<see cref="PartRole.Analogy"/>) with the correct
@@ -114,21 +107,13 @@ namespace ExamCards.Exam
         /// </summary>
         public string AnalogyPayoff { get; set; } = string.Empty;
 
-        /// <returns>
-        /// What answer <paramref name="index"/> suggests the player got wrong; empty for a correct answer and
-        /// when the backend has nothing to say about it.
-        /// </returns>
-        public string MisconceptionFor(int index) =>
-            IsCorrectAnswer(index) ? string.Empty : Resolution.ForAnswer(index)?.Misconception ?? string.Empty;
-
-        /// <summary>A copy that records <paramref name="answeredIndex"/> as the answer, with its story line.</summary>
-        public AnswerReview WithAnsweredIndex(int answeredIndex, string storyLine)
+        /// <summary>A copy that records <paramref name="answeredIndex"/> as the answer.</summary>
+        public AnswerReview WithAnsweredIndex(int answeredIndex)
         {
             var copy = Copy();
             copy.AnsweredIndex = answeredIndex;
             copy._picked = new[] { answeredIndex };
             copy._found = null;
-            copy.StoryLine = storyLine ?? string.Empty;
             return copy;
         }
 
@@ -148,7 +133,6 @@ namespace ExamCards.Exam
             SkillEarned = SkillEarned,
             Review = Review,
             Resolution = Resolution,
-            StoryLine = StoryLine,
             AnalogyPayoff = AnalogyPayoff,
         };
     }

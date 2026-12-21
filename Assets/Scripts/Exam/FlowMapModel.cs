@@ -4,14 +4,11 @@ using System.Linq;
 
 namespace ExamCards.Exam
 {
-    /// <summary>Which of a question's two maps to show.</summary>
+    /// <summary>Which map to show: the question's, or one answer's steps.</summary>
     public enum FlowMapKind
     {
         /// <summary>The situation up to the question's decision, with the answers hanging off it.</summary>
         Question,
-
-        /// <summary>After answering: the flow continued with the correct steps.</summary>
-        Resolution,
 
         /// <summary>One answer's own steps, drawn without judging them, so it can show before answering.</summary>
         Answer,
@@ -66,9 +63,9 @@ namespace ExamCards.Exam
 
     /// <summary>
     /// What the map modal shows for one question. It is built from the data the game already has:
-    /// <see cref="Question.Flow"/> before answering and <see cref="Resolution.Flow"/> after. Before answering, it
-    /// shows only cast members the scene names, so the map can't give the answer away even if the backend
-    /// slips.
+    /// <see cref="Question.Flow"/> with the answers, or one answer's <see cref="AnswerTool.Steps"/>. It shows only
+    /// cast members the scene names (and, for an answer, that answer's own), so the map can't give the answer away
+    /// even if the backend slips.
     /// </summary>
     public sealed class FlowMapModel
     {
@@ -123,26 +120,6 @@ namespace ExamCards.Exam
                 Caption = flow.Trigger,
                 Nodes = nodes,
                 Edges = edges,
-            };
-        }
-
-        /// <summary>
-        /// The resolution's map. Its node ids aren't the question map's (the backend reuses an id for a different
-        /// node), so the new steps are told apart by <see cref="FlowNode.Added"/> alone.
-        /// </summary>
-        public static FlowMapModel ForResolution(Question question, AnswerReview review)
-        {
-            var resolution = review?.Resolution;
-            var flow = resolution?.Flow;
-            if (question == null || flow == null || flow.IsEmpty)
-                return Empty(FlowMapKind.Resolution);
-
-            return new FlowMapModel
-            {
-                Kind = FlowMapKind.Resolution,
-                Caption = string.IsNullOrEmpty(resolution.Rule) ? flow.Trigger : resolution.Rule,
-                Nodes = flow.Nodes.Select(node => ToMapNode(node, question, null)).ToList(),
-                Edges = flow.Edges.Select(ToMapEdge).ToList(),
             };
         }
 

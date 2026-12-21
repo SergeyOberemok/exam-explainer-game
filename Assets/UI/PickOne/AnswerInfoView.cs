@@ -8,16 +8,13 @@ namespace ExamCards.UI
     /// <summary>What the answer modal shows for one answer of an answered question.</summary>
     readonly struct AnswerInfo
     {
-        public AnswerInfo(int index, string answerText, AnswerOutcome outcome, string feedback, int met, int total, string misconception,
+        public AnswerInfo(int index, string answerText, AnswerOutcome outcome, string feedback,
             IReadOnlyList<CastMember> components, FlowMapModel diagram, string diagramKey)
         {
             Index = index;
             AnswerText = answerText;
             Outcome = outcome;
             Feedback = feedback;
-            Met = met;
-            Total = total;
-            Misconception = misconception;
             Components = components;
             Diagram = diagram;
             DiagramKey = diagramKey;
@@ -27,13 +24,6 @@ namespace ExamCards.UI
         public string AnswerText { get; }
         public AnswerOutcome Outcome { get; }
         public string Feedback { get; }
-        public int Met { get; }
-
-        /// <summary>Requirements to count against; 0 hides the count.</summary>
-        public int Total { get; }
-
-        /// <summary>Why a wrong answer was tempting; empty for the correct one.</summary>
-        public string Misconception { get; }
 
         /// <summary>The cast members the answer is made of; may be empty.</summary>
         public IReadOnlyList<CastMember> Components { get; }
@@ -46,9 +36,8 @@ namespace ExamCards.UI
     }
 
     /// <summary>
-    /// The answer modal: the full explanation of one answer (its cast, consequences, why, the source's feedback, the
-    /// requirements it meets and misses) with the diagram of its steps to the right, opened from the info button on
-    /// its card. It reuses the criteria modal's frame. <see cref="PickOneScreen"/> decides what to bind.
+    /// The answer modal: the full explanation of one answer (its text, its cast and the source's feedback) with the
+    /// diagram of its steps to the right, opened from the info button on its card. It uses the shared modal frame (<c>.criteria</c>). <see cref="PickOneScreen"/> decides what to bind.
     /// </summary>
     sealed class AnswerInfoView
     {
@@ -57,7 +46,7 @@ namespace ExamCards.UI
         const string ImpactChipClass = "card__impact--";
         const string DiagramClass = "answer-info--diagram";
 
-        static readonly AnswerImpact[] Impacts = { AnswerImpact.Success, AnswerImpact.Partial, AnswerImpact.Failure };
+        static readonly AnswerImpact[] Impacts = { AnswerImpact.Success, AnswerImpact.Failure };
 
         readonly VisualElement _overlay;
         readonly VisualElement _closeButton;
@@ -113,16 +102,11 @@ namespace ExamCards.UI
             _closeButton.UnregisterCallback<ClickEvent>(OnCloseClicked);
         }
 
-        // The keywords shown bold in the texts being built.
-        IReadOnlyList<string> _phrases;
-
         /// <summary>
         /// Fills the modal; a section without text isn't added. <paramref name="keepScroll"/> keeps the reading position.
-        /// <paramref name="phrases"/> are the keywords to show bold.
         /// </summary>
-        public void Bind(AnswerInfo info, bool keepScroll, IReadOnlyList<string> phrases = null)
+        public void Bind(AnswerInfo info, bool keepScroll)
         {
-            _phrases = phrases;
             var outcome = info.Outcome;
             _title.text = $"Answer {(char)('A' + info.Index)}";
             _impactLabel.text = outcome == null ? string.Empty : ImpactText(outcome.Impact);
@@ -133,14 +117,7 @@ namespace ExamCards.UI
             _body.Clear();
             AddSection("ANSWER", info.AnswerText, "answer-info__text--strong");
             AddComponents(info.Components);
-            AddConsequences(outcome);
-            AddSection("WHY", outcome?.Reason);
             AddSection("EXPLANATION", info.Feedback);
-            if (outcome != null && info.Total > 0)
-                AddSection("REQUIREMENTS", $"Meets {info.Met} of {info.Total} requirements", "answer-info__text--met");
-            if (outcome != null && !outcome.IsCorrect && outcome.Gaps.Count > 0)
-                AddSection("MISSING", string.Join("; ", outcome.Gaps), "answer-info__text--gaps");
-            AddSection("WHY IT WAS TEMPTING", info.Misconception);
             BindDiagram(info.Diagram, info.DiagramKey);
 
             if (!keepScroll)
@@ -176,27 +153,6 @@ namespace ExamCards.UI
             NewSection("COMPONENTS").Add(chips);
         }
 
-        /// <summary>
-        /// What the answer leads to, as one section: the consequence, the steps of trying it, what that teaches
-        /// and what to look for next. Each part without text is left out.
-        /// </summary>
-        void AddConsequences(AnswerOutcome outcome)
-        {
-            if (outcome == null || (string.IsNullOrWhiteSpace(outcome.Consequence) && outcome.Beats.Count == 0
-                    && string.IsNullOrWhiteSpace(outcome.Finding) && string.IsNullOrWhiteSpace(outcome.NextMove)))
-                return;
-
-            var section = NewSection("CONSEQUENCES");
-            if (!string.IsNullOrWhiteSpace(outcome.Consequence))
-                section.Add(NewText(outcome.Consequence));
-            foreach (var beat in outcome.Beats)
-                section.Add(NewRow(BeatTag(beat.Kind), beat.Text, "answer-info__tag--" + BeatName(beat.Kind)));
-            if (!string.IsNullOrWhiteSpace(outcome.Finding))
-                section.Add(NewRow("FINDING", outcome.Finding));
-            if (!string.IsNullOrWhiteSpace(outcome.NextMove))
-                section.Add(NewRow("NEXT MOVE", outcome.NextMove));
-        }
-
         VisualElement NewSection(string label)
         {
             var section = new VisualElement();
@@ -210,56 +166,22 @@ namespace ExamCards.UI
 
         Label NewText(string text, string textClass = null)
         {
-            var body = new Label();
-            // A bold text's keywords are marked instead, since bold wouldn't show.
-            HighlightText.Set(body, text, _phrases,
-                textClass == null ? HighlightStyle.Bold : HighlightStyle.Mark);
+            var body = new Label(text) { enableRichText = false };
             body.AddToClassList("answer-info__text");
             if (textClass != null)
                 body.AddToClassList(textClass);
             return body;
         }
 
-        VisualElement NewRow(string tag, string text, string tagClass = null)
-        {
-            var row = new VisualElement();
-            row.AddToClassList("answer-info__row");
-            var chip = new Label(tag) { enableRichText = false };
-            chip.AddToClassList("answer-info__tag");
-            if (tagClass != null)
-                chip.AddToClassList(tagClass);
-            var body = NewText(text);
-            body.AddToClassList("answer-info__row-text");
-            row.Add(chip);
-            row.Add(body);
-            return row;
-        }
-
-        static string BeatName(PlayoutBeatKind kind) => kind switch
-        {
-            PlayoutBeatKind.Action => "action",
-            PlayoutBeatKind.Effect => "effect",
-            _ => "signal",
-        };
-
-        static string BeatTag(PlayoutBeatKind kind) => kind switch
-        {
-            PlayoutBeatKind.Action => "ACTION",
-            PlayoutBeatKind.Effect => "EFFECT",
-            _ => "SIGNAL",
-        };
-
         static string ImpactName(AnswerImpact impact) => impact switch
         {
             AnswerImpact.Success => "success",
-            AnswerImpact.Partial => "partial",
             _ => "failure",
         };
 
         static string ImpactText(AnswerImpact impact) => impact switch
         {
             AnswerImpact.Success => "WORKS",
-            AnswerImpact.Partial => "PARTLY WORKS",
             _ => "FAILS",
         };
 

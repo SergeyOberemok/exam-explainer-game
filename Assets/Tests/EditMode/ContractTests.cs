@@ -47,14 +47,6 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
-        public void Card_SendsTheCriteriaBeforeAnswering()
-        {
-            var question = RoundQuestion();
-
-            Assert.IsNotEmpty(question.Requirements);
-        }
-
-        [Test]
         public void Card_HasTheStory_Objectives_AndTheStem()
         {
             var question = RoundQuestion();
@@ -170,7 +162,7 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
-        public void Answer_HasEveryOutcome_TheRequirementsAndTheStoryLine()
+        public void Answer_HasEveryOutcome_AndTheAnalogyPayoff()
         {
             var question = RoundQuestion();
 
@@ -178,19 +170,11 @@ namespace ExamCards.Exam.Tests
             QuestionValidator.ValidateReview(question, review);
             Assert.AreEqual(1, review.CorrectIndex);
             Assert.IsFalse(string.IsNullOrEmpty(review.Review.Explanation));
-            Assert.AreEqual("The agent reaches the API.", review.StoryLine);
             Assert.AreEqual("The guard reads the pass only in its own slot.", review.AnalogyPayoff);
-            Assert.IsEmpty(review.MisconceptionFor(1));
 
-            var resolution = review.Resolution;
-            CollectionAssert.AreEqual(new[] { AnswerImpact.Failure, AnswerImpact.Success, AnswerImpact.Partial },
-                resolution.Options.Select(o => o.Impact));
-            Assert.AreEqual("The review goes well.", resolution.ForAnswer(1).Consequence);
-            Assert.IsTrue(resolution.HasRequirementMatches);
-            Assert.AreEqual(1, resolution.MetCount(1));
-            Assert.AreEqual(0, resolution.MetCount(2));
-            Assert.AreEqual("Plan first when edits need review.", resolution.Rule);
-            Assert.IsTrue(resolution.Flow.Nodes.Any(n => n.Added));
+            // The verdict decides the impact; a "partial" from the older contract reads as a failure.
+            CollectionAssert.AreEqual(new[] { AnswerImpact.Failure, AnswerImpact.Success, AnswerImpact.Failure },
+                review.Resolution.Options.Select(o => o.Impact));
         }
 
         [Test]
@@ -204,22 +188,15 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
-        public void WrongAnswer_HasItsMisconceptionAndTheFailLine()
+        public void WrongAnswer_HasEveryOutcome()
         {
             var question = RoundQuestion();
 
             var wrong = GameQuestionMapper.ToReview(Parse<GameCardAnswerResultDto>("v2_answer_wrong.json"), Q1, 2);
             QuestionValidator.ValidateReview(question, wrong);
-            Assert.AreEqual("Header names are free to choose.", wrong.MisconceptionFor(2));
-            Assert.AreEqual("Any HTTP auth header carries the key.", wrong.MisconceptionFor(0));
-            Assert.AreEqual("Every call still comes back unauthorized.", wrong.StoryLine);
-            Assert.AreEqual(AnswerImpact.Partial, wrong.Resolution.ForAnswer(2).Impact);
-            CollectionAssert.AreEqual(new[] { "Edits before review" }, wrong.Resolution.ForAnswer(2).Gaps);
-            var played = wrong.Resolution.ForAnswer(2);
-            CollectionAssert.AreEqual(new[] { PlayoutBeatKind.Action, PlayoutBeatKind.Signal }, played.Beats.Select(beat => beat.Kind));
-            Assert.AreEqual("The team tries it.", played.Beats[0].Text);
-            Assert.AreEqual("Reviews need to come before edits.", played.Finding);
-            Assert.AreEqual("Look at when the review happens.", played.NextMove);
+            Assert.IsFalse(wrong.IsCorrect);
+            Assert.AreEqual(AnswerImpact.Failure, wrong.Resolution.ForAnswer(2).Impact);
+            Assert.IsTrue(wrong.Resolution.ForAnswer(1).IsCorrect);
         }
 
         [Test]
@@ -229,24 +206,6 @@ namespace ExamCards.Exam.Tests
 
             Assert.AreEqual(2, result.Remaining);
             Assert.IsFalse(result.Eliminated.Contains(1));
-        }
-
-        [Test]
-        public void Highlights_BeforeAnswering_AreContextOnly()
-        {
-            var highlights = GameQuestionMapper.ToHighlights(Parse<GameHighlightsDto>("v2_highlights_context.json"), Q1);
-
-            Assert.AreEqual(HighlightScope.Context, highlights.Scope);
-            CollectionAssert.AreEqual(new[] { "API key" }, highlights.Phrases);
-        }
-
-        [Test]
-        public void Highlights_AfterAnswering_AreFull()
-        {
-            var highlights = GameQuestionMapper.ToHighlights(Parse<GameHighlightsDto>("v2_highlights.json"), Q1);
-
-            Assert.AreEqual(HighlightScope.Full, highlights.Scope);
-            CollectionAssert.AreEqual(new[] { "API key", "request header" }, highlights.Phrases);
         }
 
         [Test]
@@ -288,7 +247,6 @@ namespace ExamCards.Exam.Tests
             Assert.AreEqual(1, result.AnsweredIndex);
             Assert.IsTrue(result.IsCorrect);
             Assert.AreEqual(1, session.Score);
-            Assert.AreEqual("The agent reaches the API.", session.CurrentReview.StoryLine);
         }
 
         // ---------- multi-select ("Select TWO"): A and C are correct ----------
@@ -333,14 +291,10 @@ namespace ExamCards.Exam.Tests
             Assert.IsEmpty(review.CorrectIndices);
             CollectionAssert.AreEqual(new[] { 2 }, review.Picked);
             Assert.IsTrue(review.IsCorrectAnswer(2));
-            Assert.IsEmpty(review.StoryLine);
             Assert.IsEmpty(review.AnalogyPayoff);
             var outcome = review.Resolution.Options.Single();
             Assert.AreEqual(2, outcome.Index);
             Assert.IsTrue(outcome.IsCorrect);
-            Assert.IsNotEmpty(outcome.Beats);
-            Assert.AreEqual("Reviews need to come before edits.", outcome.Finding);
-            Assert.IsEmpty(outcome.Consequence);
         }
 
         [Test]
@@ -353,12 +307,9 @@ namespace ExamCards.Exam.Tests
             CollectionAssert.AreEqual(new[] { 2, 1 }, review.CountedPicks);
             Assert.IsFalse(review.IsCorrect, "C and B are not A and C");
             Assert.AreEqual(4, review.Resolution.Options.Count, "the second correct verdict doesn't contradict the key");
-            Assert.IsEmpty(review.MisconceptionFor(0));
-            Assert.IsEmpty(review.MisconceptionFor(2));
-            Assert.IsNotEmpty(review.MisconceptionFor(1));
-            Assert.IsNotEmpty(review.StoryLine);
-            // A and C together meet every requirement.
-            Assert.IsTrue(review.Resolution.RequirementsMetBy(new[] { 0, 2 }).All(met => met));
+            Assert.IsTrue(review.Resolution.ForAnswer(0).IsCorrect);
+            Assert.IsTrue(review.Resolution.ForAnswer(2).IsCorrect);
+            Assert.IsFalse(review.Resolution.ForAnswer(1).IsCorrect);
         }
 
         const string Q5 = "65f0000000000000000000a5";

@@ -33,8 +33,7 @@ namespace ExamCards.UI
 
     /// <summary>
     /// Types several labels one after another, like someone writing the player instructions line by line (see
-    /// <see cref="TypewriterSequence"/>). The labels show their text literally: with keywords (<see cref="SetPhrases"/>)
-    /// they get rich text through <see cref="HighlightText"/>, whose markup stays balanced wherever the typing cuts.
+    /// <see cref="TypewriterSequence"/>). The labels show their text literally, with rich text off.
     /// </summary>
     public sealed class TypingSequence
     {
@@ -47,8 +46,6 @@ namespace ExamCards.UI
         IVisualElementScheduledItem _tick;
         TypingStep[] _steps = Array.Empty<TypingStep>();
         string[] _texts = Array.Empty<string>();
-        IReadOnlyList<HighlightSpan>[] _spans = Array.Empty<IReadOnlyList<HighlightSpan>>();
-        IReadOnlyList<string> _phrases = Array.Empty<string>();
         float _startTime;
         int _index;
         int _length;
@@ -68,14 +65,12 @@ namespace ExamCards.UI
         /// <summary>The last step's text: what the sequence ends with (the ask).</summary>
         public string FinalText => _steps.Length == 0 ? null : _steps[_steps.Length - 1].Text;
 
-        /// <summary>Empties every label, hides every row and types them in order, with <paramref name="phrases"/> bold.</summary>
-        public void Play(IReadOnlyList<TypingStep> steps, IReadOnlyList<string> phrases = null)
+        /// <summary>Empties every label, hides every row and types them in order.</summary>
+        public void Play(IReadOnlyList<TypingStep> steps)
         {
             Stop();
             _steps = steps?.ToArray() ?? Array.Empty<TypingStep>();
             _texts = _steps.Select(step => step.Text).ToArray();
-            _phrases = phrases ?? Array.Empty<string>();
-            _spans = _texts.Select(text => HighlightText.Spans(text, _phrases)).ToArray();
             foreach (var step in _steps)
             {
                 step.Label.enableRichText = false;
@@ -94,27 +89,11 @@ namespace ExamCards.UI
             Tick();
         }
 
-        /// <summary>
-        /// Makes <paramref name="phrases"/> the bold keywords while the typing goes on: what is typed already is
-        /// written again with them, the step typing now gets them from its next tick, and nothing restarts.
-        /// </summary>
-        public void SetPhrases(IReadOnlyList<string> phrases)
+        void Write(int index, int length)
         {
-            phrases ??= Array.Empty<string>();
-            if (_phrases.SequenceEqual(phrases))
-                return;
-            _phrases = phrases;
-            _spans = _texts.Select(text => HighlightText.Spans(text, _phrases)).ToArray();
-            if (!IsPlaying)
-                return;
-            for (var i = 0; i < _steps.Length && i < _index; i++)
-                Write(i, int.MaxValue);
-            // The step typing now is written again on the next tick.
-            _length = -1;
+            var text = _steps[index].Text ?? string.Empty;
+            _steps[index].Label.text = length >= text.Length ? text : text.Substring(0, Math.Max(0, length));
         }
-
-        void Write(int index, int length) =>
-            HighlightText.Set(_steps[index].Label, _steps[index].Text, _spans[index], length);
 
         /// <summary>Shows every step whole now; does nothing when not playing.</summary>
         public void Complete()

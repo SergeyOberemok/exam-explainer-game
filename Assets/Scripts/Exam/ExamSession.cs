@@ -93,11 +93,6 @@ namespace ExamCards.Exam
         // The correct answer a Reveal showed, by question id.
         readonly Dictionary<string, int> _revealed = new Dictionary<string, int>();
 
-        // The keywords of each question, by question id: what may show before the key (context) and after (full).
-        readonly Dictionary<string, QuestionHighlights> _contextHighlights = new Dictionary<string, QuestionHighlights>();
-        readonly Dictionary<string, QuestionHighlights> _fullHighlights = new Dictionary<string, QuestionHighlights>();
-        readonly HashSet<string> _highlightsLoading = new HashSet<string>();
-
         // Set once the round returned no new questions.
         bool _exhausted;
 
@@ -196,30 +191,16 @@ namespace ExamCards.Exam
         }
 
         /// <returns>
-        /// What may be shown of answer <paramref name="optionIndex"/>'s outcome now: all of it once revealed; while
-        /// exploring, a tried card's play-out without the reasons; before a multi-select question is scored, what its
-        /// partial review holds. Null when nothing may be.
+        /// What may be shown of answer <paramref name="optionIndex"/>'s outcome now: any card's once revealed; while
+        /// exploring, a tried card's; before a multi-select question is scored, what its partial review holds. Null when
+        /// nothing may be.
         /// </returns>
         public AnswerOutcome ShownOutcome(int optionIndex)
         {
             if (!IsCurrentAnswered)
                 return CurrentPickReview?.Resolution?.ForAnswer(optionIndex);
             var outcome = CurrentReview.Resolution?.ForAnswer(optionIndex);
-            if (outcome == null || IsRevealed)
-                return outcome;
-            if (!IsTried(optionIndex))
-                return null;
-            return new AnswerOutcome
-            {
-                Index = outcome.Index,
-                IsCorrect = outcome.IsCorrect,
-                Impact = outcome.Impact,
-                // One correct card of a multi-select question may name another in its story.
-                Consequence = outcome.IsCorrect ? string.Empty : outcome.Consequence,
-                Beats = outcome.Beats,
-                Finding = outcome.Finding,
-                NextMove = outcome.NextMove,
-            };
+            return outcome == null || IsRevealed || IsTried(optionIndex) ? outcome : null;
         }
 
         /// <summary>True while an answer, 50/50 or play-now request is running.</summary>
@@ -561,73 +542,6 @@ namespace ExamCards.Exam
 
             _revealed[question.Id] = result.Index;
             RevealRemaining = result.Remaining;
-            return true;
-        }
-
-        /// <summary>
-        /// The current question's keywords as they may show now: every keyword once <see cref="IsRevealed"/> (and
-        /// loaded), otherwise only the context ones, which never point at the answer. Empty until loaded.
-        /// </summary>
-        public QuestionHighlights ShownHighlights
-        {
-            get
-            {
-                var id = Current.Id;
-                if (IsRevealed && _fullHighlights.TryGetValue(id, out var full))
-                    return full;
-                return _contextHighlights.TryGetValue(id, out var context) ? context : QuestionHighlights.Empty(id);
-            }
-        }
-
-        /// <summary>True when the keywords due now (full once revealed, else context) haven't been loaded yet.</summary>
-        public bool NeedsHighlights =>
-            !(IsRevealed ? _fullHighlights : _contextHighlights).ContainsKey(Current.Id);
-
-        /// <summary>
-        /// Loads the current question's keywords that are due: the full list once <see cref="IsRevealed"/>, else the
-        /// context ones. A full list that comes back for a context request (the round scored the question meanwhile,
-        /// and in exploration the key may still be hidden) is never shown: the context then counts as none. Doesn't
-        /// make the session busy, and a request already running isn't repeated.
-        /// </summary>
-        /// <returns>True when <see cref="ShownHighlights"/> may have changed.</returns>
-        /// <exception cref="Exception">The round's failure; nothing is stored, so a later call tries again.</exception>
-        public async Task<bool> LoadHighlightsAsync(CancellationToken cancellationToken = default)
-        {
-            var question = Current;
-            var wantFull = IsRevealed;
-            var store = wantFull ? _fullHighlights : _contextHighlights;
-            if (store.ContainsKey(question.Id))
-                return false;
-            var key = (wantFull ? "full:" : "context:") + question.Id;
-            if (!_highlightsLoading.Add(key))
-                return false;
-
-            QuestionHighlights result;
-            try
-            {
-                result = await _round.GetHighlightsAsync(question.Id, cancellationToken);
-            }
-            finally
-            {
-                _highlightsLoading.Remove(key);
-            }
-
-            if (result == null || (result.QuestionId.Length > 0 && result.QuestionId != question.Id))
-                result = QuestionHighlights.Empty(question.Id);
-            if (result.Scope == HighlightScope.Full)
-            {
-                if (wantFull)
-                    _fullHighlights[question.Id] = result;
-                else
-                    _contextHighlights[question.Id] = QuestionHighlights.Empty(question.Id);
-            }
-            else
-            {
-                // Context only, though the key was due (a round that serves no more): it still counts as the full list.
-                _contextHighlights[question.Id] = result;
-                if (wantFull)
-                    _fullHighlights[question.Id] = result;
-            }
             return true;
         }
 

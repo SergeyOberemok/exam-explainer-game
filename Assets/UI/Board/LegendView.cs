@@ -106,7 +106,7 @@ namespace ExamCards.UI
                 var state = run.StateOf(i);
                 if (state == CrateState.Right)
                     correct++;
-                if (state is CrateState.Right or CrateState.Wrong or CrateState.Partial)
+                if (state is CrateState.Right or CrateState.Wrong)
                     answered++;
             }
             return $"{correct}/{answered}/{total}";

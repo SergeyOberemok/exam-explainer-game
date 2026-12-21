@@ -117,9 +117,6 @@
                                             <ui:Label text="QUESTION [Q]" class="chip__text" picking-mode="Ignore" />
                                         </ui:VisualElement>
                                     </ui:VisualElement>
-                                    <ui:VisualElement name="criteriaButton" class="chip chip--raised panel-tab criteria-chip is-hidden">
-                                        <ui:Label text="CRITERIA [C]" class="chip__text" picking-mode="Ignore" />
-                                    </ui:VisualElement>
                                     <ui:VisualElement name="mapButton" class="chip chip--raised panel-tab map-chip is-hidden">
                                         <ui:Label text="MAP [M]" class="chip__text" picking-mode="Ignore" />
                                     </ui:VisualElement>
@@ -130,16 +127,10 @@
                                 <ui:VisualElement name="questionParts" class="question-parts is-hidden" />
                                 <ui:Label name="questionText" text="Loading question…" enable-rich-text="false" class="question__text" />
                                 <ui:VisualElement name="explanationSection" class="explanation is-hidden">
-                                    <ui:Label name="storyOutcome" enable-rich-text="false" class="story-outcome is-hidden" />
-                                    <ui:Label name="resolutionRule" enable-rich-text="false" class="resolution-rule is-hidden" />
                                     <ui:VisualElement name="analogySection" class="debrief-block is-hidden">
                                         <ui:Label text="The analogy, finished" class="explanation__title" />
                                         <ui:Label name="analogySetup" enable-rich-text="false" class="analogy-setup" />
                                         <ui:Label name="analogyPayoff" enable-rich-text="false" class="analogy-payoff" />
-                                    </ui:VisualElement>
-                                    <ui:VisualElement name="misconceptionSection" class="debrief-block is-hidden">
-                                        <ui:Label text="Why it was tempting" class="explanation__title" />
-                                        <ui:Label name="misconceptionText" enable-rich-text="false" class="misconception" />
                                     </ui:VisualElement>
                                     <ui:Label text="Explanation" class="explanation__title" />
                                     <ui:Label name="explanationText" text="Explanation" enable-rich-text="false" class="explanation__text" />
@@ -188,10 +179,6 @@
                                 <ui:VisualElement class="chip chip--mint powerup__count">
                                     <ui:Label name="revealCount" text="0" class="chip__text" />
                                 </ui:VisualElement>
-                            </ui:VisualElement>
-                            <ui:VisualElement name="highlightButton" class="powerup powerup--button powerup--highlight">
-                                <ui:VisualElement class="icon icon--highlight" />
-                                <ui:Label text="Keywords [K]" class="powerup__text" />
                             </ui:VisualElement>
                             <ui:VisualElement class="powerup">
                                 <ui:VisualElement class="icon icon--codex" />
@@ -287,14 +274,6 @@
                         <ec:GradientElement class="map__strip" start-color="#FFDEAD" mid-color="#A83223" end-color="#FFDEAD" picking-mode="Ignore" />
                         <ui:VisualElement class="map__header">
                             <ui:Label name="mapTitle" text="Map" class="map__title" />
-                            <ui:VisualElement name="mapTabs" class="map__tabs is-hidden">
-                                <ui:VisualElement name="mapQuestionTab" class="chip chip--raised map__tab">
-                                    <ui:Label text="[←] QUESTION" class="chip__text" picking-mode="Ignore" />
-                                </ui:VisualElement>
-                                <ui:VisualElement name="mapResolutionTab" class="chip chip--raised map__tab">
-                                    <ui:Label text="RESOLUTION [→]" class="chip__text" picking-mode="Ignore" />
-                                </ui:VisualElement>
-                            </ui:VisualElement>
                             <ui:VisualElement name="mapCloseButton" tooltip="Close [Esc]" class="icon-button icon-button--close">
                                 <ui:VisualElement class="icon icon--exit" picking-mode="Ignore" />
                             </ui:VisualElement>
@@ -305,26 +284,6 @@
                             <ui:Label name="mapEmpty" text="This question has no map yet." class="map__empty is-hidden" />
                         </ui:ScrollView>
                         <ui:Label name="mapHint" text="[M] or [Esc] Close" class="map__hint" />
-                    </ui:VisualElement>
-                </ui:VisualElement>
-            </ui:VisualElement>
-
-            <ui:VisualElement name="criteriaOverlay" class="map criteria map--hidden">
-                <ui:VisualElement class="map__wrap brutal brutal--s4">
-                    <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
-                    <ui:VisualElement class="box map__panel">
-                        <ec:GradientElement class="map__strip" start-color="#FFDEAD" mid-color="#A83223" end-color="#FFDEAD" picking-mode="Ignore" />
-                        <ui:VisualElement class="map__header">
-                            <ui:Label name="criteriaTitle" text="Criteria" class="map__title" />
-                            <ui:VisualElement name="criteriaCloseButton" tooltip="Close [Esc]" class="icon-button icon-button--close">
-                                <ui:VisualElement class="icon icon--exit" picking-mode="Ignore" />
-                            </ui:VisualElement>
-                        </ui:VisualElement>
-                        <ui:Label name="criteriaCaption" enable-rich-text="false" class="map__caption" />
-                        <ui:ScrollView name="criteriaScroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="map__scroll">
-                            <ui:VisualElement name="criteriaList" class="criteria__list" />
-                        </ui:ScrollView>
-                        <ui:Label text="[C] or [Esc] Close" class="map__hint" />
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>

@@ -61,6 +61,8 @@ namespace ExamCards.Exam.Tests
             ""fifty_fifty_charges"": 2
         }";
 
+        // An answer from before the backend's resolve, play-out and story steps went off (2026-12-20): the fields the
+        // game no longer reads are still in it, to show they are ignored, and "partial" reads as a failure.
         internal const string AnswerJson = @"{
             ""question_id"": ""q1"",
             ""answer_index"": 0,
@@ -91,37 +93,6 @@ namespace ExamCards.Exam.Tests
         static GameCardRoundDto ParseRound() => JsonUtility.FromJson<GameCardRoundDto>(RoundJson);
         static GameCardAnswerResultDto ParseAnswer() => JsonUtility.FromJson<GameCardAnswerResultDto>(AnswerJson);
         static Question First() => GameQuestionMapper.BuildQuestions(ParseRound())[0];
-
-        [Test]
-        public void ToReview_KeepsANodesIconKey_AndDropsOneThatIsntAKey()
-        {
-            var flow = GameQuestionMapper.ToReview(ParseAnswer(), "q1", 0).Resolution.Flow;
-
-            Assert.AreEqual("workflow", flow.Nodes[0].Icon);
-            Assert.IsNull(flow.Nodes[1].Icon);
-        }
-
-        [Test]
-        public void ToReview_TrimsThePlayout_AndDropsBeatsWithoutTextOrAKnownKind()
-        {
-            var answer = ParseAnswer();
-            answer.outcomes[0].beats = new[]
-            {
-                new GamePlayoutBeatDto { kind = "effect", text = " The cache fills. " },
-                new GamePlayoutBeatDto { kind = "guess", text = "Dropped." },
-                new GamePlayoutBeatDto { kind = "signal", text = " " },
-            };
-            answer.outcomes[0].finding = " It needs a network. ";
-            answer.outcomes[0].next_move = null;
-
-            var outcome = GameQuestionMapper.ToReview(answer, "q1", 0).Resolution.ForAnswer(0);
-
-            Assert.AreEqual(1, outcome.Beats.Count);
-            Assert.AreEqual(PlayoutBeatKind.Effect, outcome.Beats[0].Kind);
-            Assert.AreEqual("The cache fills.", outcome.Beats[0].Text);
-            Assert.AreEqual("It needs a network.", outcome.Finding);
-            Assert.AreEqual(string.Empty, outcome.NextMove);
-        }
 
         [Test]
         public void BuildQuestions_MapsParsedJson_InPlayOrder_WithToolsByIndex()
@@ -379,19 +350,6 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
-        public void Requirements_AreTrimmed_AndBlankOnesDropped()
-        {
-            var round = ParseRound();
-            round.items[0].requirements = new[] { " Works offline ", "", null, "Keeps history" };
-            round.items[1].requirements = null;
-
-            var questions = GameQuestionMapper.BuildQuestions(round);
-
-            CollectionAssert.AreEqual(new[] { "Works offline", "Keeps history" }, questions[0].Requirements);
-            Assert.IsEmpty(questions[1].Requirements);
-        }
-
-        [Test]
         public void Objectives_KeepKeysInOrder_AndDropWhatIsNotAKey()
         {
             var round = ParseRound();
@@ -483,7 +441,7 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
-        public void ToReview_MapsTheReviewAndStoryLine()
+        public void ToReview_MapsTheReview()
         {
             var review = GameQuestionMapper.ToReview(ParseAnswer(), "q1", 0);
 
@@ -491,7 +449,6 @@ namespace ExamCards.Exam.Tests
             Assert.AreEqual(0, review.AnsweredIndex);
             Assert.AreEqual("Because.", review.Review.Explanation);
             CollectionAssert.AreEqual(new[] { "fa", "fb", "fc", "fd" }, review.Review.Feedbacks);
-            Assert.AreEqual("The app ships.", review.StoryLine);
             Assert.IsEmpty(review.AnalogyPayoff, "a backend without analogies");
         }
 
@@ -508,42 +465,19 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
-        public void ToReview_MapsEveryOutcome_Trimmed()
+        public void ToReview_MapsEveryOutcome_WithItsVerdictAndImpact()
         {
             var resolution = GameQuestionMapper.ToReview(ParseAnswer(), "q1", 0).Resolution;
 
-            Assert.AreEqual("Cache what must work offline.", resolution.Rule);
-            CollectionAssert.AreEqual(new[] { "Works offline" }, resolution.AnswerRequirements);
-
             var picked = resolution.ForAnswer(0);
             Assert.IsFalse(picked.IsCorrect);
-            Assert.AreEqual(AnswerImpact.Partial, picked.Impact);
-            Assert.AreEqual("It half works.", picked.Consequence);
-            Assert.AreEqual("Believes X.", picked.Misconception);
-            Assert.AreEqual("Needs a network.", picked.Reason);
-            CollectionAssert.AreEqual(new[] { "Works offline" }, picked.Gaps);
+            Assert.AreEqual(AnswerImpact.Failure, picked.Impact, "an older backend's partial reads as a failure");
 
             var correct = resolution.ForAnswer(1);
             Assert.IsTrue(correct.IsCorrect);
             Assert.AreEqual(AnswerImpact.Success, correct.Impact);
-            Assert.IsEmpty(correct.Misconception, "never next to a correct answer");
             Assert.AreEqual(AnswerImpact.Failure, resolution.ForAnswer(2).Impact);
             Assert.IsNull(resolution.ForAnswer(3));
-
-            Assert.IsTrue(resolution.HasRequirementMatches);
-            Assert.AreEqual(1, resolution.MetCount(1));
-            Assert.AreEqual(0, resolution.MetCount(0));
-        }
-
-        [Test]
-        public void ToReview_MisconceptionFor_FollowsTheAnswer()
-        {
-            var review = GameQuestionMapper.ToReview(ParseAnswer(), "q1", 0);
-
-            Assert.AreEqual("Believes X.", review.MisconceptionFor(0));
-            Assert.AreEqual("Believes Y.", review.MisconceptionFor(2));
-            Assert.IsEmpty(review.MisconceptionFor(1));
-            Assert.IsEmpty(review.MisconceptionFor(3));
         }
 
         [Test]
@@ -555,20 +489,7 @@ namespace ExamCards.Exam.Tests
             var options = GameQuestionMapper.ToReview(result, "q1", 0).Resolution.Options;
 
             Assert.AreEqual(0, options.Single().Index);
-            Assert.AreEqual("It half works.", options[0].Consequence);
-        }
-
-        [Test]
-        public void ToReview_ResolutionFlow_MapsTheAddedSteps()
-        {
-            var flow = GameQuestionMapper.ToReview(ParseAnswer(), "q1", 0).Resolution.Flow;
-
-            Assert.AreEqual("process_flow", flow.Primary);
-            CollectionAssert.AreEqual(new[] { FlowNodeType.Start, FlowNodeType.Process }, flow.Nodes.Select(n => n.Type));
-            Assert.IsTrue(flow.Nodes[1].Added);
-            Assert.AreEqual(FlowStatus.Inferred, flow.Nodes[1].Status);
-            CollectionAssert.AreEqual(new[] { "e1" }, flow.Nodes[1].EntityRefs);
-            Assert.AreEqual("n2", flow.Edges.Single().Target);
+            Assert.IsFalse(options[0].IsCorrect);
         }
 
         [Test]
@@ -584,7 +505,6 @@ namespace ExamCards.Exam.Tests
             var review = GameQuestionMapper.ToReview(result, "q1", 0);
 
             Assert.IsTrue(review.Resolution.IsEmpty);
-            Assert.IsEmpty(review.StoryLine);
         }
 
         [Test]
@@ -593,14 +513,14 @@ namespace ExamCards.Exam.Tests
             var result = ParseAnswer();
             result.outcomes = new[]
             {
-                new GameOutcomeDto { index = 0, verdict = "incorrect", reason = "kept", impact = "sideways" },
-                new GameOutcomeDto { index = 0, verdict = "incorrect", reason = "repeated" },
+                new GameOutcomeDto { index = 0, verdict = "incorrect", impact = "sideways" },
+                new GameOutcomeDto { index = 0, verdict = "correct" },
                 new GameOutcomeDto { index = -1, verdict = "incorrect" },
                 new GameOutcomeDto { index = 2, verdict = "maybe" },
                 null,
             };
             var options = GameQuestionMapper.ToReview(result, "q1", 0).Resolution.Options;
-            Assert.AreEqual("kept", options.Single().Reason);
+            Assert.AreEqual(0, options.Single().Index, "the repeat is dropped, whatever it says");
             Assert.AreEqual(AnswerImpact.Failure, options[0].Impact, "an unknown impact on a wrong answer");
 
             // Answer 0 is wrong (correct_index 1), so a "correct" verdict for it contradicts the key.
@@ -611,7 +531,6 @@ namespace ExamCards.Exam.Tests
             };
             var review = GameQuestionMapper.ToReview(result, "q1", 0);
             Assert.IsEmpty(review.Resolution.Options);
-            Assert.AreEqual("Cache what must work offline.", review.Resolution.Rule);
         }
 
         [Test]

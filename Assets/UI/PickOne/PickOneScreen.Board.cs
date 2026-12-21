@@ -237,8 +237,6 @@ namespace ExamCards.UI
         {
             _run = run;
             _runRequest = _boardRequest;
-            // The keyword power starts off on each board.
-            _highlightsOn = false;
             // A question missing today (its card couldn't be composed, or it is held) keeps its place for later.
             _savedIds = saved?.questionIds ?? run.Questions.Select(question => question.Id).ToArray();
             _runServer = (_questionService as IRoundResumer)?.Server;
@@ -507,7 +505,6 @@ namespace ExamCards.UI
             _questionToReopen = null;
             _boardView.ShowBanner(null);
             _typing.Stop();
-            CloseCriteria();
             CloseAnswerInfo();
             // A card keeps its face while its text is the same, so another question starts with new cards.
             EnsureCardCount(0);
@@ -526,7 +523,6 @@ namespace ExamCards.UI
 
             _typing.Stop();
             CloseMap();
-            CloseCriteria();
             CloseAnswerInfo();
             ShowStatus(null);
             _session = null;
@@ -798,7 +794,6 @@ namespace ExamCards.UI
             CloseSearch();
             CloseSettings();
             CloseMap();
-            CloseCriteria();
             CloseAnswerInfo();
             _legend.Open(_run);
         }
@@ -819,7 +814,6 @@ namespace ExamCards.UI
             CloseSettings();
             CloseLegend();
             CloseMap();
-            CloseCriteria();
             CloseAnswerInfo();
             CloseDomainPanel();
             if (_newBoard.IsOpen)
