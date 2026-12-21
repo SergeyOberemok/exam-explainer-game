@@ -416,6 +416,8 @@ namespace ExamCards.UI
                 openQuestionId = (_view == ScreenView.Question ? _session?.Current.Id : _questionToReopen)
                     ?? string.Empty,
             };
+            // Where a story walk stands, for the capability map.
+            _run.StoryPlace?.WriteTo(progress);
             _progressStore.Save(progress);
             // The server's copy is what a reinstalled game resumes from.
             if (OnCurrentServer(_runServer))
@@ -552,7 +554,9 @@ namespace ExamCards.UI
             {
                 RenderStoryProgress();
                 var step = _run.CurrentStep;
-                if (_view == ScreenView.Board && step == 0 && _run.Walk.IsChapterStart(step) && _run.AnsweredCount == 0)
+                // A notice such as an expired save's stays: the walk's opening line is only shown again.
+                if (_view == ScreenView.Board && step == 0 && _run.Walk.IsChapterStart(step) && _run.AnsweredCount == 0
+                    && !_boardView.ShowsNotice)
                     _boardView.ShowBanner(StoryLines.Opened(_run.Walk, step, _storyCatalog), story: true);
             }
         }

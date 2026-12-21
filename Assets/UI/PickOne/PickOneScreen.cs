@@ -1187,6 +1187,9 @@ namespace ExamCards.UI
                 if (token.IsCancellationRequested || session != _session)
                     return;
                 Debug.LogException(e, this);
+                // A withdrawn question can never be answered, so a story walk mustn't wait for it.
+                if (IsWithdrawn(e))
+                    _run?.MarkWithdrawn(session.Current.Id);
                 ShowStatus(IsRateLimited(e) ? RateLimitedText : IsWithdrawn(e) ? WithdrawnText
                     : e is NoRevealChargesException ? NoRevealLeftText : failureText);
                 RenderPrompt();

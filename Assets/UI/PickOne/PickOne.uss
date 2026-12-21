@@ -892,6 +892,58 @@
     background-color: var(--mint);
 }
 
+/* A story walk's marks (CapabilityMapView.ShowStory): the station being played gets a ring and a NEXT tag, those
+   already played a tick. Absolute children of the problem box, shown by its class. */
+.capmap__station-ring,
+.capmap__station-tag,
+.capmap__walked-tick {
+    position: absolute;
+    display: none;
+}
+
+.capmap__station-ring {
+    left: -6px;
+    top: -6px;
+    right: -6px;
+    bottom: -6px;
+    border-width: 3px;
+    border-color: var(--mint-ink);
+    border-radius: 3px;
+}
+
+.capmap__station-tag {
+    left: -6px;
+    top: -20px;
+    padding: 1px 5px;
+    font-size: 10px;
+    -unity-font-style: bold;
+    color: var(--mint-ink);
+    background-color: var(--mint);
+    border-width: 1px;
+    border-color: var(--mint-ink);
+}
+
+.capmap__walked-tick {
+    top: -8px;
+    right: -8px;
+    width: 16px;
+    height: 16px;
+    font-size: 11px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    color: var(--mint-ink);
+    background-color: var(--mint);
+    border-width: 1px;
+    border-color: var(--mint-ink);
+    border-radius: 8px;
+}
+
+.capmap__node--station .capmap__station-ring,
+.capmap__node--station .capmap__station-tag,
+.capmap__node--walked .capmap__walked-tick {
+    display: flex;
+}
+
 /* A domain box's "i": in its padding, top right; it opens the domain panel instead of picking. */
 .capmap__node--domain {
     width: 190px;

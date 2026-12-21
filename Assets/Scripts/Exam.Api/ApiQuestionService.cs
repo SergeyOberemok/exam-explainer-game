@@ -174,7 +174,8 @@ namespace ExamCards.Exam.Api
             // `total` counts every playable match, so more than the round holds means later batches can follow.
             return new ApiExamRound(_client, round.round_id, questions, round.fifty_fifty_charges, batchSize,
                 hasMore: round.total > questions.Count,
-                secretIds: GameQuestionMapper.ToSecretIds(round.secret_ids, questions),
+                // Not filtered against the first batch: a story walk's secrets can come in later ones.
+                secretIds: GameQuestionMapper.ToSecretIds(round.secret_ids),
                 walk: GameQuestionMapper.ToWalk(round.walk, questions));
         }
 

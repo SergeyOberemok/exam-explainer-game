@@ -134,6 +134,10 @@ namespace ExamCards.UI
             _freeflowActions.RemoveFromClassList(HiddenClass);
         }
 
+        /// <summary>True while a banner that isn't the walk's (such as an expired save's notice) is showing.</summary>
+        public bool ShowsNotice =>
+            !_banner.ClassListContains(HiddenClass) && !_banner.ClassListContains("board__banner--story");
+
         /// <summary>A line over the board for a few seconds, or none for null; a <paramref name="story"/> line is the walk's.</summary>
         public void ShowBanner(string text, bool story = false)
         {

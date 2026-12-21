@@ -55,6 +55,18 @@ namespace ExamCards.Exam
         /// </summary>
         public bool done;
 
+        /// <summary>
+        /// A story walk's place (<see cref="BoardRun.StoryPlace"/>), for the capability map: the station being
+        /// played and its chapter (empty without a walk, or once every station is played), its index and the number
+        /// of stations, and the stations already played. Keys only; a save from before them has none.
+        /// </summary>
+        public string storyChapter;
+
+        public string storyStation;
+        public int storyStep;
+        public int storySteps;
+        public string[] storyWalked;
+
         /// <summary>When the store last wrote this save (UTC, round-trip format); empty before there was a store stamp.</summary>
         public string savedAtUtc;
 

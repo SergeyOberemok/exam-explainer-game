@@ -110,8 +110,8 @@ namespace ExamCards.UI
         {
             SetStory(story, notify: false);
             SetMode(last?.Mode ?? BoardMode.Classic, notify: false);
-            // Freeflow has no count: the default then.
-            SetCount(last is { IsFreeflow: false } ? last.Count : BoardRequest.DefaultCount, notify: false);
+            // Freeflow has no count: the default then; a story walk taken up anew starts with every crate.
+            SetCount(BoardRequest.StartCount(last, story), notify: false);
             _newOnly = newOnly;
             ShowNewOnly();
         }

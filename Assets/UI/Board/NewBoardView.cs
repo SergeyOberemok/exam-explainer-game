@@ -210,10 +210,13 @@ namespace ExamCards.UI
                 _filter = keys.Count > 0 ? BoardFilter.Problem : BoardFilter.All;
                 _preferredValue = keys.Count > 0 ? keys[0] : null;
             }
-            // Freeflow has no count (it is saved as All): an exam chosen from it keeps the last crate count.
-            SetCount(current.IsFreeflow ? _count : current.Count);
+            var walks = BoardRequest.CanWalk(current.Filter) && !current.IsFreeflow;
+            var startStory = walks ? current.IsStory : story;
+            // Freeflow has no count (it is saved as All): an exam chosen from it keeps the last crate count. A board
+            // that can walk and takes the story path anew starts with every crate.
+            SetCount(current.IsFreeflow ? _count : walks ? BoardRequest.StartCount(current, startStory) : current.Count);
             SetMode(current.Mode);
-            ShowStory(BoardRequest.CanWalk(current.Filter) && !current.IsFreeflow ? current.IsStory : story);
+            ShowStory(startStory);
             _freeflow = current.IsFreeflow;
             // New-only counts drop with every question learned since they were loaded: load them afresh.
             foreach (var key in _optionsByKind.Keys.Where(key => key.NewOnly).ToList())

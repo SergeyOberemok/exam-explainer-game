@@ -96,12 +96,28 @@ namespace ExamCards.Exam
         int _announcedStep = -1;
 
         /// <summary>
-        /// True for a crate whose question is settled: answered (scored) and, in exploration, solved or given up. A
-        /// story walk's next station opens once each crate of the current one is.
+        /// True for a crate whose question is settled: answered (scored) and, in exploration, solved or given up, or
+        /// withdrawn (<see cref="MarkWithdrawn"/>), since it can never be answered. A story walk's next station opens
+        /// once each crate of the current one is.
         /// </summary>
         public bool IsCrateSettled(int index) =>
-            _sessions.TryGetValue(_questions[index].Id, out var session)
+            _withdrawn.Contains(_questions[index].Id)
+            || _sessions.TryGetValue(_questions[index].Id, out var session)
             && session.IsCurrentAnswered && !session.IsExploring;
+
+        // Questions the round refused to play because they were withdrawn after they joined it.
+        readonly HashSet<string> _withdrawn = new HashSet<string>();
+
+        /// <summary>
+        /// Notes that the round refused a question as withdrawn (422 <c>question_not_playable</c>): it can never be
+        /// answered, so a story walk passes over its crate instead of keeping the later stations sealed. Not saved: a
+        /// resumed walk passes it again on the next refused answer.
+        /// </summary>
+        public void MarkWithdrawn(string questionId)
+        {
+            if (!string.IsNullOrEmpty(questionId))
+                _withdrawn.Add(questionId);
+        }
 
         /// <summary>The story walk's station being played; -1 without a walk, <see cref="StoryWalk.StepCount"/> once all are played.</summary>
         public int CurrentStep => Walk?.CurrentStep(IsCrateSettled) ?? -1;
@@ -113,6 +129,24 @@ namespace ExamCards.Exam
             {
                 var step = CurrentStep;
                 return step >= 0 && step < Walk.StepCount ? Walk.Steps[step] : null;
+            }
+        }
+
+        /// <summary>
+        /// Where a story walk stands, for the capability map: the current station (null once every one is played),
+        /// the stations before it, and the count. Null without a walk.
+        /// </summary>
+        public StoryPlace StoryPlace
+        {
+            get
+            {
+                if (Walk == null)
+                    return null;
+                var step = CurrentStep;
+                var walked = Walk.Steps.Take(step).Select(s => s.Station).Where(k => !string.IsNullOrEmpty(k))
+                    .Distinct().ToArray();
+                var current = CurrentWalkStep;
+                return new StoryPlace(current?.Chapter, current?.Station, step, Walk.StepCount, walked);
             }
         }
 

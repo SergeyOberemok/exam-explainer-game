@@ -687,6 +687,14 @@ namespace ExamCards.Exam.Api
                 .Select(chapter => new StoryChapter(EntityIconResolver.CleanKey(chapter.key), chapter.title,
                     chapter.district, chapter.intro, chapter.outro)));
 
+        /// <summary>
+        /// A new round's secret crates, every id it sends: a story walk spreads them over the whole board, so most
+        /// can be in batches not loaded yet (and batches carry none). Only empty ids and repeats are dropped.
+        /// </summary>
+        public static IReadOnlyList<string> ToSecretIds(string[] ids) =>
+            (ids ?? Array.Empty<string>()).Where(id => !string.IsNullOrEmpty(id)).Distinct().ToArray();
+
+        /// <summary>A read-back round's secret crates: only those among its questions, which are all of them.</summary>
         public static IReadOnlyList<string> ToSecretIds(string[] ids, IReadOnlyList<Question> questions)
         {
             var known = new HashSet<string>((questions ?? Array.Empty<Question>()).Select(question => question.Id));

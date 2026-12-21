@@ -154,6 +154,27 @@ namespace ExamCards.UI
         /// </summary>
         bool HasResumableSave() => _run == null && _progressStore != null && _progressStore.LoadAll().Any(ExamCards.Exam.Api.BoardLoader.IsResumable);
 
+        /// <summary>
+        /// The story walk the map marks, of the map's exam: the loaded board's, else the newest resumable save's.
+        /// Null when neither is a story walk.
+        /// </summary>
+        StoryPlace StoryPlaceOnMap()
+        {
+            if (_run is { IsStory: true } && !_boardFinished && _runRequest?.Kind == _capabilityMapKind)
+                return _run.StoryPlace;
+            if (_run != null || _progressStore == null)
+                return null;
+            foreach (var saved in _progressStore.LoadAll())
+            {
+                if (!ExamCards.Exam.Api.BoardLoader.IsResumable(saved)
+                    || BoardRequest.TryParse(saved.request) is not { IsStory: true } request
+                    || request.Kind != _capabilityMapKind)
+                    continue;
+                return StoryPlace.From(saved);
+            }
+            return null;
+        }
+
         /// <summary>Another saved game, not the one on screen, is half-played.</summary>
         bool HasOtherUnsettledSave() =>
             _progressStore != null && _progressStore.LoadAll().Any(saved => !saved.done && saved.roundId != _run?.RoundId);
@@ -223,6 +244,7 @@ namespace ExamCards.UI
         {
             // What was learned on another map means nothing on this one; this map's is fetched afresh below.
             _capabilityMap.ShowMastery(ReferenceEquals(map, _masteryMap) ? _mapMastery : MapMastery.None);
+            _capabilityMap.ShowStory(MapStoryMark.From(StoryPlaceOnMap(), map));
             _capabilityMap.Bind(map, showCapabilities);
             _mapSelection.Bind(map);
             RenderMapSelection();

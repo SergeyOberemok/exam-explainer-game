@@ -38,6 +38,8 @@ namespace ExamCards.UI
             PlayerPrefs.HasKey(NewOnlyKey) ? PlayerPrefs.GetInt(NewOnlyKey, 0) == 1 : Load()?.NewOnly ?? false;
 
         /// <summary>Whether the player last chose the story path for a board that can walk one.</summary>
-        public static bool LoadStory() => PlayerPrefs.GetInt(StoryKey, 0) == 1;
+        /// <remarks>Before any choice, <see cref="BoardRequest.StoryByDefault"/>.</remarks>
+        public static bool LoadStory() =>
+            PlayerPrefs.HasKey(StoryKey) ? PlayerPrefs.GetInt(StoryKey, 0) == 1 : BoardRequest.StoryByDefault;
     }
 }

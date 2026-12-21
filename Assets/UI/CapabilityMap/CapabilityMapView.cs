@@ -64,6 +64,8 @@ namespace ExamCards.UI
         const string FocusingClass = "capmap__canvas--focusing";
         const string FocusClass = "capmap__node--focus";
         const string MasteredClass = "capmap__node--mastered";
+        const string StationClass = "capmap__node--station";
+        const string WalkedClass = "capmap__node--walked";
         const string LockedChipClass = "capmap__layer-chip--locked";
         const string ActiveRowClass = "capmap__principle--active";
         const string IntroClass = "capmap__intro";
@@ -93,6 +95,7 @@ namespace ExamCards.UI
         CapabilityMap _map;
         MapSelection _selection;
         MapMastery _mastery = MapMastery.None;
+        MapStoryMark _story = MapStoryMark.None;
         RadialMapLayoutResult _layout;
         MapLayers _wantedLayers;
         IReadOnlyList<MapPrinciple> _principles = Array.Empty<MapPrinciple>();
@@ -288,6 +291,7 @@ namespace ExamCards.UI
             BuildPrinciples();
             ShowSelection(_selection);
             ShowMastery(_mastery);
+            ShowStory(_story);
             RenderLayers();
             if (IsVisible)
                 ScheduleLayout();
@@ -313,6 +317,20 @@ namespace ExamCards.UI
                     SetFill(problemFill, _mastery.IsKnown, _mastery.ShareOf(problem));
                     problemFill.parent.parent.EnableInClassList(MasteredClass, _mastery.IsMastered(problem));
                 }
+            }
+        }
+
+        /// <summary>
+        /// Marks a story walk on the problem boxes: the station being played (a ring and a NEXT tag) and those already
+        /// played (a tick). Classes only, on children the boxes have from the start, so nothing is measured again.
+        /// </summary>
+        public void ShowStory(MapStoryMark story)
+        {
+            _story = story ?? MapStoryMark.None;
+            foreach (var (node, key) in _problemKeys)
+            {
+                node.EnableInClassList(StationClass, _story.IsStation(key));
+                node.EnableInClassList(WalkedClass, _story.IsWalked(key));
             }
         }
 
@@ -532,6 +550,16 @@ namespace ExamCards.UI
             node.Add(TextLabel(problem.Title, "capmap__problem-title"));
             node.Add(TextLabel(problem.Count.ToString(CultureInfo.InvariantCulture), "capmap__problem-count"));
             node.Add(MasteryBar(out masteryFill));
+            // A story walk's marks (ShowStory): absolute, shown only by the box's class.
+            var ring = new VisualElement { pickingMode = PickingMode.Ignore };
+            ring.AddToClassList("capmap__station-ring");
+            node.Add(ring);
+            var tag = TextLabel("NEXT", "capmap__station-tag");
+            tag.pickingMode = PickingMode.Ignore;
+            node.Add(tag);
+            var tick = TextLabel("\u2713", "capmap__walked-tick");
+            tick.pickingMode = PickingMode.Ignore;
+            node.Add(tick);
             node.tooltip = Plural(problem.Count, "question");
             return node;
         }

@@ -106,6 +106,21 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
+        public void Board_PassesOverAWithdrawnCrate_SoTheWalkNeverLocks()
+        {
+            var run = Board(Walk());
+            Run(run.Open(0).AnswerAsync(1));
+
+            // The round refuses crate 1 as withdrawn (422 question_not_playable): it can never be answered.
+            run.MarkWithdrawn(run.Questions[1].Id);
+
+            Assert.IsTrue(run.IsCrateSettled(1));
+            Assert.AreEqual(1, run.CurrentStep);
+            Assert.IsFalse(run.IsSealed(2));
+            Assert.AreEqual(1, run.AnsweredCount, "a withdrawn crate isn't counted as answered");
+        }
+
+        [Test]
         public void Board_InExploration_WaitsUntilTheCrateIsSolvedOrGivenUp()
         {
             var keyed = new[] { Keyed("a", "p"), Keyed("a", "q") };
@@ -203,6 +218,69 @@ namespace ExamCards.Exam.Tests
             var eight = string.Join("\u001f", story.Serialize().Split('\u001f').Take(8));
             Assert.IsFalse(BoardRequest.TryParse(eight).IsStory);
             Assert.IsNull(BoardRequest.TryParse(eight + "\u001f2"));
+        }
+
+        [Test]
+        public void StartCount_TakesTheStoryPathWithEveryCrate_UnlessTheLastBoardWasAStoryAlready()
+        {
+            Assert.IsTrue(BoardRequest.StoryByDefault, "a map pick walks the story until the player says otherwise");
+            // First launch, and after a free board or freeflow: every crate.
+            Assert.AreEqual(BoardRequest.AllQuestions, BoardRequest.StartCount(null, story: true));
+            Assert.AreEqual(BoardRequest.AllQuestions,
+                BoardRequest.StartCount(new BoardRequest(BoardFilter.Problems, "p", 12), story: true));
+            Assert.AreEqual(BoardRequest.AllQuestions, BoardRequest.StartCount(BoardRequest.Freeflow(), story: true));
+            // A story board the player sized keeps its size; a free choice keeps the last count.
+            Assert.AreEqual(12,
+                BoardRequest.StartCount(new BoardRequest(BoardFilter.Problems, "p", 12, story: true), story: true));
+            Assert.AreEqual(12, BoardRequest.StartCount(new BoardRequest(BoardFilter.Problems, "p", 12), story: false));
+            Assert.AreEqual(BoardRequest.DefaultCount, BoardRequest.StartCount(null, story: false));
+            Assert.AreEqual(BoardRequest.DefaultCount, BoardRequest.StartCount(BoardRequest.Freeflow(), story: false));
+        }
+
+        [Test]
+        public void StoryPlace_FollowsTheAnswers_AndRoundTripsThroughASave()
+        {
+            var run = Board(Walk());
+            Run(run.Open(0).AnswerAsync(1));
+            Run(run.Open(1).AnswerAsync(0));
+
+            var place = run.StoryPlace;
+            Assert.AreEqual(("a", "q", 1, 3), (place.Chapter, place.Station, place.Step, place.Steps));
+            CollectionAssert.AreEqual(new[] { "p" }, place.Walked);
+
+            var progress = new BoardProgress();
+            place.WriteTo(progress);
+            var back = StoryPlace.From(progress);
+            Assert.AreEqual(("a", "q", 1, 3), (back.Chapter, back.Station, back.Step, back.Steps));
+            CollectionAssert.AreEqual(new[] { "p" }, back.Walked);
+            Assert.IsNull(StoryPlace.From(new BoardProgress()), "a save from before, or of a free board");
+            Assert.IsNull(Board(Walk(), story: false).StoryPlace);
+        }
+
+        [Test]
+        public void MapMark_NamesTheStationAndThePlayedOnes_OnlyWhereTheMapHasThem()
+        {
+            var map = new CapabilityMap("Claude", new[]
+            {
+                new CapabilityDomain("d", "D", 0, 2, 5, new[]
+                {
+                    new MapCapability("c", new[] { new MapProblem("p", "P", 0, -1, 3), new MapProblem("q", "Q", 1, -1, 2) }),
+                }),
+            });
+
+            var mark = MapStoryMark.From(new StoryPlace("b", "q", 3, 5, new[] { "p", "q", "gone" }), map);
+            Assert.IsTrue(mark.IsStation("q"));
+            Assert.IsFalse(mark.IsWalked("q"), "played in an earlier chapter, it is the station again now");
+            Assert.IsTrue(mark.IsWalked("p"));
+            Assert.IsFalse(mark.IsWalked("gone"));
+
+            var offMap = MapStoryMark.From(new StoryPlace("b", "gone", 1, 2, null), map);
+            Assert.IsTrue(offMap.IsEmpty);
+            // Every station played: nothing is next.
+            var played = MapStoryMark.From(new StoryPlace("", "", 2, 2, new[] { "p", "q" }), map);
+            Assert.IsFalse(played.IsStation(""));
+            Assert.IsTrue(played.IsWalked("q"));
+            Assert.IsTrue(MapStoryMark.From(null, map).IsEmpty);
         }
 
         [Test]

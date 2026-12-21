@@ -337,6 +337,14 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
+        public void NewRound_KeepsSecretsOfBatchesNotLoadedYet()
+        {
+            // A story walk spreads its secrets over the whole board, past the first batch.
+            CollectionAssert.AreEqual(new[] { Q1, "later-batch" },
+                GameQuestionMapper.ToSecretIds(new[] { Q1, "", null, "later-batch", Q1 }));
+        }
+
+        [Test]
         public void Contract_ACorrectAnswerOnTheSecretCrate_EarnsTheSkill()
         {
             var review = GameQuestionMapper.ToReview(Parse<GameCardAnswerResultDto>("v2_answer.json"), Q1, 1);

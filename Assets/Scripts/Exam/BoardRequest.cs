@@ -180,6 +180,21 @@ namespace ExamCards.Exam
 
         public const string StoryLabel = "Story";
 
+        /// <summary>The path a board that can walk takes before the player has chosen one: the story walk.</summary>
+        public const bool StoryByDefault = true;
+
+        /// <summary>
+        /// The crate count to start a choice from, after <paramref name="last"/> (null for none): its count, or the
+        /// default after freeflow (which has none). A story walk is played in full, so taking the story path from a
+        /// board that wasn't one starts with every crate.
+        /// </summary>
+        public static int StartCount(BoardRequest last, bool story)
+        {
+            if (story && last is not { IsStory: true })
+                return AllQuestions;
+            return last is { IsFreeflow: false } ? last.Count : DefaultCount;
+        }
+
         public const string FreeLabel = "Free";
 
         /// <summary>The questions a board is filled up to: <see cref="Count"/>, or the board's maximum for all.</summary>

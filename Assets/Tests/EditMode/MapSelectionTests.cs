@@ -40,6 +40,21 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
+        public void TheDefaultChoices_MakeAStoryBoardOfEveryCrate()
+        {
+            var selection = Selection();
+            selection.ToggleDomain("agents");
+
+            var story = BoardRequest.StoryByDefault;
+            var request = selection.ToRequest(BoardRequest.StartCount(null, story), BoardMode.Classic,
+                ExamKind.Architect, false, story);
+
+            Assert.AreEqual(BoardFilter.Domain, request.Filter);
+            Assert.IsTrue(request.IsStory);
+            Assert.AreEqual(BoardRequest.AllQuestions, request.Count);
+        }
+
+        [Test]
         public void AProblemToggles_AndAnUnknownOneIsRefused()
         {
             var selection = Selection();
