@@ -21,9 +21,12 @@ namespace ExamCards.Exam.Api
         /// <param name="revealCharges">The Reveal charges the round holds (0 for a new round).</param>
         public ApiExamRound(GameApiClient client, string roundId, IReadOnlyList<Question> questions,
             int fiftyFiftyCharges, int batchSize, bool hasMore, int nextBatch = 1,
-            IReadOnlyCollection<string> secretIds = null, int revealCharges = 0)
+            IReadOnlyCollection<string> secretIds = null, int revealCharges = 0,
+            IReadOnlyDictionary<string, WalkPlace> walk = null)
         {
             _client = client;
+            foreach (var pair in walk ?? new Dictionary<string, WalkPlace>())
+                _walk[pair.Key] = pair.Value;
             SecretIds = secretIds ?? Array.Empty<string>();
             RevealCharges = Math.Max(0, revealCharges);
             _nextBatch = nextBatch;
@@ -41,6 +44,11 @@ namespace ExamCards.Exam.Api
         public bool HasMore { get; private set; }
         public IReadOnlyCollection<string> SecretIds { get; }
         public int RevealCharges { get; }
+
+        // A route walk's places, the start's and each batch's.
+        readonly Dictionary<string, WalkPlace> _walk = new Dictionary<string, WalkPlace>();
+
+        public IReadOnlyDictionary<string, WalkPlace> Walk => _walk;
 
         public async Task<RevealResult> RevealAsync(string questionId, CancellationToken cancellationToken = default)
         {
@@ -138,6 +146,8 @@ namespace ExamCards.Exam.Api
             var result = await _client.PostAsync<GameCardBatchDto>(_roundPath + "/batches", request, true,
                 cancellationToken);
             var questions = GameQuestionMapper.BuildBatch(result, batchIndex);
+            foreach (var pair in GameQuestionMapper.ToWalk(result.walk, questions))
+                _walk[pair.Key] = pair.Value;
             return (questions, result.remaining);
         }
     }

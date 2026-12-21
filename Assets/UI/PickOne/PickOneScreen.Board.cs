@@ -218,6 +218,7 @@ namespace ExamCards.UI
             SetView(ScreenView.Board);
             RenderProgress();
             RenderGameKind();
+            RenderStoryProgress();
         }
 
         /// <summary>The freeflow game is loaded: no board, questions chosen with search.</summary>
@@ -247,6 +248,8 @@ namespace ExamCards.UI
             if (saved != null && run.Count < saved.questionIds.Length)
                 Debug.LogWarning($"{saved.questionIds.Length - run.Count} of the saved board's questions are no longer served.", this);
             RenderGameKind();
+            RenderStoryProgress();
+            LoadStoryCatalog(run, _boardRequest.Kind);
             if (run.IsFreeflow)
             {
                 StartFreeflow(saved);
@@ -464,6 +467,7 @@ namespace ExamCards.UI
                 _layout = CrateBoardLayout.Compute(_run.Questions, _areaAspect);
                 _board.Show(_layout);
                 BindBoard();
+                AnnounceStoryStep();
             }
             _board.Fit(area, _boardView.PanelSize);
             _board.SetVisible(true);
@@ -473,7 +477,85 @@ namespace ExamCards.UI
 
         /// <summary>Draws the crates, with which have been opened and how that went.</summary>
         void BindBoard() =>
-            _boardView.Bind(_layout, _run.Questions, _run.StateOf, _run.IsUnsolved, _run.IsSecret, _run.IsSkillEarned);
+            _boardView.Bind(_layout, _run.Questions, _run.StateOf, _run.IsUnsolved, _run.IsSecret, _run.IsSkillEarned,
+                IsCurrentCrate());
+
+        /// <summary>
+        /// Which crates are of the story walk's station being played and still to answer (framed on the board); none
+        /// without a walk. The station is worked out once per call.
+        /// </summary>
+        Func<int, bool> IsCurrentCrate()
+        {
+            if (_run is not { IsStory: true })
+                return null;
+            var step = _run.CurrentStep;
+            return crate => _run.Walk.StepOf(crate) == step && !_run.IsCrateSettled(crate);
+        }
+
+        // ---------- story walk ----------
+
+        // The story's chapters for the walk's lines, per question service and exam; empty until loaded.
+        StoryCatalog _storyCatalog = StoryCatalog.Empty;
+        (IQuestionService Service, ExamKind Kind) _storyFor;
+
+        /// <summary>
+        /// Says which station the walk has just opened, once each: the chapter's lines as it enters one. Also sets the
+        /// header's chapter and station.
+        /// </summary>
+        void AnnounceStoryStep()
+        {
+            RenderStoryProgress();
+            if (_run is not { IsStory: true } || _view != ScreenView.Board)
+                return;
+            var step = _run.TakeOpenedStep();
+            if (step >= 0)
+                _boardView.ShowBanner(StoryLines.Opened(_run.Walk, step, _storyCatalog), story: true);
+        }
+
+        void RenderStoryProgress()
+        {
+            var line = _run is { IsStory: true } ? StoryLines.Progress(_run.Walk, _run.CurrentStep, _storyCatalog) : null;
+            _storyLabel.text = line ?? string.Empty;
+            _storyLabel.EnableInClassList(HiddenClass, string.IsNullOrEmpty(line));
+        }
+
+        /// <summary>
+        /// Loads the story's chapters for a story walk's lines, once per question service and exam. Without them the
+        /// lines name chapters by key; a failure only leaves them so.
+        /// </summary>
+        async void LoadStoryCatalog(BoardRun run, ExamKind kind)
+        {
+            if (!run.IsStory || _questionService is not IStorySource source)
+                return;
+            if (ReferenceEquals(_storyFor.Service, _questionService) && _storyFor.Kind == kind && _storyCatalog.Count > 0)
+                return;
+            var service = _questionService;
+            try
+            {
+                var catalog = await source.GetStoryAsync(kind, _roundCancellation?.Token ?? CancellationToken.None);
+                if (!ReferenceEquals(service, _questionService))
+                    return;
+                _storyCatalog = catalog;
+                _storyFor = (service, kind);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"Couldn't load the story's chapters: {e.Message}", this);
+                return;
+            }
+            // The run still on screen gets the chapter's title, and the opening line it showed without one again.
+            if (ReferenceEquals(run, _run))
+            {
+                RenderStoryProgress();
+                var step = _run.CurrentStep;
+                if (_view == ScreenView.Board && step == 0 && _run.Walk.IsChapterStart(step) && _run.AnsweredCount == 0)
+                    _boardView.ShowBanner(StoryLines.Opened(_run.Walk, step, _storyCatalog), story: true);
+            }
+        }
 
         void SetView(ScreenView view)
         {
@@ -495,6 +577,12 @@ namespace ExamCards.UI
         {
             if (_view != ScreenView.Board || _run == null || _boardFinished)
                 return;
+            // A later station of the story walk: say which one comes first.
+            if (_run.StateOf(index) == CrateState.Sealed)
+            {
+                _boardView.ShowBanner(StoryLines.Sealed(_run.CurrentWalkStep), story: true);
+                return;
+            }
             PlayQuestion(_run.Open(index));
         }
 
@@ -531,9 +619,11 @@ namespace ExamCards.UI
             if (_run == null)
                 return;
             // The grid stays built; only the crate just played changes.
-            if (_layout != null && !_boardView.Refresh(_layout, _run.StateOf, _run.IsUnsolved, _run.IsSkillEarned))
+            if (_layout != null
+                && !_boardView.Refresh(_layout, _run.StateOf, _run.IsUnsolved, _run.IsSkillEarned, IsCurrentCrate()))
                 BindBoard();
             UpdateBoard();
+            AnnounceStoryStep();
             if (_run.IsFreeflow)
                 ShowFreeflowHome();
             if (_run.IsDone)
@@ -634,7 +724,7 @@ namespace ExamCards.UI
             // The modal takes the finished board's results' place; closing it brings them back.
             _resultsOverlay.AddToClassList(ResultsHiddenClass);
             _newBoard.SetCanLearn(CanLearn());
-            _newBoard.Open(_boardRequest);
+            _newBoard.Open(_boardRequest, BoardChoiceStore.LoadStory());
             // Freeflow needs no lists; an exam's load when it is chosen.
             if (!_newBoard.HasOptions && !_newBoard.IsFreeflow)
                 LoadBoardOptions();
@@ -686,6 +776,8 @@ namespace ExamCards.UI
                 _newBoard.ToggleKind();
             if (keyboard[Key.L].wasPressedThisFrame)
                 _newBoard.ToggleNewOnly();
+            if (keyboard[Key.W].wasPressedThisFrame)
+                _newBoard.ToggleStory();
             _newBoard.HandleKeys(keyboard[Key.LeftArrow].wasPressedThisFrame, keyboard[Key.RightArrow].wasPressedThisFrame,
                 keyboard[Key.UpArrow].wasPressedThisFrame, keyboard[Key.DownArrow].wasPressedThisFrame,
                 WasNextKeyPressed(keyboard));

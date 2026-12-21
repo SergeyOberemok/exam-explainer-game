@@ -661,6 +661,32 @@ namespace ExamCards.Exam.Api
         /// The secret crates among <paramref name="questions"/>, each once. Lenient: an id the round's questions don't
         /// have is dropped (only a crate can be secret).
         /// </returns>
+        /// <returns>
+        /// A route walk's places by question id, leniently: an entry for a question the response doesn't have, a
+        /// second one for a question, or one without a station is dropped.
+        /// </returns>
+        public static IReadOnlyDictionary<string, WalkPlace> ToWalk(GameWalkStepDto[] walk,
+            IReadOnlyList<Question> questions)
+        {
+            var known = new HashSet<string>((questions ?? Array.Empty<Question>()).Select(question => question.Id));
+            var places = new Dictionary<string, WalkPlace>();
+            foreach (var step in walk ?? Array.Empty<GameWalkStepDto>())
+            {
+                if (step == null || string.IsNullOrEmpty(step.question_id) || !known.Contains(step.question_id)
+                    || string.IsNullOrWhiteSpace(step.station) || places.ContainsKey(step.question_id))
+                    continue;
+                places[step.question_id] = new WalkPlace(step.chapter, step.station, step.station_title);
+            }
+            return places;
+        }
+
+        /// <summary>The story's chapters, every one the backend lists (a count of 0 included), without a bad key.</summary>
+        public static StoryCatalog ToStoryCatalog(GameStoryDto story) =>
+            new StoryCatalog((story?.chapters ?? Array.Empty<GameChapterDto>())
+                .Where(chapter => chapter != null && EntityIconResolver.CleanKey(chapter.key) != null)
+                .Select(chapter => new StoryChapter(EntityIconResolver.CleanKey(chapter.key), chapter.title,
+                    chapter.district, chapter.intro, chapter.outro)));
+
         public static IReadOnlyList<string> ToSecretIds(string[] ids, IReadOnlyList<Question> questions)
         {
             var known = new HashSet<string>((questions ?? Array.Empty<Question>()).Select(question => question.Id));

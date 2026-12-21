@@ -15,7 +15,7 @@ namespace ExamCards.Exam.Api
     /// With a player id (<see cref="PlayerIdStore"/>) the backend marks the questions the player learns, and "new
     /// only" boards and counts leave them out (<see cref="ILearnedQuestions"/>); without one nothing is learned.
     /// </summary>
-    public sealed class ApiQuestionService : IQuestionService, IQuestionSearch, IRoundResumer, ILearnedQuestions,
+    public sealed class ApiQuestionService : IQuestionService, IQuestionSearch, IRoundResumer, ILearnedQuestions, IStorySource,
         ICapabilityMapSource, IRoundSaveSync
     {
         /// <summary>The API version the game speaks; a breaking backend change moves to a new prefix.</summary>
@@ -78,7 +78,8 @@ namespace ExamCards.Exam.Api
                 var round = new ApiExamRound(_client, roundId, questions, state.fifty_fifty_remaining, _questionCount,
                     hasMore: state.remaining > 0, nextBatch: state.batch_count,
                     secretIds: GameQuestionMapper.ToSecretIds(state.secret_ids, questions),
-                    revealCharges: Math.Max(0, state.reveal_remaining));
+                    revealCharges: Math.Max(0, state.reveal_remaining),
+                    walk: GameQuestionMapper.ToWalk(state.walk, questions));
                 return new ResumedRound(round, reviews, eliminated, state.correct_streak, picks,
                     GameQuestionMapper.ToRevealed(state, questions));
             }
@@ -147,6 +148,12 @@ namespace ExamCards.Exam.Api
                 case BoardFilter.Section: request.section = board.Value; break;
                 case BoardFilter.Tag: request.tag = board.Value; break;
             }
+            if (board.IsStory)
+            {
+                // Station by station along the story: the backend orders the round and names each card's station.
+                request.ordered = true;
+                request.walk = "route";
+            }
             return StartRoundAsync(request, count, cancellationToken);
         }
 
@@ -167,7 +174,8 @@ namespace ExamCards.Exam.Api
             // `total` counts every playable match, so more than the round holds means later batches can follow.
             return new ApiExamRound(_client, round.round_id, questions, round.fifty_fifty_charges, batchSize,
                 hasMore: round.total > questions.Count,
-                secretIds: GameQuestionMapper.ToSecretIds(round.secret_ids, questions));
+                secretIds: GameQuestionMapper.ToSecretIds(round.secret_ids, questions),
+                walk: GameQuestionMapper.ToWalk(round.walk, questions));
         }
 
         /// <summary>
@@ -223,6 +231,25 @@ namespace ExamCards.Exam.Api
             catch (ApiException e) when (e.StatusCode == 404)
             {
                 return CapabilityMap.Empty;
+            }
+        }
+
+        /// <summary>
+        /// The story's chapters with <c>GET /v2/game/story</c>, for a story walk's lines. Reading changes nothing, so a
+        /// transient failure is retried; a 404 (an older backend) is an empty catalog.
+        /// </summary>
+        /// <exception cref="ApiException">The request failed.</exception>
+        public async Task<StoryCatalog> GetStoryAsync(ExamKind kind, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                var dto = await _client.GetAsync<GameStoryDto>(Prefix + "/game/story?" + OptionsQuery(kind),
+                    cancellationToken);
+                return GameQuestionMapper.ToStoryCatalog(dto);
+            }
+            catch (ApiException e) when (e.StatusCode == 404)
+            {
+                return StoryCatalog.Empty;
             }
         }
 

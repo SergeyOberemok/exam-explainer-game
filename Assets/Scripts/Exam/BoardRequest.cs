@@ -91,7 +91,7 @@ namespace ExamCards.Exam
 
         public BoardRequest(BoardFilter filter, string value, int count, string title = null,
             BoardMode mode = BoardMode.Classic, ExamKind kind = ExamKind.Architect, bool freeflow = false,
-            bool newOnly = false)
+            bool newOnly = false, bool story = false)
         {
             if (count < 0)
                 throw new ArgumentOutOfRangeException(nameof(count));
@@ -112,6 +112,8 @@ namespace ExamCards.Exam
             IsFreeflow = freeflow;
             // Freeflow has no board to fill: the player picks each question.
             NewOnly = newOnly && !freeflow;
+            // A story walk needs questions that have a place in the story: a chapter's, or problems'.
+            IsStory = story && !freeflow && CanWalk(filter);
             if (freeflow && (filter != BoardFilter.All || count != AllQuestions))
                 throw new ArgumentException("A freeflow game has no filter or count.", nameof(freeflow));
         }
@@ -165,6 +167,21 @@ namespace ExamCards.Exam
         /// </summary>
         public bool NewOnly { get; }
 
+        /// <summary>
+        /// A story walk: the crates come in story order (chapters in play order, each along its route) and open
+        /// station by station (<see cref="StoryWalk"/>); otherwise every crate is open. Only for the filters
+        /// <see cref="CanWalk"/> allows; false for freeflow.
+        /// </summary>
+        public bool IsStory { get; }
+
+        /// <summary>True for the filters whose questions a story walk can order: a chapter, problems, a map domain.</summary>
+        public static bool CanWalk(BoardFilter filter) =>
+            filter is BoardFilter.Chapter or BoardFilter.Problem or BoardFilter.Problems or BoardFilter.Domain;
+
+        public const string StoryLabel = "Story";
+
+        public const string FreeLabel = "Free";
+
         /// <summary>The questions a board is filled up to: <see cref="Count"/>, or the board's maximum for all.</summary>
         public int Target => Count == AllQuestions ? BoardRun.MaxQuestions : Math.Min(Count, BoardRun.MaxQuestions);
 
@@ -178,7 +195,7 @@ namespace ExamCards.Exam
 
         /// <summary>The same questions, another count; a freeflow request has none and stays as it is.</summary>
         public BoardRequest WithCount(int count) =>
-            IsFreeflow ? this : new BoardRequest(Filter, Value, count, Title, Mode, Kind, newOnly: NewOnly);
+            IsFreeflow ? this : new BoardRequest(Filter, Value, count, Title, Mode, Kind, newOnly: NewOnly, story: IsStory);
 
         /// <summary>The board's name for the header: "All questions", "Problem: …".</summary>
         public string Describe()
@@ -190,6 +207,8 @@ namespace ExamCards.Exam
                 questions = $"{ExamKinds.Label(Kind)} \u00b7 {questions}";
             if (NewOnly)
                 questions = $"{questions} \u00b7 {NewOnlyLabel}";
+            if (IsStory)
+                questions = $"{questions} \u00b7 {StoryLabel}";
             return Mode == BoardMode.Explore ? $"{questions} \u00b7 Exploration" : questions;
         }
 
@@ -218,7 +237,7 @@ namespace ExamCards.Exam
         /// <summary>A line to keep the request between launches; see <see cref="TryParse"/>.</summary>
         public string Serialize() =>
             string.Join("\u001f", (int)Filter, Count, Value, Title, (int)Mode, (int)Kind, IsFreeflow ? 1 : 0,
-                NewOnly ? 1 : 0);
+                NewOnly ? 1 : 0, IsStory ? 1 : 0);
 
         /// <returns>The request <paramref name="text"/> holds, or null when it doesn't hold a valid one.</returns>
         public static BoardRequest TryParse(string text)
@@ -228,8 +247,9 @@ namespace ExamCards.Exam
             var parts = text.Split('\u001f');
             // Four parts: saved before boards had a mode, so a classic one. Five: before they had an exam, so an
             // architect one. Six: before the freeflow game, so a board. Seven: before "new only", so every question.
+            // Eight: before story walks, so a free board.
             // The Problems and Domain filters came with no part of their own: an older line never has them.
-            if (parts.Length is not (4 or 5 or 6 or 7 or 8) || !int.TryParse(parts[0], out var filter)
+            if (parts.Length is not (4 or 5 or 6 or 7 or 8 or 9) || !int.TryParse(parts[0], out var filter)
                 || !int.TryParse(parts[1], out var count) || !Enum.IsDefined(typeof(BoardFilter), filter) || count < 0)
                 return null;
             var mode = (int)BoardMode.Classic;
@@ -242,12 +262,15 @@ namespace ExamCards.Exam
             if (parts.Length >= 7 && (!int.TryParse(parts[6], out freeflow) || freeflow is not (0 or 1)))
                 return null;
             var newOnly = 0;
-            if (parts.Length == 8 && (!int.TryParse(parts[7], out newOnly) || newOnly is not (0 or 1)))
+            if (parts.Length >= 8 && (!int.TryParse(parts[7], out newOnly) || newOnly is not (0 or 1)))
+                return null;
+            var story = 0;
+            if (parts.Length == 9 && (!int.TryParse(parts[8], out story) || story is not (0 or 1)))
                 return null;
             try
             {
                 return new BoardRequest((BoardFilter)filter, parts[2], count, parts[3], (BoardMode)mode,
-                    (ExamKind)kind, freeflow == 1, newOnly == 1);
+                    (ExamKind)kind, freeflow == 1, newOnly == 1, story == 1);
             }
             catch (ArgumentException)
             {
@@ -290,8 +313,8 @@ namespace ExamCards.Exam
         public int Colour { get; }
 
         public BoardRequest ToRequest(int count, BoardMode mode = BoardMode.Classic,
-            ExamKind kind = ExamKind.Architect, bool newOnly = false) =>
-            new BoardRequest(Filter, Value, count, Title, mode, kind, newOnly: newOnly);
+            ExamKind kind = ExamKind.Architect, bool newOnly = false, bool story = false) =>
+            new BoardRequest(Filter, Value, count, Title, mode, kind, newOnly: newOnly, story: story);
     }
 
     /// <summary>Everything a board can be filtered by, per filter, in the backend's order.</summary>

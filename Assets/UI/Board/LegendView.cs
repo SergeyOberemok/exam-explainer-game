@@ -94,6 +94,26 @@ namespace ExamCards.UI
             var secrets = crates.Where(run.IsSecret).ToList();
             if (secrets.Count > 0)
                 _list.Add(SecretItem(Counts(run, secrets)));
+
+            // A story walk: the stations still sealed, and how many there are.
+            if (run.IsStory)
+            {
+                var sealedCrates = crates.Where(run.IsSealed).ToList();
+                var played = Math.Min(run.CurrentStep, run.Walk.StepCount);
+                _list.Add(SealedItem(run.Walk.StepCount - played, run.Walk.StepCount, Counts(run, sealedCrates)));
+            }
+        }
+
+        /// <summary>A story walk's sealed crates: their stations open one by one as the current one is played.</summary>
+        static VisualElement SealedItem(int stationsLeft, int stations, string counts)
+        {
+            var swatch = Element("legend__swatch", "legend__swatch--sealed");
+            var icon = Element("legend__pattern-icon");
+            EntityIcons.Show(icon, "sealed");
+            swatch.Add(icon);
+            return Item(swatch,
+                $"Story walk: {stationsLeft} of {stations} stations to play; sealed crates open station by station",
+                counts);
         }
 
         /// <summary>"correct/answered/total" over some of the board's crates.</summary>

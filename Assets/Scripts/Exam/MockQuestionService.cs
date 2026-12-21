@@ -13,7 +13,8 @@ namespace ExamCards.Exam
     /// The questions have the shape of the backend's composed cards: a briefing, the ask, a cast, the answers as
     /// tools, and one outcome per answer. What the player learns in its rounds is kept for the service's lifetime.
     /// </summary>
-    public sealed class MockQuestionService : IQuestionService, IQuestionSearch, ILearnedQuestions, ICapabilityMapSource
+    public sealed class MockQuestionService : IQuestionService, IQuestionSearch, ILearnedQuestions, ICapabilityMapSource,
+        IStorySource
     {
         /// <summary>The chapter every sample question belongs to.</summary>
         public const string SampleScenario = "sample-service";
@@ -59,6 +60,14 @@ namespace ExamCards.Exam
                 .ToList();
             if (pool.Count == 0)
                 throw new NoQuestionsException($"No sample question matches {request.Describe()}.");
+            // A story walk: chapter by chapter, each one's questions together by main problem (the walk's fallback
+            // grouping, since the samples have no routes), in the order the catalog first has them.
+            if (request.IsStory)
+                pool = pool
+                    .GroupBy(keyed => (keyed.Question.Scenario ?? string.Empty,
+                        keyed.Question.MainProblem?.Key ?? string.Empty))
+                    .SelectMany(station => station)
+                    .ToList();
             var first = Math.Min(BatchSize, request.Target);
             var start = pool.Take(first).ToList();
             // Like the backend: the secret crates are drawn from the start's questions, counted for the whole board.
@@ -118,6 +127,20 @@ namespace ExamCards.Exam
         /// A small capability map of the sample problems of one exam: two sample domains taking the problems in turn,
         /// one capability per problem.
         /// </summary>
+        /// <summary>The samples' one chapter, with lines to show as a story walk enters and leaves it.</summary>
+        public async Task<StoryCatalog> GetStoryAsync(ExamKind kind, CancellationToken cancellationToken = default)
+        {
+            if (_latencyMs > 0)
+                await Task.Delay(_latencyMs, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            return new StoryCatalog(new[]
+            {
+                new StoryChapter(SampleScenario, "The Sample Service", "The Sample Desk",
+                    "The sample team wants a service on Claude, and brings you its first decisions.",
+                    "The sample service runs; the team thanks you."),
+            });
+        }
+
         public async Task<CapabilityMap> GetCapabilityMapAsync(ExamKind kind, bool newOnly = false,
             CancellationToken cancellationToken = default)
         {

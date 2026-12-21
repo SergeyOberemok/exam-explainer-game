@@ -15,6 +15,9 @@ namespace ExamCards.Exam
 
         /// <summary>A multi-select question with some cards picked, not scored yet.</summary>
         Picking,
+
+        /// <summary>A crate of a story walk's later station: it opens once the current station is played.</summary>
+        Sealed,
     }
 
     /// <summary>
@@ -41,9 +44,11 @@ namespace ExamCards.Exam
         readonly List<QuestionTries> _unrestored = new List<QuestionTries>();
 
         BoardRun(IExamRound round, List<Question> questions, Exception loadError, BoardMode mode,
-            bool freeflow = false)
+            bool freeflow = false, bool story = false)
         {
             Mode = mode;
+            // The walk is over the crates as they stand; freeflow has none to walk.
+            Walk = story && !freeflow ? StoryWalk.Build(questions, round.Walk) : null;
             IsFreeflow = freeflow;
             _round = round;
             _questions = questions;
@@ -79,6 +84,54 @@ namespace ExamCards.Exam
 
         /// <summary>How the board's questions are played.</summary>
         public BoardMode Mode { get; }
+
+        /// <summary>
+        /// The story walk the crates follow, station by station; null for a board whose crates are all open.
+        /// </summary>
+        public StoryWalk Walk { get; }
+
+        public bool IsStory => Walk != null;
+
+        // The last step announced as opened; -1 before the first.
+        int _announcedStep = -1;
+
+        /// <summary>
+        /// True for a crate whose question is settled: answered (scored) and, in exploration, solved or given up. A
+        /// story walk's next station opens once each crate of the current one is.
+        /// </summary>
+        public bool IsCrateSettled(int index) =>
+            _sessions.TryGetValue(_questions[index].Id, out var session)
+            && session.IsCurrentAnswered && !session.IsExploring;
+
+        /// <summary>The story walk's station being played; -1 without a walk, <see cref="StoryWalk.StepCount"/> once all are played.</summary>
+        public int CurrentStep => Walk?.CurrentStep(IsCrateSettled) ?? -1;
+
+        /// <summary>The station being played, or null (no walk, or every station played).</summary>
+        public WalkStep CurrentWalkStep
+        {
+            get
+            {
+                var step = CurrentStep;
+                return step >= 0 && step < Walk.StepCount ? Walk.Steps[step] : null;
+            }
+        }
+
+        /// <summary>True for a crate of a story walk's later station: it can't be opened yet.</summary>
+        public bool IsSealed(int index) => Walk != null && Walk.IsSealed(index, CurrentStep);
+
+        /// <summary>
+        /// The station that has opened since this was last asked, once each: the first station when a walk starts,
+        /// then each one the player's answers open. -1 when none has opened since. A resumed walk doesn't announce
+        /// the station it was on.
+        /// </summary>
+        public int TakeOpenedStep()
+        {
+            var step = CurrentStep;
+            if (Walk == null || step >= Walk.StepCount || step <= _announcedStep)
+                return -1;
+            _announcedStep = step;
+            return step;
+        }
 
         /// <summary>
         /// The freeflow game: no board; <see cref="Questions"/> are the questions opened so far, in the order
@@ -170,7 +223,7 @@ namespace ExamCards.Exam
         /// <exception cref="NoQuestionsException">The round has no questions.</exception>
         /// <exception cref="FormatException">One of the round's first questions is inconsistent.</exception>
         public static async Task<BoardRun> LoadAsync(IExamRound round, int target,
-            CancellationToken cancellationToken = default, BoardMode mode = BoardMode.Classic)
+            CancellationToken cancellationToken = default, BoardMode mode = BoardMode.Classic, bool story = false)
         {
             if (round == null)
                 throw new ArgumentNullException(nameof(round));
@@ -202,7 +255,7 @@ namespace ExamCards.Exam
 
             if (questions.Count > target)
                 questions.RemoveRange(target, questions.Count - target);
-            return new BoardRun(round, questions, loadError, mode);
+            return new BoardRun(round, questions, loadError, mode, story: story);
         }
 
         /// <summary>
@@ -214,7 +267,8 @@ namespace ExamCards.Exam
         /// <exception cref="RoundNotFoundException">The round has none of the board's questions any more.</exception>
         /// <exception cref="FormatException">A question, review or 50/50 is inconsistent.</exception>
         public static BoardRun Restore(ResumedRound resumed, IReadOnlyList<string> boardIds,
-            BoardMode mode = BoardMode.Classic, IReadOnlyList<QuestionTries> tries = null, bool freeflow = false)
+            BoardMode mode = BoardMode.Classic, IReadOnlyList<QuestionTries> tries = null, bool freeflow = false,
+            bool story = false)
         {
             if (resumed == null)
                 throw new ArgumentNullException(nameof(resumed));
@@ -252,7 +306,7 @@ namespace ExamCards.Exam
             else if (board.Count == 0)
                 throw new RoundNotFoundException("None of the saved board's questions are left in its round.");
 
-            var run = new BoardRun(resumed.Round, board, null, mode, freeflow)
+            var run = new BoardRun(resumed.Round, board, null, mode, freeflow, story)
             {
                 CorrectStreak = resumed.CorrectStreak,
             };
@@ -279,6 +333,9 @@ namespace ExamCards.Exam
                 else if (!byId.ContainsKey(saved.questionId))
                     run._unrestored.Add(saved);
             }
+            // The station the board was on was announced before it was closed.
+            if (run.Walk != null)
+                run._announcedStep = run.CurrentStep;
             return run;
         }
 
@@ -306,7 +363,7 @@ namespace ExamCards.Exam
         public CrateState StateOf(int index)
         {
             if (!_sessions.TryGetValue(_questions[index].Id, out var session))
-                return CrateState.Unopened;
+                return IsSealed(index) ? CrateState.Sealed : CrateState.Unopened;
             if (!session.IsCurrentAnswered)
                 return session.CurrentPicks.Count > 0 ? CrateState.Picking : CrateState.Unopened;
             return session.IsCurrentCorrect ? CrateState.Right : CrateState.Wrong;
@@ -320,7 +377,14 @@ namespace ExamCards.Exam
         public bool Has(string questionId) => questionId != null && _sessions.ContainsKey(questionId);
 
         /// <summary>The session that plays a crate's question; the same one every time it is opened.</summary>
-        public ExamSession Open(int index) => SessionFor(_questions[index]);
+        /// <exception cref="InvalidOperationException">The crate is sealed (<see cref="IsSealed"/>).</exception>
+        public ExamSession Open(int index)
+        {
+            // A crate opened before is never sealed again, but one of a later station can't be opened yet.
+            if (!_sessions.ContainsKey(_questions[index].Id) && IsSealed(index))
+                throw new InvalidOperationException($"Crate {index} is sealed until the current station is played.");
+            return SessionFor(_questions[index]);
+        }
 
         /// <summary>
         /// Opens a question by id, such as a search result: its crate's session if it is on the board, otherwise
@@ -382,7 +446,12 @@ namespace ExamCards.Exam
                 return false;
             var index = IndexOf(questionId);
             if (index >= 0)
+            {
+                // A sealed crate opens only once its station does.
+                if (!_sessions.ContainsKey(questionId) && IsSealed(index))
+                    return false;
                 session = Open(index);
+            }
             else if (_sessions.TryGetValue(questionId, out var existing))
                 session = SessionFor(existing.Current);
             else if (_offBoard.TryGetValue(questionId, out var question))

@@ -16,6 +16,10 @@ namespace ExamCards.UI
     sealed class BoardView : IDisposable
     {
         const string HiddenClass = "is-hidden";
+        const string SealedClass = "crate--sealed";
+
+        /// <summary>The icon key of a sealed crate's lock (the backend's icon catalog, <c>pick=False</c>).</summary>
+        const string SealedIcon = "sealed";
 
         /// <summary>How long a banner stays: it lies over the top row of crates.</summary>
         const long BannerMs = 8000;
@@ -130,10 +134,11 @@ namespace ExamCards.UI
             _freeflowActions.RemoveFromClassList(HiddenClass);
         }
 
-        /// <summary>A line over the board for a few seconds, or none for null.</summary>
-        public void ShowBanner(string text)
+        /// <summary>A line over the board for a few seconds, or none for null; a <paramref name="story"/> line is the walk's.</summary>
+        public void ShowBanner(string text, bool story = false)
         {
             _banner.text = text ?? string.Empty;
+            _banner.EnableInClassList("board__banner--story", story);
             _banner.EnableInClassList(HiddenClass, string.IsNullOrEmpty(text));
             _bannerTimeout?.Pause();
             _bannerTimeout = string.IsNullOrEmpty(text)
@@ -144,8 +149,10 @@ namespace ExamCards.UI
         /// <summary>Puts the crates, the names of empty cells and the badges over a board's cells.</summary>
         /// <param name="isSecret">Whether a crate holds a secret skill; none do if null.</param>
         /// <param name="skillEarned">Whether a secret crate's skill has been earned; none has if null.</param>
+        /// <param name="isCurrent">Whether a crate is of a story walk's station being played; none is if null.</param>
         public void Bind(CrateBoardLayout layout, IReadOnlyList<Question> questions, Func<int, CrateState> stateOf,
-            Func<int, bool> isUnsolved, Func<int, bool> isSecret = null, Func<int, bool> skillEarned = null)
+            Func<int, bool> isUnsolved, Func<int, bool> isSecret = null, Func<int, bool> skillEarned = null,
+            Func<int, bool> isCurrent = null)
         {
             _layout = layout;
             _message.AddToClassList(HiddenClass);
@@ -166,6 +173,7 @@ namespace ExamCards.UI
                         _crates[crate] = AddCrate(column, row, questions[crate], stateOf(crate), isUnsolved(crate),
                             isSecret?.Invoke(crate) == true);
                         SetSkill(_crates[crate].Crate, skillEarned?.Invoke(crate) == true);
+                        SetCurrent(_crates[crate].Crate, isCurrent?.Invoke(crate) == true);
                     }
                 }
             }
@@ -177,7 +185,7 @@ namespace ExamCards.UI
         /// <summary>Shows which crates have been opened and how that went, on the grid <see cref="Bind"/> built.</summary>
         /// <returns>False when the view doesn't show <paramref name="layout"/>'s board: bind it instead.</returns>
         public bool Refresh(CrateBoardLayout layout, Func<int, CrateState> stateOf, Func<int, bool> isUnsolved,
-            Func<int, bool> skillEarned = null)
+            Func<int, bool> skillEarned = null, Func<int, bool> isCurrent = null)
         {
             if (layout == null || layout != _layout)
                 return false;
@@ -185,9 +193,13 @@ namespace ExamCards.UI
             {
                 SetState(_crates[i].Crate, _crates[i].Badge, stateOf(i), isUnsolved(i));
                 SetSkill(_crates[i].Crate, skillEarned?.Invoke(i) == true);
+                SetCurrent(_crates[i].Crate, isCurrent?.Invoke(i) == true);
             }
             return true;
         }
+
+        /// <summary>A crate of the story walk's station being played, still to answer: framed in ink.</summary>
+        static void SetCurrent(VisualElement crate, bool current) => crate.EnableInClassList("crate--current", current);
 
         /// <summary>A secret crate whose skill was earned: its marker turns gold, the skill taken.</summary>
         static void SetSkill(VisualElement crate, bool earned) => crate.EnableInClassList("crate--skill-earned", earned);
@@ -291,6 +303,12 @@ namespace ExamCards.UI
             }
             body.Add(bar);
 
+            // A story walk's later station: the lock shows (and the rest hides) while the crate is sealed.
+            var seal = Element("crate__lock");
+            EntityIcons.Show(seal, SealedIcon);
+            body.Add(seal);
+            crate.Add(Element("crate__current-frame"));
+
             // A secret skill: a correct answer here earns a Reveal. A permanent violet frame round the crate (gold
             // once earned), a child of the crate because the body clips its overflow.
             if (secret)
@@ -315,7 +333,8 @@ namespace ExamCards.UI
         {
             var answered = state is CrateState.Right or CrateState.Wrong;
             crate.EnableInClassList("crate--opened", answered && !unsolved);
-            badge.EnableInClassList(HiddenClass, state == CrateState.Unopened);
+            crate.EnableInClassList(SealedClass, state == CrateState.Sealed);
+            badge.EnableInClassList(HiddenClass, state is CrateState.Unopened or CrateState.Sealed);
             badge.EnableInClassList("board__badge--right", state == CrateState.Right);
             badge.EnableInClassList("board__badge--wrong", state == CrateState.Wrong);
             badge.EnableInClassList("board__badge--picking", state == CrateState.Picking);
@@ -385,7 +404,9 @@ namespace ExamCards.UI
 
         void OnPointerMove(PointerMoveEvent evt)
         {
-            if (!TryGetCrate(evt.localPosition, out _, out var column, out var row))
+            // A sealed crate can't be opened, so it gets no hover frame.
+            if (!TryGetCrate(evt.localPosition, out var crate, out var column, out var row)
+                || _crates[crate].Crate?.ClassListContains(SealedClass) == true)
             {
                 ClearHover();
                 return;

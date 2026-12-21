@@ -127,7 +127,7 @@ namespace ExamCards.UI
                 _mapSelection.Clear();
             }
             // The tray starts from the last board's game type, count and questions.
-            _capabilityMapTray.Init(_boardRequest, BoardChoiceStore.LoadNewOnly());
+            _capabilityMapTray.Init(_boardRequest, BoardChoiceStore.LoadNewOnly(), BoardChoiceStore.LoadStory());
             _capabilityMapTray.SetCanLearn(CanLearn());
             SetView(ScreenView.CapabilityMap);
             RenderGameKind();
@@ -345,7 +345,7 @@ namespace ExamCards.UI
         void StartMapBoard()
         {
             var request = _mapSelection.ToRequest(_capabilityMapTray.Count, _capabilityMapTray.Mode,
-                _capabilityMapKind, _capabilityMapTray.NewOnly);
+                _capabilityMapKind, _capabilityMapTray.NewOnly, _capabilityMapTray.Story);
             if (request == null || _newBoard.IsOpen)
                 return;
             _mapSelection.Clear();
@@ -438,6 +438,8 @@ namespace ExamCards.UI
                     _capabilityMapTray.ToggleMode();
                 if (keyboard[Key.L].wasPressedThisFrame)
                     _capabilityMapTray.ToggleNewOnly();
+                if (keyboard[Key.W].wasPressedThisFrame)
+                    _capabilityMapTray.ToggleStory();
                 if (WasNextKeyPressed(keyboard))
                 {
                     StartMapBoard();

@@ -128,21 +128,21 @@ namespace ExamCards.Exam
         }
 
         /// <summary>The board of the selection; null when nothing is picked.</summary>
-        public BoardRequest ToRequest(int count, BoardMode mode, ExamKind kind, bool newOnly)
+        public BoardRequest ToRequest(int count, BoardMode mode, ExamKind kind, bool newOnly, bool story = false)
         {
             var problems = Problems;
             if (problems.Count == 0)
                 return null;
             if (problems.Count == 1)
                 return new BoardRequest(BoardFilter.Problem, problems[0].Key, count, problems[0].Title, mode, kind,
-                    newOnly: newOnly);
+                    newOnly: newOnly, story: story);
             var domain = WholeDomain;
             if (domain != null)
                 return new BoardRequest(BoardFilter.Domain, domain.Key, count, domain.Title, mode, kind,
-                    newOnly: newOnly);
+                    newOnly: newOnly, story: story);
             return new BoardRequest(BoardFilter.Problems,
                 string.Join(BoardRequest.KeySeparator.ToString(), problems.Select(p => p.Key)), count,
-                TitleOf(problems), mode, kind, newOnly: newOnly);
+                TitleOf(problems), mode, kind, newOnly: newOnly, story: story);
         }
 
         /// <summary>"First, Second +3": the first problems' titles and how many more.</summary>

@@ -8,8 +8,9 @@ namespace ExamCards.UI
 {
     /// <summary>
     /// The capability map's tray (<c>capabilityMapTray</c>), shown while problems are picked: what is picked and how
-    /// many questions it holds, the game type (Classic / Exploration, T), every question or only new ones (L, when the
-    /// player can learn), the crate count, Clear and Start (Enter). It names problems and domains only, never a
+    /// many questions it holds, the game type (Classic / Exploration, T), the path (Free, or Story: crates open
+    /// station by station along the story, W), every question or only new ones (L, when the player can learn), the
+    /// crate count, Clear and Start (Enter). It names problems and domains only, never a
     /// capability, whose title names the fix.
     /// </summary>
     sealed class CapabilityMapTray : IDisposable
@@ -29,6 +30,7 @@ namespace ExamCards.UI
         readonly Button _startButton;
         readonly List<VisualElement> _modeChips = new();
         readonly List<VisualElement> _newOnlyChips = new();
+        readonly List<VisualElement> _pathChips = new();
         readonly List<VisualElement> _countChips = new();
 
         bool _canLearn;
@@ -52,6 +54,15 @@ namespace ExamCards.UI
                 chip.RegisterCallback<ClickEvent>(_ => SetMode(mode));
                 modes.Add(chip);
                 _modeChips.Add(chip);
+            }
+            var paths = root.Q("capabilityMapPaths");
+            for (var i = 0; i < 2; i++)
+            {
+                var story = i == 1;
+                var chip = Chip((story ? BoardRequest.StoryLabel : BoardRequest.FreeLabel).ToUpperInvariant());
+                chip.RegisterCallback<ClickEvent>(_ => SetStory(story));
+                paths.Add(chip);
+                _pathChips.Add(chip);
             }
             for (var i = 0; i < 2; i++)
             {
@@ -87,13 +98,17 @@ namespace ExamCards.UI
 
         public int Count { get; private set; } = BoardRequest.DefaultCount;
 
+        /// <summary>A story walk: the crates open station by station along the story.</summary>
+        public bool Story { get; private set; }
+
         public bool IsVisible => !_root.ClassListContains(HiddenClass);
 
         bool _newOnly;
 
         /// <summary>Takes the last board's choices (or the defaults).</summary>
-        public void Init(BoardRequest last, bool newOnly)
+        public void Init(BoardRequest last, bool newOnly, bool story = false)
         {
+            SetStory(story, notify: false);
             SetMode(last?.Mode ?? BoardMode.Classic, notify: false);
             // Freeflow has no count: the default then.
             SetCount(last is { IsFreeflow: false } ? last.Count : BoardRequest.DefaultCount, notify: false);
@@ -132,6 +147,22 @@ namespace ExamCards.UI
                     ? problems[0].Title
                     : $"{problems.Count} problems: {MapSelection.TitleOf(problems)}";
             _count.text = selection.DescribeCount(NewOnly);
+        }
+
+        public void ToggleStory() => SetStory(!Story);
+
+        void SetStory(bool story) => SetStory(story, notify: true);
+
+        void SetStory(bool story, bool notify)
+        {
+            // A story walk is played in full: its later stations are the point, so it starts with every crate.
+            if (story && notify && !Story)
+                SetCount(BoardRequest.AllQuestions, notify: false);
+            Story = story;
+            for (var i = 0; i < _pathChips.Count; i++)
+                _pathChips[i].EnableInClassList(ActiveChipClass, (i == 1) == story);
+            if (notify)
+                Changed?.Invoke();
         }
 
         public void ToggleMode() => SetMode(Mode == BoardMode.Classic ? BoardMode.Explore : BoardMode.Classic);

@@ -23,8 +23,9 @@ namespace ExamCards.Exam.Tests
         /// </summary>
         static string RoundBody(int count, string section = "", string objective = "", string scenario = "",
             string problem = "", string tag = "", string kind = "", string player = "", bool newOnly = false,
-            string problems = "", string domain = "", int boardSize = -1) =>
+            string problems = "", string domain = "", int boardSize = -1, bool story = false) =>
             $"{{\"count\":{count},\"section\":\"{section}\",\"objective\":\"{objective}\",\"scenario\":\"{scenario}\","
+            + $"\"ordered\":{(story ? "true" : "false")},\"walk\":\"{(story ? "route" : "")}\","
             + $"\"problem\":\"{problem}\",\"problems\":[{problems}],\"domain\":\"{domain}\","
             + $"\"tag\":\"{tag}\",\"assessment_type\":\"any\",\"kind\":\"{kind}\","
             + $"\"max_answers\":{Question.MaxAnswers},\"empty\":false,\"player_id\":\"{player}\","
@@ -88,6 +89,18 @@ namespace ExamCards.Exam.Tests
                 new BoardRequest(BoardFilter.Problems, "p-one, p-two,p-one", 24, "P one, P two")));
 
             Assert.AreEqual(RoundBody(24, kind: "architect", problems: "\"p-one\",\"p-two\""), transport.Requests[0].Body);
+        }
+
+        [Test]
+        public void StartBoardRound_StoryPath_AsksForARouteWalk_AndKeepsEachCardsStation()
+        {
+            var transport = new FakeTransport().Reply(201, GameQuestionMapperTests.RoundJson);
+
+            var round = Run(MakeService(transport).StartRoundAsync(
+                new BoardRequest(BoardFilter.Domain, "tools", 12, "Tool use", story: true)));
+
+            Assert.AreEqual(RoundBody(12, kind: "architect", domain: "tools", story: true), transport.Requests[0].Body);
+            Assert.AreEqual(0, round.Walk.Count, "a round without a walk names no station");
         }
 
         [Test]

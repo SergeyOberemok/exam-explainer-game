@@ -302,6 +302,13 @@
     margin-left: 12px;
 }
 
+/* A story walk's chapter and station, before the board's progress. */
+.progress__label--story {
+    margin-right: 12px;
+    -unity-font-style: bold;
+    color: var(--mint-ink);
+}
+
 .progress__percent {
     min-width: 32px;
     font-size: 11px;
@@ -1336,6 +1343,81 @@
     border-color: var(--gold);
 }
 
+/* ---------- story walk: crates open station by station ---------- */
+
+/* Unsealing eases the body in; the sealed class itself sets no transition, so sealing is instant. */
+.crate__body {
+    transition-property: opacity, scale;
+    transition-duration: 0.35s, 0.45s;
+    transition-timing-function: ease-out, ease-out-back;
+}
+
+/* A sealed crate keeps its problem's colour and its domain's corner, nothing else, under a lock. */
+.crate--sealed .crate__body {
+    opacity: 0.45;
+    scale: 0.9 0.9;
+    transition-duration: 0s;
+}
+
+.crate--sealed .crate__icon,
+.crate--sealed .crate__title,
+.crate--sealed .crate__bar,
+.crate--sealed .crate__patterns,
+.crate--sealed .crate__picks {
+    display: none;
+}
+
+.crate__lock {
+    display: none;
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 22px;
+    height: 22px;
+    translate: -50% -50%;
+    -unity-background-image-tint-color: var(--ink);
+}
+
+.crate--sealed .crate__lock {
+    display: flex;
+}
+
+.board__grid--compact .crate__lock,
+.board__grid--tiny .crate__lock {
+    width: 14px;
+    height: 14px;
+}
+
+.board__grid--large .crate__lock {
+    width: 34px;
+    height: 34px;
+}
+
+/* The station being played: a thick ink frame round its crates still to answer. */
+.crate__current-frame {
+    display: none;
+    position: absolute;
+    left: -4px;
+    top: -4px;
+    right: -4px;
+    bottom: -4px;
+    border-width: 3px;
+    border-color: var(--ink);
+}
+
+.crate--current > .crate__current-frame {
+    display: flex;
+}
+
+/* The story line over the board: the chapter's opening, then each station as it opens. */
+/* At the board's foot, since the station it names may have just opened in the top row. */
+.board__banner--story {
+    top: auto;
+    bottom: 18px;
+    background-color: var(--mint);
+    color: var(--mint-ink);
+}
+
 /* "x2" in a crate's top-left corner (the top-right one is the domain's): the question takes that many cards. */
 .crate__picks {
     position: absolute;
@@ -1407,6 +1489,12 @@
     border-width: 2px;
     border-color: var(--reveal);
     background-color: var(--white);
+}
+
+.legend__swatch--sealed {
+    align-items: center;
+    justify-content: center;
+    background-color: var(--mint);
 }
 
 .legend__text {

@@ -119,6 +119,36 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
+        public void StoryWalkRound_NamesEachCardsChapterAndStation()
+        {
+            var round = Parse<GameCardRoundDto>("v2_round_walk.json");
+            var questions = GameQuestionMapper.BuildQuestions(round);
+            var walk = GameQuestionMapper.ToWalk(round.walk, questions);
+
+            var place = walk[Q1];
+            Assert.AreEqual("support", place.Chapter);
+            Assert.AreEqual("api-keys-leak", place.Station);
+            Assert.AreEqual("API keys leak into requests", place.StationTitle);
+
+            var state = Parse<GameRoundStateDto>("v2_round_state_walk.json");
+            var resumed = GameQuestionMapper.ToWalk(state.walk, GameQuestionMapper.BuildRoundState(state, state.round_id).Questions);
+            Assert.AreEqual("api-keys-leak", resumed[Q1].Station);
+            // Any other round has no walk.
+            Assert.AreEqual(0, GameQuestionMapper.ToWalk(Parse<GameCardRoundDto>("v2_round.json").walk, questions).Count);
+        }
+
+        [Test]
+        public void Story_GivesEachChapterItsLines()
+        {
+            var catalog = GameQuestionMapper.ToStoryCatalog(Parse<GameStoryDto>("v2_story.json"));
+
+            var support = catalog.Chapter("support");
+            Assert.IsNotNull(support);
+            Assert.IsFalse(string.IsNullOrEmpty(support.Title));
+            Assert.IsFalse(string.IsNullOrEmpty(support.Intro));
+        }
+
+        [Test]
         public void BoardOptions_ReadTheBackendsLists()
         {
             var options = GameQuestionMapper.ToBoardOptions(Parse<GameProblemListDto>("v2_problems.json"),

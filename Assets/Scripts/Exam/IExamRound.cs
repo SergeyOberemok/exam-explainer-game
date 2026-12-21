@@ -60,6 +60,14 @@ namespace ExamCards.Exam
         int RevealCharges => 0;
 
         /// <summary>
+        /// A story walk's place of each question the round has served so far (its start and its batches), by id;
+        /// empty for a round that isn't a walk or a backend that doesn't send one.
+        /// </summary>
+        IReadOnlyDictionary<string, WalkPlace> Walk => EmptyWalk;
+
+        static readonly IReadOnlyDictionary<string, WalkPlace> EmptyWalk = new Dictionary<string, WalkPlace>();
+
+        /// <summary>
         /// Shows one correct answer of a question not scored yet and uses a Reveal charge; once per question, and the
         /// same request again repeats the result. On a multi-select question it is a card not picked yet.
         /// </summary>

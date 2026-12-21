@@ -50,6 +50,10 @@ namespace ExamCards.UI
         readonly List<VisualElement> _modeChips = new();
         readonly List<VisualElement> _kindChips = new();
         readonly List<VisualElement> _newOnlyChips = new();
+        readonly List<VisualElement> _pathChips = new();
+        readonly VisualElement _pathsRow;
+        readonly VisualElement _pathsLabel;
+        bool _story;
         readonly List<(BoardOption Option, VisualElement Row)> _rows = new();
 
         /// <summary>
@@ -118,6 +122,18 @@ namespace ExamCards.UI
                 _modeChips.Add(chip);
             }
 
+            // Free or Story: only for the tabs whose questions a story walk can order (Problem, Chapter).
+            _pathsRow = root.Q("newBoardPaths");
+            _pathsLabel = root.Q("newBoardPathsLabel");
+            foreach (var story in new[] { false, true })
+            {
+                var chip = Chip((story ? BoardRequest.StoryLabel : BoardRequest.FreeLabel).ToUpperInvariant(),
+                    "new-board__chip");
+                chip.RegisterCallback<ClickEvent>(_ => SetStory(story));
+                _pathsRow.Add(chip);
+                _pathChips.Add(chip);
+            }
+
             var kindsRow = root.Q("newBoardExams");
             foreach (var kind in Kinds)
             {
@@ -177,7 +193,8 @@ namespace ExamCards.UI
         public bool HasOptions => _options is { IsComplete: true };
 
         /// <summary>Opens on the current board's exam, filter, value, count and game type.</summary>
-        public void Open(BoardRequest current)
+        /// <param name="story">The path last chosen, for a board that can't walk (it says nothing of its own).</param>
+        public void Open(BoardRequest current, bool story = false)
         {
             current ??= BoardRequest.All();
             // A board picked on the capability map (several problems, a domain) has no tab here: it opens on the
@@ -196,6 +213,7 @@ namespace ExamCards.UI
             // Freeflow has no count (it is saved as All): an exam chosen from it keeps the last crate count.
             SetCount(current.IsFreeflow ? _count : current.Count);
             SetMode(current.Mode);
+            ShowStory(BoardRequest.CanWalk(current.Filter) && !current.IsFreeflow ? current.IsStory : story);
             _freeflow = current.IsFreeflow;
             // New-only counts drop with every question learned since they were loaded: load them afresh.
             foreach (var key in _optionsByKind.Keys.Where(key => key.NewOnly).ToList())
@@ -370,6 +388,28 @@ namespace ExamCards.UI
             _freeflowChip.EnableInClassList(ActiveChipClass, _freeflow);
         }
 
+        /// <summary>W: between a free board and a story walk, on a tab that can walk.</summary>
+        public void ToggleStory()
+        {
+            if (!_freeflow && BoardRequest.CanWalk(_filter))
+                SetStory(!_story);
+        }
+
+        void SetStory(bool story)
+        {
+            // A story walk is played in full: its later stations are the point, so it starts with every crate.
+            if (story && !_story)
+                SetCount(BoardRequest.AllQuestions);
+            ShowStory(story);
+        }
+
+        void ShowStory(bool story)
+        {
+            _story = story;
+            for (var i = 0; i < _pathChips.Count; i++)
+                _pathChips[i].EnableInClassList(ActiveChipClass, (i == 1) == story);
+        }
+
         void SetMode(BoardMode mode)
         {
             _mode = mode;
@@ -402,6 +442,9 @@ namespace ExamCards.UI
             _list.EnableInClassList(HiddenClass, _freeflow);
             _countsRow.EnableInClassList(HiddenClass, _freeflow);
             _countsLabel.EnableInClassList(HiddenClass, _freeflow);
+            var canWalk = !_freeflow && BoardRequest.CanWalk(_filter);
+            _pathsRow.EnableInClassList(HiddenClass, !canWalk);
+            _pathsLabel.EnableInClassList(HiddenClass, !canWalk);
             _newOnlyRow.EnableInClassList(HiddenClass, _freeflow || !_canLearn);
             _newOnlyLabel.EnableInClassList(HiddenClass, _freeflow || !_canLearn);
             if (_freeflow)
@@ -515,7 +558,7 @@ namespace ExamCards.UI
             var option = _rows[_selected].Option;
             StartRequested?.Invoke(option.Filter == BoardFilter.All
                 ? BoardRequest.All(_count, _mode, _kind, IsNewOnly)
-                : option.ToRequest(_count, _mode, _kind, IsNewOnly));
+                : option.ToRequest(_count, _mode, _kind, IsNewOnly, _story));
         }
 
         void OnOverlayClicked(ClickEvent evt)

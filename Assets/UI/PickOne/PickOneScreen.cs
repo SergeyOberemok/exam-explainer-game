@@ -159,6 +159,7 @@ namespace ExamCards.UI
         VisualElement _explanationSection;
         Label _explanationText;
         Label _progressLabel;
+        Label _storyLabel;
         Label _progressPercent;
         VisualElement _progressFill;
         VisualElement _progress;
@@ -238,6 +239,7 @@ namespace ExamCards.UI
             _explanationSection = root.Q("explanationSection");
             _explanationText = root.Q<Label>("explanationText");
             _progressLabel = root.Q<Label>("progressLabel");
+            _storyLabel = root.Q<Label>("storyLabel");
             _progressPercent = root.Q<Label>("progressPercent");
             _progressFill = root.Q("progressFill");
             _progress = root.Q("progress");

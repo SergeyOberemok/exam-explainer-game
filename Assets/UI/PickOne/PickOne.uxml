@@ -40,6 +40,7 @@
                 </ui:VisualElement>
                 <ui:VisualElement class="header__group">
                     <ui:VisualElement name="progress" class="progress">
+                        <ui:Label name="storyLabel" class="progress__label progress__label--story is-hidden" enable-rich-text="false" />
                         <ui:Label name="progressLabel" text="Answered 0/0" class="progress__label" />
                         <ui:Label name="progressPercent" text="0%" class="progress__percent" />
                         <ui:VisualElement class="progress__bar">
@@ -244,6 +245,8 @@
                     </ui:VisualElement>
                     <ui:Label text="GAME [T]" class="new-board__label" />
                     <ui:VisualElement name="capabilityMapModes" class="capmap__tray-chips" />
+                    <ui:Label text="PATH [W]" class="new-board__label" />
+                    <ui:VisualElement name="capabilityMapPaths" class="capmap__tray-chips" />
                     <ui:Label name="capabilityMapNewOnlyLabel" text="QUESTIONS [L]" class="new-board__label" />
                     <ui:VisualElement name="capabilityMapNewOnly" class="capmap__tray-chips" />
                     <ui:Label text="CRATES" class="new-board__label" />
@@ -396,6 +399,8 @@
                             <ui:VisualElement name="newBoardExams" class="new-board__chips new-board__exams" />
                             <ui:Label text="GAME [T]" class="new-board__label" />
                             <ui:VisualElement name="newBoardModes" class="new-board__chips" />
+                            <ui:Label name="newBoardPathsLabel" text="PATH [W]" class="new-board__label" />
+                            <ui:VisualElement name="newBoardPaths" class="new-board__chips" />
                         </ui:VisualElement>
                         <ui:VisualElement class="new-board__footer">
                             <ui:Label name="newBoardNewOnlyLabel" text="QUESTIONS [L]" class="new-board__label" />
@@ -404,7 +409,7 @@
                             <ui:VisualElement name="newBoardCounts" class="new-board__chips" />
                             <ui:Button name="newBoardStartButton" text="Start [Enter]" focusable="false" class="action-button action-button--primary new-board__start" />
                         </ui:VisualElement>
-                        <ui:Label text="[←] [→] Filter   ·   [↑] [↓] Choose   ·   [E] Exam or Freeflow   ·   [T] Game   ·   [Enter] Start   ·   [Esc] Close" class="search__hint" />
+                        <ui:Label text="[←] [→] Filter   ·   [↑] [↓] Choose   ·   [E] Exam or Freeflow   ·   [T] Game   ·   [W] Path   ·   [Enter] Start   ·   [Esc] Close" class="search__hint" />
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>

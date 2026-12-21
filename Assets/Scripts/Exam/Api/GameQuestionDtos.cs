@@ -18,6 +18,16 @@ namespace ExamCards.Exam.Api
         public string objective = string.Empty;
         public string scenario = string.Empty;
 
+        /// <summary>
+        /// Serve the questions in story order rather than at random (with a chapter or problems); with
+        /// <see cref="walk"/> <c>"route"</c>, along the chapters' routes, each question's station in the round's
+        /// <c>walk</c>. An older backend ignores both and serves at random.
+        /// </summary>
+        public bool ordered;
+
+        /// <summary>How an <see cref="ordered"/> round walks: "" or "story" stage by stage, "route" station by station.</summary>
+        public string walk = string.Empty;
+
         /// <summary>A problem key from <c>GET /v2/game/problems</c>.</summary>
         public string problem = string.Empty;
 
@@ -134,6 +144,19 @@ namespace ExamCards.Exam.Api
 
         /// <summary>The secret crates' question ids; empty from an older backend and in an empty round.</summary>
         public string[] secret_ids;
+
+        /// <summary>A route walk's place of each item; empty for any other round and from an older backend.</summary>
+        public GameWalkStepDto[] walk;
+    }
+
+    /// <summary>Where a question of a route walk stands: its chapter and the station (problem) it is walked under.</summary>
+    [Serializable]
+    public sealed class GameWalkStepDto
+    {
+        public string question_id;
+        public string chapter;
+        public string station;
+        public string station_title;
     }
 
     /// <summary>
@@ -346,13 +369,18 @@ namespace ExamCards.Exam.Api
         public GameObjectiveDto[] items;
     }
 
-    /// <summary>A chapter of <c>GET /v2/game/story</c> (its stages and texts aren't needed for a board).</summary>
+    /// <summary>A chapter of <c>GET /v2/game/story</c> (its stages aren't needed for a board).</summary>
     [Serializable]
     public sealed class GameChapterDto
     {
         public string key;
         public string title;
         public string district;
+
+        /// <summary>The chapter's opening and closing lines, shown as a story walk enters and leaves it (key-free).</summary>
+        public string intro;
+        public string outro;
+
         public int count;
     }
 
@@ -503,6 +531,9 @@ namespace ExamCards.Exam.Api
 
         /// <summary>Playable questions the round doesn't have yet.</summary>
         public int remaining;
+
+        /// <summary>A route walk's place of each item; empty otherwise.</summary>
+        public GameWalkStepDto[] walk;
     }
 
     /// <summary>Response of <c>GET /v2/game/rounds/{round_id}</c>: a round read back to be played on.</summary>
@@ -534,6 +565,9 @@ namespace ExamCards.Exam.Api
         public string[] secret_ids;
         public GameRoundRevealedDto[] revealed;
         public int reveal_remaining;
+
+        /// <summary>A route walk's place of each item, as the round stored it; empty otherwise.</summary>
+        public GameWalkStepDto[] walk;
     }
 
     /// <summary>The correct answer a Reveal showed on one question of a round.</summary>
