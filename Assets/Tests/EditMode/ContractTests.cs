@@ -186,6 +186,7 @@ namespace ExamCards.Exam.Tests
             Assert.IsNotNull(support);
             Assert.IsFalse(string.IsNullOrEmpty(support.Title));
             Assert.IsFalse(string.IsNullOrEmpty(support.Intro));
+            Assert.IsFalse(string.IsNullOrEmpty(catalog.Intro));
         }
 
         [Test]

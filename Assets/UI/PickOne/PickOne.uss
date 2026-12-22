@@ -3503,7 +3503,7 @@
 }
 
 /* The header has little room beside the meter: "Answered 7/60" stands for the bar and its percent, and the act's title
-   gives way first. */
+   gives way first, onto a second line. */
 .progress--campaign {
     flex-shrink: 1;
 }
@@ -3514,8 +3514,8 @@
 
 .progress--campaign > .progress__label--story {
     flex-shrink: 1;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    min-width: 110px;
+    white-space: normal;
 }
 
 .campaign-meter > * {

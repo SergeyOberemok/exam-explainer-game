@@ -728,7 +728,7 @@ namespace ExamCards.Exam.Api
             new StoryCatalog((story?.chapters ?? Array.Empty<GameChapterDto>())
                 .Where(chapter => chapter != null && EntityIconResolver.CleanKey(chapter.key) != null)
                 .Select(chapter => new StoryChapter(EntityIconResolver.CleanKey(chapter.key), chapter.title,
-                    chapter.district, chapter.intro, chapter.outro)));
+                    chapter.district, chapter.intro, chapter.outro)), story?.intro);
 
         /// <summary>
         /// A new round's secret crates, every id it sends: a story walk spreads them over the whole board, so most

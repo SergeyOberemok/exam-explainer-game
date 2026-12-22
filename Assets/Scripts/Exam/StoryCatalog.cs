@@ -33,8 +33,10 @@ namespace ExamCards.Exam
 
         readonly Dictionary<string, StoryChapter> _chapters;
 
-        public StoryCatalog(IEnumerable<StoryChapter> chapters)
+        /// <param name="intro">The main story's opening: the company and the player's place in it.</param>
+        public StoryCatalog(IEnumerable<StoryChapter> chapters, string intro = null)
         {
+            Intro = intro?.Trim() ?? string.Empty;
             _chapters = new Dictionary<string, StoryChapter>(StringComparer.Ordinal);
             foreach (var chapter in chapters ?? Enumerable.Empty<StoryChapter>())
             {
@@ -44,6 +46,9 @@ namespace ExamCards.Exam
         }
 
         public int Count => _chapters.Count;
+
+        /// <summary>The main story's opening line, told once as a walk begins; empty when the server has none.</summary>
+        public string Intro { get; }
 
         /// <summary>The chapter of a key, or null when the catalog doesn't have it.</summary>
         public StoryChapter Chapter(string key) =>
@@ -62,7 +67,8 @@ namespace ExamCards.Exam
     {
         /// <summary>
         /// The line for a step that has just opened: entering a chapter, the previous chapter's closing line, the new
-        /// chapter's title and opening line, then the station; otherwise the station and its place in the chapter.
+        /// chapter's title and opening line, then the station; otherwise the station and its place in the chapter. The
+        /// walk's first step starts with the main story's opening.
         /// </summary>
         public static string Opened(StoryWalk walk, int step, StoryCatalog catalog)
         {
@@ -81,6 +87,10 @@ namespace ExamCards.Exam
                 var outro = catalog.Chapter(walk.Steps[step - 1].Chapter)?.Outro;
                 if (!string.IsNullOrEmpty(outro))
                     text.Append(outro).Append('\n');
+            }
+            else if (catalog.Intro.Length > 0)
+            {
+                text.Append(catalog.Intro).Append('\n');
             }
             var chapter = catalog.Chapter(current.Chapter);
             text.Append("Chapter: ").Append(ChapterTitle(current.Chapter, catalog));

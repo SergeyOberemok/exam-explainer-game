@@ -461,6 +461,10 @@ namespace ExamCards.Exam.Api
     public sealed class GameStoryDto
     {
         public string company;
+
+        /// <summary>The main story's opening line, shown as a story walk begins (key-free).</summary>
+        public string intro;
+
         public GameChapterDto[] chapters;
 
         /// <summary>

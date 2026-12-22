@@ -201,6 +201,11 @@ namespace ExamCards.Exam.Tests
             // Without the catalog, a chapter is named by its key.
             Assert.AreEqual("Chapter: A\nStation 1/2: P", StoryLines.Opened(walk, 0, StoryCatalog.Empty));
             Assert.IsNull(StoryLines.Opened(walk, 3, catalog));
+
+            // The main story's opening is told once, as the walk begins.
+            var told = new StoryCatalog(new[] { new StoryChapter("a", "Alpha") }, " The company. ");
+            Assert.AreEqual("The company.\nChapter: Alpha\nStation 1/2: P", StoryLines.Opened(walk, 0, told));
+            Assert.AreEqual("Chapter: B\nStation: P", StoryLines.Opened(walk, 2, told));
         }
 
         [Test]
