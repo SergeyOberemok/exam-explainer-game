@@ -65,12 +65,17 @@ namespace ExamCards.Exam
         /// </param>
         /// <param name="secrets">The round's secret crates (question ids); none if null.</param>
         /// <param name="revealCharges">The Reveal charges the round starts with (0 for a new round).</param>
+        /// <param name="campaign">
+        /// The campaign the round plays, with all its texts: the round shows each once its act is finished, an act
+        /// being the questions whose main problem is its station. None if null.
+        /// </param>
         /// <exception cref="FormatException">A question or its review is inconsistent, or an id repeats.</exception>
         public LocalExamRound(IReadOnlyList<KeyedQuestion> questions, Random random = null,
             int fiftyFiftyCharges = ExamSession.DefaultFiftyFiftyCharges, IEnumerable<KeyedQuestion> catalog = null,
             IEnumerable<KeyedQuestion> more = null, int batchSize = 10, Action<string> onLearned = null,
-            IEnumerable<string> secrets = null, int revealCharges = 0)
+            IEnumerable<string> secrets = null, int revealCharges = 0, Campaign campaign = null)
         {
+            _campaign = campaign;
             _onLearned = onLearned;
             if (revealCharges < 0)
                 throw new ArgumentOutOfRangeException(nameof(revealCharges));
@@ -116,6 +121,48 @@ namespace ExamCards.Exam
         public bool HasMore => _more.Any(keyed => !_byId.ContainsKey(keyed.Question.Id));
         public IReadOnlyCollection<string> SecretIds => _secrets;
         public int RevealCharges { get; }
+
+        readonly Campaign _campaign;
+
+        // Added by their id: they count in their act, but say nothing about how far the round has come.
+        readonly HashSet<string> _added = new HashSet<string>();
+
+        /// <summary>The campaign as the backend would show it now: no text before the answers that earn it.</summary>
+        public Campaign Campaign =>
+            CampaignOver(_byId.Values.Concat(_more.Where(keyed => !_byId.ContainsKey(keyed.Question.Id))).ToList());
+
+        /// <summary>Like the backend's <c>?board=</c>: the round's first questions alone decide what is finished.</summary>
+        public Task<Campaign> LoadCampaignAsync(int boardSize, CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            // Nothing is ever removed, so the values are in the order the questions joined the round.
+            return Task.FromResult(boardSize > 0 ? CampaignOver(_byId.Values.Take(boardSize).ToList()) : Campaign);
+        }
+
+        /// <param name="questions">The questions that decide what is finished, those still to be served included.</param>
+        Campaign CampaignOver(IReadOnlyList<KeyedQuestion> questions)
+        {
+            if (_campaign == null)
+                return null;
+            var held = _campaign.Acts
+                .Select(act => questions.Where(keyed => keyed.Question.MainProblem?.Key == act.Station).ToList()).ToList();
+            // An act after the last one the board reaches is never finished; one it skips on the way is.
+            var last = held.FindLastIndex(act => act.Any(keyed => !_added.Contains(keyed.Question.Id)));
+            var open = true;
+            var acts = new List<CampaignAct>();
+            for (var i = 0; i < held.Count; i++)
+            {
+                var act = _campaign.Acts[i];
+                var finished = i <= last && held[i].All(keyed => _answers.ContainsKey(keyed.Question.Id));
+                acts.Add(new CampaignAct(act.Station, act.Title, open ? act.Intro : null, finished,
+                    finished ? act.Outro : null, finished ? act.Bridge : null));
+                open = finished;
+            }
+            var done = questions.Count > 0 && questions.All(keyed => _answers.ContainsKey(keyed.Question.Id));
+            return new Campaign(_campaign.Key, _campaign.Title, _campaign.Goal, _campaign.Opening,
+                _campaign.MeterName, _campaign.MeterLevels, acts, done, done ? _campaign.Good : null,
+                done ? _campaign.Mixed : null, done ? _campaign.Bad : null);
+        }
 
         /// <summary>
         /// Like the backend: one correct answer not picked yet (nor removed by 50/50), once per question not scored yet,
@@ -286,6 +333,7 @@ namespace ExamCards.Exam
                 throw new ArgumentException($"Question {questionId} was not found.", nameof(questionId));
 
             _byId.Add(questionId, keyed);
+            _added.Add(questionId);
             return Task.FromResult(keyed.Question);
         }
 

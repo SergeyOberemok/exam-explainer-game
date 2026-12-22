@@ -100,20 +100,22 @@ namespace ExamCards.UI
             {
                 var sealedCrates = crates.Where(run.IsSealed).ToList();
                 var played = Math.Min(run.CurrentStep, run.Walk.StepCount);
-                _list.Add(SealedItem(run.Walk.StepCount - played, run.Walk.StepCount, Counts(run, sealedCrates)));
+                _list.Add(SealedItem(run.Campaign != null
+                    ? $"Campaign: {run.Walk.StepCount - played} of {run.Walk.StepCount} acts to play; a sealed crate opens "
+                      + "when the path reaches it, or when an answer leads to it"
+                    : $"Story walk: {run.Walk.StepCount - played} of {run.Walk.StepCount} stations to play; sealed crates "
+                      + "open station by station", Counts(run, sealedCrates)));
             }
         }
 
         /// <summary>A story walk's sealed crates: their stations open one by one as the current one is played.</summary>
-        static VisualElement SealedItem(int stationsLeft, int stations, string counts)
+        static VisualElement SealedItem(string text, string counts)
         {
             var swatch = Element("legend__swatch", "legend__swatch--sealed");
             var icon = Element("legend__pattern-icon");
             EntityIcons.Show(icon, "sealed");
             swatch.Add(icon);
-            return Item(swatch,
-                $"Story walk: {stationsLeft} of {stations} stations to play; sealed crates open station by station",
-                counts);
+            return Item(swatch, text, counts);
         }
 
         /// <summary>"correct/answered/total" over some of the board's crates.</summary>

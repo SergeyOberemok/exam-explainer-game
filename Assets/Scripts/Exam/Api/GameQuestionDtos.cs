@@ -72,6 +72,12 @@ namespace ExamCards.Exam.Api
         /// questions). An older backend ignores it.
         /// </summary>
         public int board_size;
+
+        /// <summary>
+        /// Play the domain's campaign, when it has one: its own order, doors with each scored answer and the acts' texts.
+        /// Only with a <see cref="walk"/> of a <see cref="domain"/>; the backend ignores it otherwise, an older one always.
+        /// </summary>
+        public bool campaign;
     }
 
     /// <summary>Response of <c>GET /v2/game/players/{player_id}/learned</c> and of its reset.</summary>
@@ -147,6 +153,65 @@ namespace ExamCards.Exam.Api
 
         /// <summary>A route walk's place of each item; empty for any other round and from an older backend.</summary>
         public GameWalkStepDto[] walk;
+
+        /// <summary>The campaign the round plays; without a key for any other round.</summary>
+        public GameCampaignDto campaign;
+    }
+
+    /// <summary>
+    /// The campaign of a round (also <c>GET /v2/game/rounds/{round_id}/campaign</c>), with the texts the answers so far
+    /// have earned; the others are empty.
+    /// </summary>
+    [Serializable]
+    public sealed class GameCampaignDto
+    {
+        public string key;
+        public string title;
+        public string goal;
+        public string opening;
+        public GameCampaignMeterDto meter;
+        public GameCampaignActDto[] acts;
+        public bool finished;
+        public GameCampaignEndingsDto endings;
+    }
+
+    /// <summary>The meter's name and its levels, the best first.</summary>
+    [Serializable]
+    public sealed class GameCampaignMeterDto
+    {
+        public string name;
+        public string[] levels;
+    }
+
+    [Serializable]
+    public sealed class GameCampaignActDto
+    {
+        public string station;
+        public string title;
+        public string intro;
+        public bool finished;
+        public string outro;
+        public string bridge;
+    }
+
+    [Serializable]
+    public sealed class GameCampaignEndingsDto
+    {
+        public string good;
+        public string mixed;
+        public string bad;
+    }
+
+    /// <summary>
+    /// Where a scored question of a campaign leads. <c>type</c>: NEXT, LEADS_TO, REPAIRS, CONTRASTS_WITH, DEEPENS or
+    /// SAME_CASE. The question may not be on the board.
+    /// </summary>
+    [Serializable]
+    public sealed class GameDoorDto
+    {
+        public string question_id;
+        public string type;
+        public string line;
     }
 
     /// <summary>Where a question of a route walk stands: its chapter and the station (problem) it is walked under.</summary>
@@ -568,6 +633,9 @@ namespace ExamCards.Exam.Api
 
         /// <summary>A route walk's place of each item, as the round stored it; empty otherwise.</summary>
         public GameWalkStepDto[] walk;
+
+        /// <summary>The campaign the round plays, as far as its answers go; without a key for any other round.</summary>
+        public GameCampaignDto campaign;
     }
 
     /// <summary>The correct answer a Reveal showed on one question of a round.</summary>
@@ -645,6 +713,9 @@ namespace ExamCards.Exam.Api
 
         /// <summary>The line that finishes the briefing's analogy; empty without one and before the scoring pick.</summary>
         public string analogy;
+
+        /// <summary>A campaign's ways on for this answer, the path's next first; empty before the scoring pick and elsewhere.</summary>
+        public GameDoorDto[] doors;
 
         public GameReviewDto review;
     }

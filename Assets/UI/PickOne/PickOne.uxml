@@ -41,6 +41,11 @@
                 <ui:VisualElement class="header__group">
                     <ui:VisualElement name="progress" class="progress">
                         <ui:Label name="storyLabel" class="progress__label progress__label--story is-hidden" enable-rich-text="false" />
+                        <ui:VisualElement name="campaignMeter" tooltip="The story so far [C]" class="campaign-meter is-hidden">
+                            <ui:Label name="campaignMeterName" enable-rich-text="false" class="progress__label" picking-mode="Ignore" />
+                            <ui:VisualElement name="campaignMeterBar" class="campaign-meter__bar" picking-mode="Ignore" />
+                            <ui:Label name="campaignMeterLevel" enable-rich-text="false" class="progress__label campaign-meter__level" picking-mode="Ignore" />
+                        </ui:VisualElement>
                         <ui:Label name="progressLabel" text="Answered 0/0" class="progress__label" />
                         <ui:Label name="progressPercent" text="0%" class="progress__percent" />
                         <ui:VisualElement class="progress__bar">
@@ -128,6 +133,14 @@
                                 <ui:VisualElement name="questionParts" class="question-parts is-hidden" />
                                 <ui:Label name="questionText" text="Loading question…" enable-rich-text="false" class="question__text" />
                                 <ui:VisualElement name="explanationSection" class="explanation is-hidden">
+                                    <ui:VisualElement name="threadSection" class="debrief-block thread is-hidden">
+                                        <ui:Label name="threadMeter" enable-rich-text="false" class="thread__meter" />
+                                        <ui:VisualElement name="threadAct" class="thread__act is-hidden">
+                                            <ui:Label name="threadActTitle" enable-rich-text="false" class="explanation__title" />
+                                            <ui:Label name="threadActText" enable-rich-text="false" class="explanation__text" />
+                                        </ui:VisualElement>
+                                        <ui:VisualElement name="threadDoors" class="thread__doors" />
+                                    </ui:VisualElement>
                                     <ui:VisualElement name="analogySection" class="debrief-block is-hidden">
                                         <ui:Label text="The analogy, finished" class="explanation__title" />
                                         <ui:Label name="analogySetup" enable-rich-text="false" class="analogy-setup" />
@@ -153,6 +166,7 @@
                     <ui:VisualElement class="box hud">
                         <ui:VisualElement class="hud__group">
                             <ui:Button name="boardBackButton" text="← Board [Esc]" focusable="false" class="action-button board-back" />
+                            <ui:Button name="cameFromButton" text="← Came from [B]" focusable="false" class="action-button board-back is-hidden" />
                             <ui:VisualElement class="badge badge--lives">
                                 <ui:Label text="LIVES" class="badge__label" />
                                 <ui:VisualElement name="hearts" class="hearts">
@@ -262,6 +276,7 @@
                     <ui:VisualElement class="box results__panel">
                         <ui:Label name="resultsTitle" text="Board Complete" class="results__title" />
                         <ui:Label name="resultsScore" text="You scored 0 / 0" class="results__score" />
+                        <ui:Label name="resultsStory" enable-rich-text="false" class="results__story is-hidden" />
                         <ui:VisualElement class="results__button-wrap brutal brutal--s3">
                             <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
                             <ui:Button name="playAgainButton" text="Play Again [Enter]" focusable="false" class="primary-button" />
@@ -337,6 +352,26 @@
                             <ui:VisualElement name="legendList" class="legend__list" />
                         </ui:ScrollView>
                         <ui:Label text="[Esc] Close" class="map__hint" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:VisualElement name="campaignOverlay" class="map criteria legend map--hidden">
+                <ui:VisualElement class="map__wrap brutal brutal--s4">
+                    <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
+                    <ui:VisualElement class="box map__panel">
+                        <ec:GradientElement class="map__strip" start-color="#FFDEAD" mid-color="#A83223" end-color="#FFDEAD" picking-mode="Ignore" />
+                        <ui:VisualElement class="map__header">
+                            <ui:Label name="campaignTitle" text="Campaign" enable-rich-text="false" class="map__title" />
+                            <ui:VisualElement name="campaignCloseButton" tooltip="Close [Esc]" class="icon-button icon-button--close">
+                                <ui:VisualElement class="icon icon--exit" picking-mode="Ignore" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:Label name="campaignGoal" enable-rich-text="false" class="map__caption" />
+                        <ui:ScrollView name="campaignScroll" mode="Vertical" horizontal-scroller-visibility="Hidden" class="map__scroll">
+                            <ui:VisualElement name="campaignBody" class="campaign__body" />
+                        </ui:ScrollView>
+                        <ui:Button name="campaignPlayButton" text="Begin [Enter]" focusable="false" class="action-button action-button--primary campaign__play" />
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>

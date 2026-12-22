@@ -29,7 +29,9 @@ namespace ExamCards.Exam.Tests
             + $"\"problem\":\"{problem}\",\"problems\":[{problems}],\"domain\":\"{domain}\","
             + $"\"tag\":\"{tag}\",\"assessment_type\":\"any\",\"kind\":\"{kind}\","
             + $"\"max_answers\":{Question.MaxAnswers},\"empty\":false,\"player_id\":\"{player}\","
-            + $"\"new_only\":{(newOnly ? "true" : "false")},\"board_size\":{(boardSize < 0 ? count : boardSize)}}}";
+            + $"\"new_only\":{(newOnly ? "true" : "false")},\"board_size\":{(boardSize < 0 ? count : boardSize)},"
+            // A story walk of a whole domain asks for its campaign.
+            + $"\"campaign\":{(story && domain.Length > 0 ? "true" : "false")}}}";
 
         const string Player = "0123456789abcdef0123456789abcdef";
 

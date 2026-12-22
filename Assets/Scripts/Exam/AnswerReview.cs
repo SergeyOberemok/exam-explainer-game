@@ -107,6 +107,12 @@ namespace ExamCards.Exam
         /// </summary>
         public string AnalogyPayoff { get; set; } = string.Empty;
 
+        /// <summary>
+        /// Where a campaign's scored question leads for the answer given, the path's next question first. Empty in a
+        /// partial review, on any other board and from an older backend.
+        /// </summary>
+        public IReadOnlyList<QuestionDoor> Doors { get; set; } = Array.Empty<QuestionDoor>();
+
         /// <summary>A copy that records <paramref name="answeredIndex"/> as the answer.</summary>
         public AnswerReview WithAnsweredIndex(int answeredIndex)
         {
@@ -134,6 +140,7 @@ namespace ExamCards.Exam
             Review = Review,
             Resolution = Resolution,
             AnalogyPayoff = AnalogyPayoff,
+            Doors = Doors,
         };
     }
 }

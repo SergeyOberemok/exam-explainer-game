@@ -119,6 +119,46 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
+        public void CampaignRound_BringsTheCampaign_AndADoorPerScoredAnswer()
+        {
+            var campaign = GameQuestionMapper.ToCampaign(Parse<GameCardRoundDto>("v2_round_campaign.json").campaign);
+
+            Assert.AreEqual(("The Locked Door", "Trust", 5),
+                (campaign.Title, campaign.MeterName, campaign.MeterLevels.Count));
+            Assert.AreEqual("Knocking", campaign.ActOf("api-keys-leak").Title);
+            Assert.IsFalse(campaign.IsFinished);
+            Assert.IsEmpty(campaign.Acts[0].Outro + campaign.Good, "nothing earned yet");
+
+            var review = GameQuestionMapper.ToReview(Parse<GameCardAnswerResultDto>("v2_answer_campaign.json"), Q1, 0);
+            CollectionAssert.AreEqual(new[] { DoorType.LeadsTo, DoorType.Repairs }, review.Doors.Select(d => d.Type));
+            Assert.AreEqual("With the door open, the next queue forms.", review.Doors[0].Line);
+
+            var read = GameQuestionMapper.ToCampaign(Parse<GameCampaignDto>("v2_campaign.json"));
+            Assert.IsTrue(read.IsFinished);
+            Assert.AreEqual("The door opens for the right header.", read.Acts[0].Outro);
+            Assert.AreEqual("Every call is let in.", read.EndingFor(0));
+
+            // Any other round plays none.
+            Assert.IsNull(GameQuestionMapper.ToCampaign(Parse<GameCardRoundDto>("v2_round.json").campaign));
+            Assert.IsNull(GameQuestionMapper.ToCampaign(Parse<GameRoundStateDto>("v2_round_state_walk.json").campaign));
+            Assert.IsNotNull(GameQuestionMapper.ToCampaign(Parse<GameRoundStateDto>("v2_round_state_campaign.json").campaign));
+        }
+
+        [Test]
+        public void CampaignTexts_AreAskedForWithTheBoardsSize()
+        {
+            var transport = new ApiQuestionServiceTests.FakeTransport()
+                .Reply(201, Contract("v2_round_campaign.json")).Reply(200, Contract("v2_campaign.json"));
+            var service = new ApiQuestionService("http://127.0.0.1:8000", 10, 15, transport, retryDelaySeconds: 0f);
+            var round = Run(service.StartRoundAsync());
+
+            var read = Run(round.LoadCampaignAsync(50));
+
+            StringAssert.EndsWith("/campaign?board=50", transport.Requests[1].Url);
+            Assert.IsTrue(read.IsFinished);
+        }
+
+        [Test]
         public void StoryWalkRound_NamesEachCardsChapterAndStation()
         {
             var round = Parse<GameCardRoundDto>("v2_round_walk.json");

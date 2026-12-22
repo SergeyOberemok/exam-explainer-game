@@ -22,8 +22,9 @@ namespace ExamCards.Exam.Api
         public ApiExamRound(GameApiClient client, string roundId, IReadOnlyList<Question> questions,
             int fiftyFiftyCharges, int batchSize, bool hasMore, int nextBatch = 1,
             IReadOnlyCollection<string> secretIds = null, int revealCharges = 0,
-            IReadOnlyDictionary<string, WalkPlace> walk = null)
+            IReadOnlyDictionary<string, WalkPlace> walk = null, Campaign campaign = null)
         {
+            Campaign = campaign;
             _client = client;
             foreach (var pair in walk ?? new Dictionary<string, WalkPlace>())
                 _walk[pair.Key] = pair.Value;
@@ -49,6 +50,18 @@ namespace ExamCards.Exam.Api
         readonly Dictionary<string, WalkPlace> _walk = new Dictionary<string, WalkPlace>();
 
         public IReadOnlyDictionary<string, WalkPlace> Walk => _walk;
+
+        public Campaign Campaign { get; private set; }
+
+        public async Task<Campaign> LoadCampaignAsync(int boardSize, CancellationToken cancellationToken = default)
+        {
+            if (Campaign == null)
+                return null;
+            var dto = await _client.GetAsync<GameCampaignDto>($"{_roundPath}/campaign?board={boardSize}",
+                cancellationToken);
+            // A reply without a campaign changes nothing: the round has one.
+            return Campaign = GameQuestionMapper.ToCampaign(dto) ?? Campaign;
+        }
 
         public async Task<RevealResult> RevealAsync(string questionId, CancellationToken cancellationToken = default)
         {

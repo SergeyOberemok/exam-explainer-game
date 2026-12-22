@@ -187,7 +187,7 @@ namespace ExamCards.Exam.Api
                     {
                         return new BoardLoad(
                             BoardRun.Restore(resumed, saved.questionIds, request.Mode, saved.tries, request.IsFreeflow,
-                                request.IsStory),
+                                request.IsStory, saved.settledOrder, saved.trail),
                             request, saved, false);
                     }
                     catch (RoundNotFoundException e)

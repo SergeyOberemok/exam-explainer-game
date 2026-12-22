@@ -54,6 +54,9 @@ namespace ExamCards.UI
 
         CrateBoardLayout _layout;
 
+        /// <summary>A campaign's lines, under the crates; off the grid on any other board.</summary>
+        readonly CampaignPathLayer _paths = new();
+
         /// <summary>Per crate index: its crate element and its right/wrong badge.</summary>
         readonly List<(VisualElement Crate, Label Badge)> _crates = new();
 
@@ -200,6 +203,15 @@ namespace ExamCards.UI
                 SetCurrent(_crates[i].Crate, isCurrent?.Invoke(i) == true);
             }
             return true;
+        }
+
+        /// <summary>Draws a campaign's path and doors under the crates <see cref="Bind"/> built.</summary>
+        public void ShowPaths(int next, IReadOnlyList<(int From, int To)> doors)
+        {
+            if (_layout == null)
+                return;
+            _grid.Insert(0, _paths);
+            _paths.Show(_layout, next, doors);
         }
 
         /// <summary>A crate of the story walk's station being played, still to answer: framed in ink.</summary>

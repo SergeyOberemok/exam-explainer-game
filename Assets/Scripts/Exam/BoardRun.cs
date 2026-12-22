@@ -28,7 +28,7 @@ namespace ExamCards.Exam
     /// A <see cref="IsFreeflow"/> run is the freeflow game: it starts without crates, and each question the player
     /// opens (a search result) joins <see cref="Questions"/> and counts, until the player ends the game.
     /// </summary>
-    public sealed class BoardRun
+    public sealed partial class BoardRun
     {
         /// <summary>The most crates a board holds; the layout is tested up to this many.</summary>
         public const int MaxQuestions = 200;
@@ -47,11 +47,13 @@ namespace ExamCards.Exam
             bool freeflow = false, bool story = false)
         {
             Mode = mode;
+            Campaign = story && !freeflow ? round.Campaign : null;
             // The walk is over the crates as they stand; freeflow has none to walk.
-            Walk = story && !freeflow ? StoryWalk.Build(questions, round.Walk) : null;
+            Walk = story && !freeflow ? StoryWalk.Build(questions, PlacesOf(questions, round)) : null;
             IsFreeflow = freeflow;
             _round = round;
             _questions = questions;
+            _boardSize = questions.Count;
             LoadError = loadError;
             FiftyFiftyRemaining = Math.Max(0, round.FiftyFiftyCharges);
             RevealRemaining = Math.Max(0, round.RevealCharges);
@@ -150,8 +152,12 @@ namespace ExamCards.Exam
             }
         }
 
-        /// <summary>True for a crate of a story walk's later station: it can't be opened yet.</summary>
-        public bool IsSealed(int index) => Walk != null && Walk.IsSealed(index, CurrentStep);
+        /// <summary>
+        /// True for a crate that can't be opened yet: of a story walk's later station, or on a campaign neither the
+        /// path's next crate nor one an answer has led to.
+        /// </summary>
+        public bool IsSealed(int index) =>
+            Campaign != null ? IsSealedInCampaign(index) : Walk != null && Walk.IsSealed(index, CurrentStep);
 
         /// <summary>
         /// The station that has opened since this was last asked, once each: the first station when a walk starts,
@@ -164,6 +170,7 @@ namespace ExamCards.Exam
             if (Walk == null || step >= Walk.StepCount || step <= _announcedStep)
                 return -1;
             _announcedStep = step;
+            NoteMissingIntro(step);
             return step;
         }
 
@@ -272,18 +279,23 @@ namespace ExamCards.Exam
                 throw new NoQuestionsException("The round has no questions.");
 
             Exception loadError = null;
-            try
+            // A campaign cut short loses its last acts, so its missing batch is asked for once more.
+            var retries = story && round.Campaign != null ? 1 : 0;
+            while (questions.Count < target && round.HasMore)
             {
-                while (questions.Count < target && round.HasMore)
+                try
                 {
                     // A batch that brings nothing new means the round is used up.
                     if (Add(await round.FetchMoreAsync(cancellationToken), questions, ids) == 0)
                         break;
                 }
-            }
-            catch (Exception e) when (!(e is OperationCanceledException))
-            {
-                loadError = e;
+                catch (Exception e) when (!(e is OperationCanceledException))
+                {
+                    if (retries-- > 0)
+                        continue;
+                    loadError = e;
+                    break;
+                }
             }
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -302,7 +314,7 @@ namespace ExamCards.Exam
         /// <exception cref="FormatException">A question, review or 50/50 is inconsistent.</exception>
         public static BoardRun Restore(ResumedRound resumed, IReadOnlyList<string> boardIds,
             BoardMode mode = BoardMode.Classic, IReadOnlyList<QuestionTries> tries = null, bool freeflow = false,
-            bool story = false)
+            bool story = false, IReadOnlyList<string> settledOrder = null, IReadOnlyList<string> trail = null)
         {
             if (resumed == null)
                 throw new ArgumentNullException(nameof(resumed));
@@ -367,6 +379,9 @@ namespace ExamCards.Exam
                 else if (!byId.ContainsKey(saved.questionId))
                     run._unrestored.Add(saved);
             }
+            // Questions the round left out this time still have their place in it.
+            run._boardSize = Math.Max(board.Count, boardIds.Distinct().Take(MaxQuestions).Count());
+            run.RestoreCampaign(settledOrder, trail);
             // The station the board was on was announced before it was closed.
             if (run.Walk != null)
                 run._announcedStep = run.CurrentStep;
@@ -416,7 +431,7 @@ namespace ExamCards.Exam
         {
             // A crate opened before is never sealed again, but one of a later station can't be opened yet.
             if (!_sessions.ContainsKey(_questions[index].Id) && IsSealed(index))
-                throw new InvalidOperationException($"Crate {index} is sealed until the current station is played.");
+                throw new InvalidOperationException($"Crate {index} is sealed.");
             return SessionFor(_questions[index]);
         }
 

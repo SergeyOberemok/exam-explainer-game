@@ -13,8 +13,36 @@ namespace ExamCards.Exam
         /// <summary>The key.</summary>
         public AnswerReview Review { get; set; }
 
+        /// <summary>
+        /// A campaign's doors from this question; one with an <c>Answer</c> opens only when that wrong answer was given,
+        /// and then takes the place of any other to the same question.
+        /// </summary>
+        public IReadOnlyList<(QuestionDoor Door, int? Answer)> Doors { get; set; } =
+            Array.Empty<(QuestionDoor, int?)>();
+
+        IReadOnlyList<QuestionDoor> OpenDoors(IReadOnlyList<int> picks)
+        {
+            var open = new List<QuestionDoor>();
+            foreach (var (door, answer) in Doors)
+            {
+                if (answer is int wrong && !picks.Contains(wrong))
+                    continue;
+                var at = open.FindIndex(other => other.QuestionId == door.QuestionId);
+                if (at < 0)
+                    open.Add(door);
+                else if (answer != null)
+                    open[at] = door;
+            }
+            return open;
+        }
+
         /// <returns>The review for <paramref name="answerIndex"/>, as the backend's answer result would carry it.</returns>
-        public AnswerReview ReviewFor(int answerIndex) => Review.WithAnsweredIndex(answerIndex);
+        public AnswerReview ReviewFor(int answerIndex)
+        {
+            var review = Review.WithAnsweredIndex(answerIndex);
+            review.Doors = OpenDoors(new[] { answerIndex });
+            return review;
+        }
 
         /// <returns>
         /// The review of a multi-select question after <paramref name="picks"/> (in order, the last one just made), as
@@ -31,7 +59,10 @@ namespace ExamCards.Exam
             review.Picked = picks.ToArray();
             review.Found = picks.Where(i => correct.Contains(i)).ToArray();
             if (picks.Count >= needed)
+            {
+                review.Doors = OpenDoors(picks.Take(needed).ToArray());
                 return review;
+            }
 
             review.IsScored = false;
             review.CorrectIndex = -1;

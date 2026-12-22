@@ -65,6 +65,19 @@ namespace ExamCards.Exam
         /// </summary>
         IReadOnlyDictionary<string, WalkPlace> Walk => EmptyWalk;
 
+        /// <summary>
+        /// The campaign the round plays, as last read: its texts come as the acts are finished. Null for any other round.
+        /// </summary>
+        Campaign Campaign => null;
+
+        /// <summary>Reads the campaign again, for the texts the last answers earned; null for a round without one.</summary>
+        /// <param name="boardSize">
+        /// How many of the round's first questions the board holds: they alone decide what is finished, whatever else
+        /// the round has or could still serve.
+        /// </param>
+        Task<Campaign> LoadCampaignAsync(int boardSize, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Campaign);
+
         static readonly IReadOnlyDictionary<string, WalkPlace> EmptyWalk = new Dictionary<string, WalkPlace>();
 
         /// <summary>

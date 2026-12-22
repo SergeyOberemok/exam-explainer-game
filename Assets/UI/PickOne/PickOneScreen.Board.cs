@@ -147,6 +147,7 @@ namespace ExamCards.UI
                 ?? BoardRequest.All(Mathf.Clamp(ExamApiSettings.Load().BoardQuestionCount, 1, BoardRun.MaxQuestions));
             _progressStore = BoardProgressStore.Default();
             _loader = new BoardLoader(_progressStore);
+            EnableCampaign(root);
             EnableCapabilityMap(root);
         }
 
@@ -182,6 +183,7 @@ namespace ExamCards.UI
                 _quests = null;
             }
             CancelBoardOptions();
+            DisableCampaign();
             DisableCapabilityMap();
             _capabilityMaps.Clear();
             if (_newBoard != null)
@@ -209,6 +211,7 @@ namespace ExamCards.UI
             _layout = null;
             _questionToReopen = null;
             _boardFinished = false;
+            CloseCampaign();
             _clock.Reset();
             RenderTimer();
             if (_board != null)
@@ -331,6 +334,7 @@ namespace ExamCards.UI
             DeleteSave(_run.RoundId, _runServer);
             var answered = _run.AnsweredCount;
             _resultsTitle.text = "Game Over";
+            RenderCampaignEnding();
             _resultsScore.text = answered == 0
                 ? "No questions answered."
                 : $"You scored {_run.Score} / {answered} · {_run.Gold} gold in {BoardClock.Format(_clock.Seconds(ClockNow()))}";
@@ -413,6 +417,8 @@ namespace ExamCards.UI
                 areaAspect = _areaAspect,
                 tries = _run.SavedTries(),
                 done = _run.IsSettled,
+                settledOrder = _run.SavedSettledOrder(),
+                trail = _run.SavedTrail(),
                 openQuestionId = (_view == ScreenView.Question ? _session?.Current.Id : _questionToReopen)
                     ?? string.Empty,
             };
@@ -478,18 +484,32 @@ namespace ExamCards.UI
         }
 
         /// <summary>Draws the crates, with which have been opened and how that went.</summary>
-        void BindBoard() =>
+        void BindBoard()
+        {
             _boardView.Bind(_layout, _run.Questions, _run.StateOf, _run.IsUnsolved, _run.IsSecret, _run.IsSkillEarned,
                 IsCurrentCrate());
+            ShowCampaignPaths();
+        }
+
+        void ShowCampaignPaths()
+        {
+            if (IsCampaign)
+                _boardView.ShowPaths(_run.NextCrate, _run.OpenDoors());
+        }
 
         /// <summary>
-        /// Which crates are of the story walk's station being played and still to answer (framed on the board); none
-        /// without a walk. The station is worked out once per call.
+        /// Which crates are of the story walk's station being played and still to answer (framed on the board), or a
+        /// campaign's next one; none without a walk. The station is worked out once per call.
         /// </summary>
         Func<int, bool> IsCurrentCrate()
         {
             if (_run is not { IsStory: true })
                 return null;
+            if (IsCampaign)
+            {
+                var next = _run.NextCrate;
+                return crate => crate == next;
+            }
             var step = _run.CurrentStep;
             return crate => _run.Walk.StepOf(crate) == step && !_run.IsCrateSettled(crate);
         }
@@ -510,13 +530,24 @@ namespace ExamCards.UI
             if (_run is not { IsStory: true } || _view != ScreenView.Board)
                 return;
             var step = _run.TakeOpenedStep();
-            if (step >= 0)
-                _boardView.ShowBanner(StoryLines.Opened(_run.Walk, step, _storyCatalog), story: true);
+            // An act whose intro came after it was announced is announced again, with it.
+            if (step < 0)
+                step = _run.TakeLateIntro();
+            if (step < 0)
+                return;
+            // A campaign opens with its own page; later acts with a line on the board.
+            if (IsCampaign && _run.AnsweredCount == 0)
+                OpenCampaign();
+            else
+                _boardView.ShowBanner(IsCampaign
+                    ? CampaignLines.Opened(_run.Campaign, _run.Walk, step)
+                    : StoryLines.Opened(_run.Walk, step, _storyCatalog), story: true);
         }
 
         void RenderStoryProgress()
         {
-            var line = _run is { IsStory: true } ? StoryLines.Progress(_run.Walk, _run.CurrentStep, _storyCatalog) : null;
+            var line = IsCampaign ? CampaignLines.Progress(_run.Campaign, _run.Walk, _run.CurrentStep)
+                : _run is { IsStory: true } ? StoryLines.Progress(_run.Walk, _run.CurrentStep, _storyCatalog) : null;
             _storyLabel.text = line ?? string.Empty;
             _storyLabel.EnableInClassList(HiddenClass, string.IsNullOrEmpty(line));
         }
@@ -527,7 +558,7 @@ namespace ExamCards.UI
         /// </summary>
         async void LoadStoryCatalog(BoardRun run, ExamKind kind)
         {
-            if (!run.IsStory || _questionService is not IStorySource source)
+            if (!run.IsStory || run.Campaign != null || _questionService is not IStorySource source)
                 return;
             if (ReferenceEquals(_storyFor.Service, _questionService) && _storyFor.Kind == kind && _storyCatalog.Count > 0)
                 return;
@@ -584,9 +615,10 @@ namespace ExamCards.UI
             // A later station of the story walk: say which one comes first.
             if (_run.StateOf(index) == CrateState.Sealed)
             {
-                _boardView.ShowBanner(StoryLines.Sealed(_run.CurrentWalkStep), story: true);
+                _boardView.ShowBanner(IsCampaign ? CampaignLines.Sealed : StoryLines.Sealed(_run.CurrentWalkStep), story: true);
                 return;
             }
+            _run.ClearTrail();
             PlayQuestion(_run.Open(index));
         }
 
@@ -622,11 +654,15 @@ namespace ExamCards.UI
             RenderProgress();
             if (_run == null)
                 return;
-            // The grid stays built; only the crate just played changes.
+            _run.ClearTrail();
+            // The grid stays built; only the crates just played, and what they opened, change.
             if (_layout != null
                 && !_boardView.Refresh(_layout, _run.StateOf, _run.IsUnsolved, _run.IsSkillEarned, IsCurrentCrate()))
                 BindBoard();
+            else if (_layout != null)
+                ShowCampaignPaths();
             UpdateBoard();
+            LoadCampaignTexts();
             AnnounceStoryStep();
             if (_run.IsFreeflow)
                 ShowFreeflowHome();
@@ -642,12 +678,15 @@ namespace ExamCards.UI
             _boardFinished = true;
             _resultsTitle.text = "Board Complete";
             _resultsScore.text = $"You scored {_run.Score} / {_run.Count}";
+            RenderCampaignEnding();
+            LoadCampaignTexts();
             _resultsOverlay.RemoveFromClassList(ResultsHiddenClass);
         }
 
         /// <summary>The header's progress: how much of the board is answered, the score, and the gold.</summary>
         void RenderProgress()
         {
+            RenderCampaignMeter();
             if (_run is { IsComplete: true })
             {
                 _clock.Stop(ClockNow());
@@ -684,6 +723,8 @@ namespace ExamCards.UI
 
         void HandleBoardKeys(Keyboard keyboard)
         {
+            if (!_boardFinished && HandleCampaignKeys(keyboard))
+                return;
             if (keyboard[Key.Slash].wasPressedThisFrame && CanOpenSearch)
             {
                 OpenSearch();

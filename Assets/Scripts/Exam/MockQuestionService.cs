@@ -68,12 +68,42 @@ namespace ExamCards.Exam
                         keyed.Question.MainProblem?.Key ?? string.Empty))
                     .SelectMany(station => station)
                     .ToList();
+            var campaign = request.IsStory && request.Filter == BoardFilter.Domain ? SampleCampaign(request.Value, pool) : null;
             var first = Math.Min(BatchSize, request.Target);
             var start = pool.Take(first).ToList();
             // Like the backend: the secret crates are drawn from the start's questions, counted for the whole board.
             var secrets = LocalExamRound.PickSecrets(start.Select(keyed => keyed.Question).ToList(), request.Target);
             return new LocalExamRound(start, catalog: BuildCatalog(), more: pool.Skip(first),
-                batchSize: BatchSize, onLearned: Learn, secrets: secrets);
+                batchSize: BatchSize, onLearned: Learn, secrets: secrets, campaign: campaign);
+        }
+
+        /// <summary>
+        /// A small campaign over a domain's questions, an act per problem, and their doors: each question leads to the
+        /// next, and the first one's wrong answers to the last question.
+        /// </summary>
+        static Campaign SampleCampaign(string domain, IReadOnlyList<KeyedQuestion> pool)
+        {
+            for (var i = 0; i < pool.Count; i++)
+            {
+                var doors = new List<(QuestionDoor, int?)>();
+                if (i + 1 < pool.Count)
+                    doors.Add((new QuestionDoor(pool[i + 1].Question.Id, DoorType.LeadsTo,
+                        "That holds, and the next sample case turns up."), null));
+                if (i == 0 && pool.Count > 2)
+                    doors.AddRange(Enumerable.Range(0, pool[0].Question.Answers.Count)
+                        .Where(answer => !pool[0].Review.IsCorrectAnswer(answer))
+                        .Select(answer => (new QuestionDoor(pool[pool.Count - 1].Question.Id, DoorType.Repairs,
+                            "The same slip shows up somewhere else."), (int?)answer)));
+                pool[i].Doors = doors;
+            }
+            var acts = pool.Select(keyed => keyed.Question.MainProblem).Where(problem => problem != null)
+                .GroupBy(problem => problem.Key)
+                .Select((act, i) => new CampaignAct(act.Key, $"Sample act {i + 1}", $"Sample act {i + 1} begins.", false,
+                    $"Sample act {i + 1} ends.", "The sample story goes on."))
+                .ToArray();
+            return new Campaign(domain, "The Sample Campaign", "Get the sample service running.",
+                "The sample team brings its cases.", "Trust", new[] { "Full", "Good", "Shaky", "Low", "Gone" }, acts,
+                good: "The service is trusted.", mixed: "Some still doubt the service.", bad: "Nobody trusts the service.");
         }
 
         /// <summary>Questions per request of a board round: small, so the sample board shows its batches.</summary>

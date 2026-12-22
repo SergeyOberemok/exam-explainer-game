@@ -67,6 +67,14 @@ namespace ExamCards.Exam
         public int storySteps;
         public string[] storyWalked;
 
+        /// <summary>
+        /// A campaign's settled questions in the order settled, which its meter is counted in, and the questions the
+        /// player came through to the open one. Null or empty without a campaign and in a save from before them.
+        /// </summary>
+        public string[] settledOrder;
+
+        public string[] trail;
+
         /// <summary>When the store last wrote this save (UTC, round-trip format); empty before there was a store stamp.</summary>
         public string savedAtUtc;
 

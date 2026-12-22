@@ -464,6 +464,14 @@ namespace ExamCards.UI
                 return;
             }
 
+            if (_campaignView.IsOpen)
+            {
+                if (keyboard[Key.Escape].wasPressedThisFrame || keyboard[Key.C].wasPressedThisFrame
+                    || WasNextKeyPressed(keyboard))
+                    CloseCampaign();
+                return;
+            }
+
             if (_domainPanel.IsOpen)
             {
                 if (keyboard[Key.Escape].wasPressedThisFrame)
@@ -543,6 +551,9 @@ namespace ExamCards.UI
                 _typing.Complete();
                 return;
             }
+
+            if (HandleCampaignKeys(keyboard))
+                return;
 
             if (keyboard[Key.F].wasPressedThisFrame)
             {
@@ -888,6 +899,7 @@ namespace ExamCards.UI
             _explanationSection.EnableInClassList(HiddenClass, !debrief);
             _explanationSection.EnableInClassList("explanation--alone", debrief);
             RenderAnalogy(question, revealed ? _session.CurrentReview : null);
+            RenderCampaign(debrief);
 
             // The large icons say what the question and each answer are about; the chips show the cast. The
             // question's strip has the scene's members; a card shows everything its answer is made of, the
@@ -921,6 +933,7 @@ namespace ExamCards.UI
             _revealButton.SetEnabled(_session.CanReveal);
 
             _nextButton.text = IsFreeflow ? "Next Question"
+                : ContinueOffer() != null ? "Continue [Enter]"
                 : _run != null ? "Back to Board"
                 : _session.IsLastQuestion ? "See Results" : "Next Question";
             _nextButton.EnableInClassList(HiddenClass, !CanMoveOn);
@@ -1121,6 +1134,7 @@ namespace ExamCards.UI
         {
             ShowStatus(null);
             RenderPrompt();
+            LoadCampaignTexts();
             SaveProgress();
         }
 
@@ -1200,6 +1214,7 @@ namespace ExamCards.UI
             {
                 RenderPrompt();
                 AnnounceSkill(session);
+                LoadCampaignTexts();
                 // The last answer stops the board's clock.
                 SaveProgress();
             }
@@ -1228,7 +1243,11 @@ namespace ExamCards.UI
 
             if (_run != null)
             {
-                BackToBoard();
+                // A campaign goes straight on along its path; the board is one Esc away.
+                if (ContinueOffer() is { } next)
+                    GoThroughDoor(next);
+                else
+                    BackToBoard();
                 return;
             }
 

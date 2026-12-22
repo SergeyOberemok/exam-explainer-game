@@ -3454,3 +3454,247 @@
 .flow-node--eliminated {
     opacity: 0.35;
 }
+
+/* ---------- campaign: the meter, the doors after an answer, the story so far, the board's path ---------- */
+
+.campaign-meter {
+    flex-direction: row;
+    align-items: center;
+    margin-right: 12px;
+    padding: 3px 6px;
+    background-color: var(--cream);
+    border-width: 1px;
+    border-color: var(--ink);
+}
+
+.campaign-meter:hover {
+    background-color: var(--sand);
+}
+
+.campaign-meter__bar {
+    flex-direction: row;
+    margin-right: 6px;
+}
+
+.campaign-meter__segment {
+    width: 9px;
+    height: 10px;
+    margin-right: 2px;
+    background-color: var(--white);
+    border-width: 1px;
+    border-color: var(--ink);
+}
+
+.campaign-meter__segment--on {
+    background-color: var(--gold);
+}
+
+.campaign-meter__bar--good > .campaign-meter__segment--on {
+    background-color: #1b7f4f;
+}
+
+.campaign-meter__bar--bad > .campaign-meter__segment--on {
+    background-color: var(--brand);
+}
+
+.campaign-meter .campaign-meter__level {
+    margin-right: 0;
+    -unity-font-style: bold;
+    color: var(--ink);
+}
+
+/* The header has little room beside the meter: "Answered 7/60" stands for the bar and its percent, and the act's title
+   gives way first. */
+.progress--campaign {
+    flex-shrink: 1;
+}
+
+.progress--campaign > * {
+    flex-shrink: 0;
+}
+
+.progress--campaign > .progress__label--story {
+    flex-shrink: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.campaign-meter > * {
+    flex-shrink: 0;
+}
+
+.progress--campaign > .progress__percent--score {
+    display: flex;
+}
+
+.progress--campaign > #progressPercent,
+.progress--campaign > .progress__bar {
+    display: none;
+}
+
+.thread {
+    padding-bottom: 10px;
+    border-bottom-width: 2px;
+    border-color: var(--ink);
+}
+
+.thread__meter {
+    margin-bottom: 6px;
+    font-size: var(--fs-15);
+    -unity-font-style: bold;
+    white-space: normal;
+    color: var(--muted);
+}
+
+.thread__meter--better {
+    color: #1b7f4f;
+}
+
+.thread__meter--worse {
+    color: var(--brand);
+}
+
+.thread__act {
+    margin-bottom: 8px;
+    padding: 8px 10px;
+    background-color: var(--gold-soft);
+    border-width: 1px;
+    border-color: var(--ink);
+}
+
+.thread__door {
+    margin-bottom: 6px;
+    padding: 7px 10px;
+    background-color: var(--info-soft);
+    border-width: 1px;
+    border-right-width: 3px;
+    border-bottom-width: 3px;
+    border-color: var(--ink);
+}
+
+.thread__door:hover {
+    background-color: var(--info);
+}
+
+.thread__door--continue {
+    background-color: var(--mint-soft);
+}
+
+.thread__door--continue:hover {
+    background-color: var(--mint);
+}
+
+.thread__door--answered {
+    opacity: 0.75;
+}
+
+.thread__door-head {
+    flex-direction: row;
+    flex-wrap: wrap;
+}
+
+.thread__door-tag {
+    margin-right: 10px;
+    font-size: var(--fs-12);
+    -unity-font-style: bold;
+    letter-spacing: 0.4px;
+    color: var(--brand);
+}
+
+.thread__door-place {
+    font-size: var(--fs-12);
+    color: var(--muted);
+}
+
+.thread__door-line {
+    margin-top: 3px;
+    font-size: var(--fs-15);
+    white-space: normal;
+    color: var(--heading);
+}
+
+.campaign__line {
+    white-space: normal;
+}
+
+.campaign__text {
+    margin-bottom: 8px;
+    font-size: var(--fs-15);
+    color: var(--muted);
+}
+
+.campaign__hint {
+    margin-bottom: 10px;
+    font-size: var(--fs-12);
+    color: var(--muted);
+}
+
+.campaign__act,
+.campaign__act--now {
+    margin-top: 4px;
+    margin-bottom: 4px;
+    font-size: var(--fs-15);
+    -unity-font-style: bold;
+    color: var(--muted);
+}
+
+.campaign__act--now {
+    color: var(--brand);
+}
+
+.campaign__levels {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    margin: 4px 0;
+}
+
+.campaign__meter-name {
+    margin-right: 10px;
+    font-size: var(--fs-13);
+    -unity-font-style: bold;
+    color: var(--heading);
+}
+
+.campaign__level {
+    margin: 0 5px 4px 0;
+    padding: 3px 8px;
+    font-size: var(--fs-12);
+    color: var(--muted);
+    background-color: var(--white);
+    border-width: 1px;
+    border-color: var(--ink);
+}
+
+.campaign__level--now {
+    -unity-font-style: bold;
+    color: var(--ink);
+    background-color: var(--gold);
+}
+
+.campaign__play {
+    align-self: flex-end;
+    flex-shrink: 0;
+    margin: 10px 0 0 0;
+}
+
+.results__story {
+    margin-top: -12px;
+    margin-bottom: 24px;
+    font-size: var(--fs-15);
+    white-space: normal;
+    -unity-text-align: upper-center;
+    color: var(--heading);
+}
+
+/* Under the crates, over the floor. */
+.board__paths {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    --path-played-color: #326556;
+    --path-ahead-color: rgba(42, 23, 15, 0.35);
+    --path-door-color: #6a3fd1;
+}
