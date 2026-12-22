@@ -10,7 +10,8 @@ namespace ExamCards.Exam
     /// a domain picks all of its problems, or drops them when all are picked. The selection makes a
     /// <see cref="BoardFilter.Problem"/> request for one problem (the field every backend knows), a
     /// <see cref="BoardFilter.Domain"/> request for exactly one whole domain, and <see cref="BoardFilter.Problems"/>
-    /// otherwise. It never names a capability: their titles name the fix.
+    /// otherwise. A story request of problems of one domain names that domain too (<see cref="CommonDomain"/>), for its
+    /// campaign. It never names a capability: their titles name the fix.
     /// </summary>
     public sealed class MapSelection
     {
@@ -98,6 +99,12 @@ namespace ExamCards.Exam
                     return problems.Count == _keys.Count && problems.All(p => _keys.Contains(p.Key));
                 });
 
+        /// <summary>The one domain that has every picked problem, all of its problems or some; null otherwise.</summary>
+        public CapabilityDomain CommonDomain =>
+            _keys.Count == 0
+                ? null
+                : _map.Domains.FirstOrDefault(d => ProblemsOf(d).Count(p => _keys.Contains(p.Key)) == _keys.Count);
+
         /// <summary>
         /// How many questions the board can have: exact for one problem or a whole domain; otherwise the sum of the
         /// problems' counts, which is only an upper bound, because problems share questions
@@ -135,14 +142,14 @@ namespace ExamCards.Exam
                 return null;
             if (problems.Count == 1)
                 return new BoardRequest(BoardFilter.Problem, problems[0].Key, count, problems[0].Title, mode, kind,
-                    newOnly: newOnly, story: story);
+                    newOnly: newOnly, story: story, domain: CommonDomain?.Key);
             var domain = WholeDomain;
             if (domain != null)
                 return new BoardRequest(BoardFilter.Domain, domain.Key, count, domain.Title, mode, kind,
                     newOnly: newOnly, story: story);
             return new BoardRequest(BoardFilter.Problems,
                 string.Join(BoardRequest.KeySeparator.ToString(), problems.Select(p => p.Key)), count,
-                TitleOf(problems), mode, kind, newOnly: newOnly, story: story);
+                TitleOf(problems), mode, kind, newOnly: newOnly, story: story, domain: CommonDomain?.Key);
         }
 
         /// <summary>"First, Second +3": the first problems' titles and how many more.</summary>

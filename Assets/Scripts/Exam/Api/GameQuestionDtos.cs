@@ -37,7 +37,10 @@ namespace ExamCards.Exam.Api
         /// </summary>
         public string[] problems = Array.Empty<string>();
 
-        /// <summary>A capability-map domain key: the questions of the problems the map places under it.</summary>
+        /// <summary>
+        /// A capability-map domain key: the questions of the problems the map places under it. With <see cref="problem"/>
+        /// or <see cref="problems"/> too, only theirs when <see cref="campaign"/> is set; without it they add to the domain.
+        /// </summary>
         public string domain = string.Empty;
 
         /// <summary>A vault tag from <c>GET /v2/game/tags</c>.</summary>
@@ -75,6 +78,7 @@ namespace ExamCards.Exam.Api
 
         /// <summary>
         /// Play the domain's campaign, when it has one: its own order, doors with each scored answer and the acts' texts.
+        /// With problems of the domain too, only their part of it, as a short campaign.
         /// Only with a <see cref="walk"/> of a <see cref="domain"/>; the backend ignores it otherwise, an older one always.
         /// </summary>
         public bool campaign;
@@ -321,6 +325,9 @@ namespace ExamCards.Exam.Api
 
         /// <summary>Playable questions the problem lists.</summary>
         public int count;
+
+        /// <summary>The capability-map domain that has it; empty when none does, or from an older backend.</summary>
+        public string domain;
     }
 
     [Serializable]

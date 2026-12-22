@@ -46,12 +46,11 @@ namespace ExamCards.Exam.Tests
             selection.ToggleDomain("agents");
 
             var story = BoardRequest.StoryByDefault;
-            var request = selection.ToRequest(BoardRequest.StartCount(null, story), BoardMode.Classic,
+            var request = selection.ToRequest(BoardRequest.AllQuestions, BoardMode.Classic,
                 ExamKind.Architect, false, story);
 
             Assert.AreEqual(BoardFilter.Domain, request.Filter);
             Assert.IsTrue(request.IsStory);
-            Assert.AreEqual(BoardRequest.AllQuestions, request.Count);
         }
 
         [Test]
@@ -146,6 +145,45 @@ namespace ExamCards.Exam.Tests
             Assert.AreEqual("Problems: Alpha, Gamma +1", request.Describe());
             Assert.IsFalse(selection.IsQuestionCountExact);
             Assert.AreEqual("up to 11 questions", selection.DescribeCount(false));
+        }
+
+        [TestCase(new[] { "b" }, BoardFilter.Problem)]
+        [TestCase(new[] { "a", "c" }, BoardFilter.Problems)]
+        public void AStoryPickWithinOneDomain_NamesTheDomain(string[] picks, BoardFilter filter)
+        {
+            var selection = Selection();
+            foreach (var key in picks)
+                selection.ToggleProblem(key);
+
+            var story = selection.ToRequest(0, BoardMode.Classic, ExamKind.Developer, false, story: true);
+            var free = selection.ToRequest(0, BoardMode.Classic, ExamKind.Developer, false);
+
+            Assert.AreEqual("agents", selection.CommonDomain.Key);
+            Assert.AreEqual((filter, "agents"), (story.Filter, story.Domain));
+            Assert.AreEqual(string.Join(",", picks), story.Value, "the pick stays what the board holds");
+            // A free board isn't narrowed by its problems: with the domain it would hold all of it.
+            Assert.AreEqual((filter, ""), (free.Filter, free.Domain));
+        }
+
+        [Test]
+        public void APickAcrossDomains_NamesNoDomain()
+        {
+            var selection = Selection();
+            Assert.IsNull(selection.CommonDomain);
+            selection.ToggleProblem("a");
+            selection.ToggleProblem("d");
+
+            Assert.IsNull(selection.CommonDomain);
+            Assert.AreEqual("", selection.ToRequest(0, BoardMode.Classic, ExamKind.Developer, false, story: true).Domain);
+        }
+
+        [Test]
+        public void ADomainsOnlyProblem_NamesItsDomain()
+        {
+            var selection = Selection();
+            selection.ToggleDomain("tools");
+
+            Assert.AreEqual("tools", selection.ToRequest(0, BoardMode.Classic, ExamKind.Developer, false, story: true).Domain);
         }
 
         [Test]

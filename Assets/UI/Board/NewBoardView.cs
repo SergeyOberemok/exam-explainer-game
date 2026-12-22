@@ -8,10 +8,10 @@ namespace ExamCards.UI
 {
     /// <summary>
     /// The new-board modal: the exam, what the board's questions have in common (a filter tab and one of its
-    /// values, with how many questions each has), how many crates and the game's type. <see cref="PickOneScreen"/>
+    /// values, with how many questions each has) and the game's type; a board holds every question of the value. <see cref="PickOneScreen"/>
     /// loads each exam's options (they are counted per exam) and starts the board the player asks for through
     /// <see cref="StartRequested"/>. The exam row's third chip is the freeflow game, which has no board: no filter,
-    /// list or crate count, only the game's type. The questions chips choose every question or only the ones the
+    /// or list, only the game's type. The questions chips choose every question or only the ones the
     /// player hasn't learned (<see cref="BoardRequest.NewOnly"/>), whose counts are loaded apart.
     /// </summary>
     sealed class NewBoardView : IDisposable
@@ -39,14 +39,11 @@ namespace ExamCards.UI
         readonly VisualElement _filtersRow;
         readonly Label _status;
         readonly ScrollView _list;
-        readonly VisualElement _countsRow;
-        readonly VisualElement _countsLabel;
         readonly VisualElement _freeflowChip;
         readonly VisualElement _newOnlyRow;
         readonly VisualElement _newOnlyLabel;
         readonly Button _startButton;
         readonly List<VisualElement> _filterChips = new();
-        readonly List<VisualElement> _countChips = new();
         readonly List<VisualElement> _modeChips = new();
         readonly List<VisualElement> _kindChips = new();
         readonly List<VisualElement> _newOnlyChips = new();
@@ -73,7 +70,6 @@ namespace ExamCards.UI
         /// <summary>Only questions the player hasn't learned.</summary>
         bool _newOnly;
 
-        int _count = BoardRequest.DefaultCount;
         int _selected = -1;
 
         /// <summary>True when the player chose the selected row; only then does a click on it start the board.</summary>
@@ -94,8 +90,6 @@ namespace ExamCards.UI
             _filtersRow = root.Q("newBoardFilters");
             _status = root.Q<Label>("newBoardStatus");
             _list = root.Q<ScrollView>("newBoardOptions");
-            _countsRow = root.Q("newBoardCounts");
-            _countsLabel = root.Q("newBoardCountsLabel");
             _startButton = root.Q<Button>("newBoardStartButton");
 
             foreach (var filter in Filters)
@@ -104,13 +98,6 @@ namespace ExamCards.UI
                 chip.RegisterCallback<ClickEvent>(_ => ShowFilter(filter));
                 _filtersRow.Add(chip);
                 _filterChips.Add(chip);
-            }
-            foreach (var count in BoardRequest.CountChoices)
-            {
-                var chip = Chip(BoardRequest.CountLabel(count), "new-board__chip");
-                chip.RegisterCallback<ClickEvent>(_ => SetCount(count));
-                _countsRow.Add(chip);
-                _countChips.Add(chip);
             }
 
             var modesRow = root.Q("newBoardModes");
@@ -129,7 +116,7 @@ namespace ExamCards.UI
             {
                 var chip = Chip((story ? BoardRequest.StoryLabel : BoardRequest.FreeLabel).ToUpperInvariant(),
                     "new-board__chip");
-                chip.RegisterCallback<ClickEvent>(_ => SetStory(story));
+                chip.RegisterCallback<ClickEvent>(_ => ShowStory(story));
                 _pathsRow.Add(chip);
                 _pathChips.Add(chip);
             }
@@ -192,7 +179,7 @@ namespace ExamCards.UI
         /// </summary>
         public bool HasOptions => _options is { IsComplete: true };
 
-        /// <summary>Opens on the current board's exam, filter, value, count and game type.</summary>
+        /// <summary>Opens on the current board's exam, filter, value and game type.</summary>
         /// <param name="story">The path last chosen, for a board that can't walk (it says nothing of its own).</param>
         public void Open(BoardRequest current, bool story = false)
         {
@@ -212,9 +199,6 @@ namespace ExamCards.UI
             }
             var walks = BoardRequest.CanWalk(current.Filter) && !current.IsFreeflow;
             var startStory = walks ? current.IsStory : story;
-            // Freeflow has no count (it is saved as All): an exam chosen from it keeps the last crate count. A board
-            // that can walk and takes the story path anew starts with every crate.
-            SetCount(current.IsFreeflow ? _count : walks ? BoardRequest.StartCount(current, startStory) : current.Count);
             SetMode(current.Mode);
             ShowStory(startStory);
             _freeflow = current.IsFreeflow;
@@ -395,15 +379,7 @@ namespace ExamCards.UI
         public void ToggleStory()
         {
             if (!_freeflow && BoardRequest.CanWalk(_filter))
-                SetStory(!_story);
-        }
-
-        void SetStory(bool story)
-        {
-            // A story walk is played in full: its later stations are the point, so it starts with every crate.
-            if (story && !_story)
-                SetCount(BoardRequest.AllQuestions);
-            ShowStory(story);
+                ShowStory(!_story);
         }
 
         void ShowStory(bool story)
@@ -429,22 +405,13 @@ namespace ExamCards.UI
             Render();
         }
 
-        void SetCount(int count)
-        {
-            _count = BoardRequest.CountChoices.Contains(count) ? count : BoardRequest.DefaultCount;
-            for (var i = 0; i < _countChips.Count; i++)
-                _countChips[i].EnableInClassList(ActiveChipClass, BoardRequest.CountChoices[i] == _count);
-        }
-
         void Render()
         {
             for (var i = 0; i < _filterChips.Count; i++)
                 _filterChips[i].EnableInClassList(ActiveChipClass, Filters[i] == _filter);
-            // Freeflow has no board to describe: no filter, list or crate count.
+            // Freeflow has no board to describe: no filter or list.
             _filtersRow.EnableInClassList(HiddenClass, _freeflow);
             _list.EnableInClassList(HiddenClass, _freeflow);
-            _countsRow.EnableInClassList(HiddenClass, _freeflow);
-            _countsLabel.EnableInClassList(HiddenClass, _freeflow);
             var canWalk = !_freeflow && BoardRequest.CanWalk(_filter);
             _pathsRow.EnableInClassList(HiddenClass, !canWalk);
             _pathsLabel.EnableInClassList(HiddenClass, !canWalk);
@@ -560,8 +527,8 @@ namespace ExamCards.UI
                 return;
             var option = _rows[_selected].Option;
             StartRequested?.Invoke(option.Filter == BoardFilter.All
-                ? BoardRequest.All(_count, _mode, _kind, IsNewOnly)
-                : option.ToRequest(_count, _mode, _kind, IsNewOnly, _story));
+                ? BoardRequest.All(mode: _mode, kind: _kind, newOnly: IsNewOnly)
+                : option.ToRequest(BoardRequest.AllQuestions, _mode, _kind, IsNewOnly, _story));
         }
 
         void OnOverlayClicked(ClickEvent evt)

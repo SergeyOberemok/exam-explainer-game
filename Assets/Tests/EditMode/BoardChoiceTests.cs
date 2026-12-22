@@ -170,7 +170,7 @@ namespace ExamCards.Exam.Tests
         public void Request_AllQuestions_TargetsTheBoardsMaximum()
         {
             Assert.AreEqual(BoardRun.MaxQuestions, BoardRequest.All(BoardRequest.AllQuestions).Target);
-            Assert.AreEqual(24, BoardRequest.All().Target);
+            Assert.AreEqual(BoardRun.MaxQuestions, BoardRequest.All().Target);
             Assert.AreEqual("All questions", BoardRequest.All().Describe());
         }
 

@@ -144,7 +144,7 @@ namespace ExamCards.UI
             _newBoard.RetryRequested += LoadBoardOptions;
             _newBoard.KindChanged += OnNewBoardKindChanged;
             _boardRequest = BoardChoiceStore.Load()
-                ?? BoardRequest.All(Mathf.Clamp(ExamApiSettings.Load().BoardQuestionCount, 1, BoardRun.MaxQuestions));
+                ?? BoardRequest.All();
             _progressStore = BoardProgressStore.Default();
             _loader = new BoardLoader(_progressStore);
             EnableCampaign(root);

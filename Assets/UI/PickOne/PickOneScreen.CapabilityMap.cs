@@ -366,7 +366,7 @@ namespace ExamCards.UI
         /// <summary>The tray's Start: the picked problems' board, started the way the new-board modal starts one.</summary>
         void StartMapBoard()
         {
-            var request = _mapSelection.ToRequest(_capabilityMapTray.Count, _capabilityMapTray.Mode,
+            var request = _mapSelection.ToRequest(BoardRequest.AllQuestions, _capabilityMapTray.Mode,
                 _capabilityMapKind, _capabilityMapTray.NewOnly, _capabilityMapTray.Story);
             if (request == null || _newBoard.IsOpen)
                 return;

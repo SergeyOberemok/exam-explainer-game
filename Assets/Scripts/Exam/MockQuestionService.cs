@@ -68,7 +68,9 @@ namespace ExamCards.Exam
                         keyed.Question.MainProblem?.Key ?? string.Empty))
                     .SelectMany(station => station)
                     .ToList();
-            var campaign = request.IsStory && request.Filter == BoardFilter.Domain ? SampleCampaign(request.Value, pool) : null;
+            // A whole domain's campaign, or the part of it the picked problems make.
+            var domain = request.Filter == BoardFilter.Domain ? request.Value : request.Domain;
+            var campaign = request.IsStory && domain.Length > 0 ? SampleCampaign(domain, pool) : null;
             var first = Math.Min(BatchSize, request.Target);
             var start = pool.Take(first).ToList();
             // Like the backend: the secret crates are drawn from the start's questions, counted for the whole board.
@@ -139,7 +141,8 @@ namespace ExamCards.Exam
                 .GroupBy(problem => problem.Key)
                 .OrderBy(group => group.First().Order)
                 .Select(group => new BoardOption(BoardFilter.Problem, group.Key, group.First().Title, group.Count(),
-                    order: group.First().Order, colour: group.First().Colour)));
+                    order: group.First().Order, colour: group.First().Colour, domain: SampleDomains
+                        .First(d => SampleDomainProblems(kind, d.Key).Contains(group.Key)).Key)));
             // The mock's developer samples have no chapter.
             var chapter = questions.Count(q => q.Scenario == SampleScenario);
             if (chapter > 0)

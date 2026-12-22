@@ -1133,9 +1133,20 @@ namespace ExamCards.UI
         void ShowExploration()
         {
             ShowStatus(null);
+            ReadDebrief();
             RenderPrompt();
             LoadCampaignTexts();
             SaveProgress();
+        }
+
+        /// <summary>
+        /// Once the answer's explanation shows, the question panel gets the room back to read it. A pick that
+        /// leaves the question open (multi-select, a wrong try while exploring) stays on the cards.
+        /// </summary>
+        void ReadDebrief()
+        {
+            if (_session.IsRevealed)
+                _split.SetFocus(PlayFocus.Question);
         }
 
         void OnFiftyFiftyClicked(ClickEvent evt) => OnFiftyFiftyPressed();
@@ -1184,6 +1195,7 @@ namespace ExamCards.UI
                 return;
             var token = _roundCancellation.Token;
             ShowStatus(null);
+            var wasRevealed = session.IsRevealed;
 
             Task pending;
             try
@@ -1212,6 +1224,8 @@ namespace ExamCards.UI
 
             if (session == _session)
             {
+                if (!wasRevealed)
+                    ReadDebrief();
                 RenderPrompt();
                 AnnounceSkill(session);
                 LoadCampaignTexts();

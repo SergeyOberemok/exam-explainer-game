@@ -263,8 +263,6 @@
                     <ui:VisualElement name="capabilityMapPaths" class="capmap__tray-chips" />
                     <ui:Label name="capabilityMapNewOnlyLabel" text="QUESTIONS [L]" class="new-board__label" />
                     <ui:VisualElement name="capabilityMapNewOnly" class="capmap__tray-chips" />
-                    <ui:Label text="CRATES" class="new-board__label" />
-                    <ui:VisualElement name="capabilityMapCounts" class="capmap__tray-chips" />
                     <ui:Button name="capabilityMapClearButton" text="Clear [Esc]" focusable="false" class="action-button capmap__action" />
                     <ui:Button name="capabilityMapStartButton" text="Start [Enter]" focusable="false" class="action-button action-button--primary capmap__action" />
                 </ui:VisualElement>
@@ -439,9 +437,7 @@
                         </ui:VisualElement>
                         <ui:VisualElement class="new-board__footer">
                             <ui:Label name="newBoardNewOnlyLabel" text="QUESTIONS [L]" class="new-board__label" />
-                            <ui:VisualElement name="newBoardNewOnly" class="new-board__chips new-board__questions" />
-                            <ui:Label name="newBoardCountsLabel" text="CRATES" class="new-board__label" />
-                            <ui:VisualElement name="newBoardCounts" class="new-board__chips" />
+                            <ui:VisualElement name="newBoardNewOnly" class="new-board__chips" />
                             <ui:Button name="newBoardStartButton" text="Start [Enter]" focusable="false" class="action-button action-button--primary new-board__start" />
                         </ui:VisualElement>
                         <ui:Label text="[←] [→] Filter   ·   [↑] [↓] Choose   ·   [E] Exam or Freeflow   ·   [T] Game   ·   [W] Path   ·   [Enter] Start   ·   [Esc] Close" class="search__hint" />

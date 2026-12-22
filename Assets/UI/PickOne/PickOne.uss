@@ -1602,7 +1602,7 @@
     margin-top: 8px;
 }
 
-/* Both footer rows' labels are as wide, so the game type's chips line up with the crate counts. */
+/* Both footer rows' labels are as wide, so their chips line up. */
 .new-board__footer .new-board__label {
     min-width: 52px;
 }
@@ -1630,10 +1630,9 @@
     margin-right: 16px;
 }
 
-/* ALL / NEW ONLY share the CRATES row the same way. */
-.new-board__questions {
-    flex-grow: 0;
-    margin-right: 16px;
+/* At the right end of its row, also when the questions chips are hidden. */
+.new-board__start {
+    margin-left: auto;
 }
 
 .hud__group > .show-answer {

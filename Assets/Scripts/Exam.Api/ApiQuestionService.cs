@@ -154,8 +154,12 @@ namespace ExamCards.Exam.Api
                 // Station by station along the story: the backend orders the round and names each card's station.
                 request.ordered = true;
                 request.walk = "route";
-                // A whole domain may have a campaign; the backend plays the plain walk when it has none.
-                request.campaign = board.Filter == BoardFilter.Domain;
+                // A domain may have a campaign, played whole or, with problems of it too, only their part; the
+                // backend plays the plain walk when it has none. Never send problems with a domain without
+                // `campaign`: they would add to the domain instead of narrowing it.
+                if (board.Domain.Length > 0)
+                    request.domain = board.Domain;
+                request.campaign = request.domain.Length > 0;
             }
             return StartRoundAsync(request, count, cancellationToken);
         }

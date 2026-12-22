@@ -106,6 +106,38 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
+        public void StartBoardRound_StoryOfProblemsOfOneDomain_SendsTheDomainToo_ForItsCampaign()
+        {
+            var transport = new FakeTransport()
+                .Reply(201, GameQuestionMapperTests.RoundJson).Reply(201, GameQuestionMapperTests.RoundJson);
+            var service = MakeService(transport);
+
+            Run(service.StartRoundAsync(
+                new BoardRequest(BoardFilter.Problems, "p-one,p-two", 24, "P", story: true, domain: "tools")));
+            Run(service.StartRoundAsync(
+                new BoardRequest(BoardFilter.Problem, "p-one", 24, "P", story: true, domain: "tools")));
+
+            Assert.AreEqual(RoundBody(24, kind: "architect", problems: "\"p-one\",\"p-two\"", domain: "tools", story: true),
+                transport.Requests[0].Body);
+            Assert.AreEqual(RoundBody(24, kind: "architect", problem: "p-one", domain: "tools", story: true),
+                transport.Requests[1].Body);
+        }
+
+        [TestCase(true, null)]
+        [TestCase(false, "tools")]
+        public void StartBoardRound_ProblemsOfSeveralDomains_OrAFreeBoard_SendNoDomain(bool story, string domain)
+        {
+            var transport = new FakeTransport().Reply(201, GameQuestionMapperTests.RoundJson);
+
+            Run(MakeService(transport).StartRoundAsync(
+                new BoardRequest(BoardFilter.Problems, "p-one,p-two", 24, "P", story: story, domain: domain)));
+
+            // `campaign` is false in both bodies: with it off, a domain would add all of its questions.
+            Assert.AreEqual(RoundBody(24, kind: "architect", problems: "\"p-one\",\"p-two\"", story: story),
+                transport.Requests[0].Body);
+        }
+
+        [Test]
         public void StartBoardRound_SendsAMapDomain()
         {
             var transport = new FakeTransport().Reply(201, GameQuestionMapperTests.RoundJson);
@@ -284,7 +316,7 @@ namespace ExamCards.Exam.Tests
         public void BoardOptions_ReadsEveryList_AndSurvivesAMissingOne()
         {
             var transport = new FakeTransport()
-                .Reply(200, "{\"items\":[{\"key\":\"p-two\",\"title\":\"Two\",\"order\":1,\"colour\":9,\"count\":2},"
+                .Reply(200, "{\"items\":[{\"key\":\"p-two\",\"title\":\"Two\",\"order\":1,\"colour\":9,\"count\":2,\"domain\":\"api\"},"
                     + "{\"key\":\"p-one\",\"title\":\"One\",\"order\":0,\"count\":3},"
                     + "{\"key\":\"p-empty\",\"title\":\"Empty\",\"order\":2,\"count\":0}]}")
                 .Reply(200, "{\"company\":\"C\",\"chapters\":[{\"key\":\"support\",\"title\":\"Front Desk\",\"district\":\"D\",\"count\":5}]}")
@@ -311,6 +343,11 @@ namespace ExamCards.Exam.Tests
             // A problem without a colour slot (an older backend) has -1, and its order picks the colour.
             Assert.AreEqual(-1, options.For(BoardFilter.Problem)[0].Colour);
             Assert.AreEqual(9, options.For(BoardFilter.Problem)[1].Colour);
+            // The domain goes with a story board only, for its campaign; an older backend names none.
+            var two = options.For(BoardFilter.Problem)[1];
+            Assert.AreEqual("api", two.ToRequest(0, kind: ExamKind.Developer, story: true).Domain);
+            Assert.AreEqual("", two.ToRequest(0, kind: ExamKind.Developer).Domain);
+            Assert.AreEqual("", options.For(BoardFilter.Problem)[0].ToRequest(0, story: true).Domain);
         }
 
         [Test]

@@ -258,7 +258,7 @@ namespace ExamCards.Exam.Api
                 var key = EntityIconResolver.CleanKey(problem.key);
                 if (key != null && problem.count > 0)
                     options.Add(new BoardOption(BoardFilter.Problem, key, problem.title, problem.count, order: Math.Max(0, problem.order),
-                        colour: Math.Max(-1, problem.colour)));
+                        colour: Math.Max(-1, problem.colour), domain: EntityIconResolver.CleanKey(problem.domain)));
             }
             foreach (var chapter in (story?.chapters ?? Array.Empty<GameChapterDto>()).Where(c => c != null))
             {

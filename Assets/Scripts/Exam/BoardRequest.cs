@@ -81,17 +81,12 @@ namespace ExamCards.Exam
     [Serializable]
     public sealed class BoardRequest
     {
-        /// <summary>The crate counts the new-board panel offers; <see cref="AllQuestions"/> is "all of them".</summary>
-        public static readonly IReadOnlyList<int> CountChoices = new[] { 12, 24, 48, AllQuestions };
-
         /// <summary>A <see cref="Count"/> that asks for every matching question (up to <see cref="BoardRun.MaxQuestions"/>).</summary>
         public const int AllQuestions = 0;
 
-        public const int DefaultCount = 24;
-
         public BoardRequest(BoardFilter filter, string value, int count, string title = null,
             BoardMode mode = BoardMode.Classic, ExamKind kind = ExamKind.Architect, bool freeflow = false,
-            bool newOnly = false, bool story = false)
+            bool newOnly = false, bool story = false, string domain = null)
         {
             if (count < 0)
                 throw new ArgumentOutOfRangeException(nameof(count));
@@ -114,6 +109,10 @@ namespace ExamCards.Exam
             NewOnly = newOnly && !freeflow;
             // A story walk needs questions that have a place in the story: a chapter's, or problems'.
             IsStory = story && !freeflow && CanWalk(filter);
+            // Only a story walk narrows the domain to the problems; elsewhere the backend adds them to all of it.
+            Domain = IsStory && filter is (BoardFilter.Problem or BoardFilter.Problems)
+                ? domain?.Trim() ?? string.Empty
+                : string.Empty;
             if (freeflow && (filter != BoardFilter.All || count != AllQuestions))
                 throw new ArgumentException("A freeflow game has no filter or count.", nameof(freeflow));
         }
@@ -174,6 +173,13 @@ namespace ExamCards.Exam
         /// </summary>
         public bool IsStory { get; }
 
+        /// <summary>
+        /// The capability-map domain all the problems of a story board belong to, so the board can play that part of
+        /// the domain's campaign. Only for <see cref="BoardFilter.Problem"/> and <see cref="BoardFilter.Problems"/>;
+        /// empty for a free board, problems of several domains, or when it isn't known.
+        /// </summary>
+        public string Domain { get; }
+
         /// <summary>True for the filters whose questions a story walk can order: a chapter, problems, a map domain.</summary>
         public static bool CanWalk(BoardFilter filter) =>
             filter is BoardFilter.Chapter or BoardFilter.Problem or BoardFilter.Problems or BoardFilter.Domain;
@@ -183,24 +189,12 @@ namespace ExamCards.Exam
         /// <summary>The path a board that can walk takes before the player has chosen one: the story walk.</summary>
         public const bool StoryByDefault = true;
 
-        /// <summary>
-        /// The crate count to start a choice from, after <paramref name="last"/> (null for none): its count, or the
-        /// default after freeflow (which has none). A story walk is played in full, so taking the story path from a
-        /// board that wasn't one starts with every crate.
-        /// </summary>
-        public static int StartCount(BoardRequest last, bool story)
-        {
-            if (story && last is not { IsStory: true })
-                return AllQuestions;
-            return last is { IsFreeflow: false } ? last.Count : DefaultCount;
-        }
-
         public const string FreeLabel = "Free";
 
         /// <summary>The questions a board is filled up to: <see cref="Count"/>, or the board's maximum for all.</summary>
         public int Target => Count == AllQuestions ? BoardRun.MaxQuestions : Math.Min(Count, BoardRun.MaxQuestions);
 
-        public static BoardRequest All(int count = DefaultCount, BoardMode mode = BoardMode.Classic,
+        public static BoardRequest All(int count = AllQuestions, BoardMode mode = BoardMode.Classic,
             ExamKind kind = ExamKind.Architect, bool newOnly = false) =>
             new BoardRequest(BoardFilter.All, null, count, null, mode, kind, newOnly: newOnly);
 
@@ -210,7 +204,8 @@ namespace ExamCards.Exam
 
         /// <summary>The same questions, another count; a freeflow request has none and stays as it is.</summary>
         public BoardRequest WithCount(int count) =>
-            IsFreeflow ? this : new BoardRequest(Filter, Value, count, Title, Mode, Kind, newOnly: NewOnly, story: IsStory);
+            IsFreeflow ? this : new BoardRequest(Filter, Value, count, Title, Mode, Kind, newOnly: NewOnly, story: IsStory,
+                domain: Domain);
 
         /// <summary>The board's name for the header: "All questions", "Problem: …".</summary>
         public string Describe()
@@ -246,13 +241,10 @@ namespace ExamCards.Exam
             _ => filter.ToString(),
         };
 
-        /// <summary>"12", "24"… or "All" for <see cref="AllQuestions"/>.</summary>
-        public static string CountLabel(int count) => count == AllQuestions ? "All" : count.ToString();
-
         /// <summary>A line to keep the request between launches; see <see cref="TryParse"/>.</summary>
         public string Serialize() =>
             string.Join("\u001f", (int)Filter, Count, Value, Title, (int)Mode, (int)Kind, IsFreeflow ? 1 : 0,
-                NewOnly ? 1 : 0, IsStory ? 1 : 0);
+                NewOnly ? 1 : 0, IsStory ? 1 : 0) + (Domain.Length > 0 ? "\u001f" + Domain : string.Empty);
 
         /// <returns>The request <paramref name="text"/> holds, or null when it doesn't hold a valid one.</returns>
         public static BoardRequest TryParse(string text)
@@ -262,9 +254,9 @@ namespace ExamCards.Exam
             var parts = text.Split('\u001f');
             // Four parts: saved before boards had a mode, so a classic one. Five: before they had an exam, so an
             // architect one. Six: before the freeflow game, so a board. Seven: before "new only", so every question.
-            // Eight: before story walks, so a free board.
+            // Eight: before story walks, so a free board. A tenth part is there only for a board with a Domain.
             // The Problems and Domain filters came with no part of their own: an older line never has them.
-            if (parts.Length is not (4 or 5 or 6 or 7 or 8 or 9) || !int.TryParse(parts[0], out var filter)
+            if (parts.Length is not (4 or 5 or 6 or 7 or 8 or 9 or 10) || !int.TryParse(parts[0], out var filter)
                 || !int.TryParse(parts[1], out var count) || !Enum.IsDefined(typeof(BoardFilter), filter) || count < 0)
                 return null;
             var mode = (int)BoardMode.Classic;
@@ -280,12 +272,13 @@ namespace ExamCards.Exam
             if (parts.Length >= 8 && (!int.TryParse(parts[7], out newOnly) || newOnly is not (0 or 1)))
                 return null;
             var story = 0;
-            if (parts.Length == 9 && (!int.TryParse(parts[8], out story) || story is not (0 or 1)))
+            if (parts.Length >= 9 && (!int.TryParse(parts[8], out story) || story is not (0 or 1)))
                 return null;
             try
             {
                 return new BoardRequest((BoardFilter)filter, parts[2], count, parts[3], (BoardMode)mode,
-                    (ExamKind)kind, freeflow == 1, newOnly == 1, story == 1);
+                    (ExamKind)kind, freeflow == 1, newOnly == 1, story == 1,
+                    parts.Length == 10 ? parts[9] : null);
             }
             catch (ArgumentException)
             {
@@ -299,8 +292,9 @@ namespace ExamCards.Exam
     {
         /// <param name="order">A problem's place in the vault's list; -1 for other filters.</param>
         /// <param name="colour">A problem's colour slot; -1 for other filters, or when the backend sends none.</param>
+        /// <param name="domain">The capability-map domain that has a problem; empty for other filters.</param>
         public BoardOption(BoardFilter filter, string value, string title, int count, string detail = null,
-            int order = -1, int colour = -1)
+            int order = -1, int colour = -1, string domain = null)
         {
             Filter = filter;
             Value = value ?? string.Empty;
@@ -309,6 +303,7 @@ namespace ExamCards.Exam
             Detail = detail ?? string.Empty;
             Order = order;
             Colour = colour;
+            Domain = domain ?? string.Empty;
         }
 
         public BoardFilter Filter { get; }
@@ -327,9 +322,16 @@ namespace ExamCards.Exam
         /// <summary>A problem's permanent colour slot (see <see cref="ProblemRef.Colour"/>); -1 when there is none.</summary>
         public int Colour { get; }
 
+        /// <summary>
+        /// The capability-map domain that has a problem, for its part of the domain's campaign; empty for other
+        /// filters, or when the backend sends none.
+        /// </summary>
+        public string Domain { get; }
+
         public BoardRequest ToRequest(int count, BoardMode mode = BoardMode.Classic,
             ExamKind kind = ExamKind.Architect, bool newOnly = false, bool story = false) =>
-            new BoardRequest(Filter, Value, count, Title, mode, kind, newOnly: newOnly, story: story);
+            new BoardRequest(Filter, Value, count, Title, mode, kind, newOnly: newOnly, story: story,
+                domain: Domain);
     }
 
     /// <summary>Everything a board can be filtered by, per filter, in the backend's order.</summary>

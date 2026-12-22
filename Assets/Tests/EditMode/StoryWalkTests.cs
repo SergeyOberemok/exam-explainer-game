@@ -221,20 +221,23 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
-        public void StartCount_TakesTheStoryPathWithEveryCrate_UnlessTheLastBoardWasAStoryAlready()
+        public void Request_KeepsTheDomainOfItsProblems_OnlyOnAStoryBoard()
         {
-            Assert.IsTrue(BoardRequest.StoryByDefault, "a map pick walks the story until the player says otherwise");
-            // First launch, and after a free board or freeflow: every crate.
-            Assert.AreEqual(BoardRequest.AllQuestions, BoardRequest.StartCount(null, story: true));
-            Assert.AreEqual(BoardRequest.AllQuestions,
-                BoardRequest.StartCount(new BoardRequest(BoardFilter.Problems, "p", 12), story: true));
-            Assert.AreEqual(BoardRequest.AllQuestions, BoardRequest.StartCount(BoardRequest.Freeflow(), story: true));
-            // A story board the player sized keeps its size; a free choice keeps the last count.
-            Assert.AreEqual(12,
-                BoardRequest.StartCount(new BoardRequest(BoardFilter.Problems, "p", 12, story: true), story: true));
-            Assert.AreEqual(12, BoardRequest.StartCount(new BoardRequest(BoardFilter.Problems, "p", 12), story: false));
-            Assert.AreEqual(BoardRequest.DefaultCount, BoardRequest.StartCount(null, story: false));
-            Assert.AreEqual(BoardRequest.DefaultCount, BoardRequest.StartCount(BoardRequest.Freeflow(), story: false));
+            var story = new BoardRequest(BoardFilter.Problems, "p,q", BoardRequest.AllQuestions, "P, Q", story: true,
+                domain: " api ");
+            var parsed = BoardRequest.TryParse(story.Serialize());
+
+            Assert.AreEqual("api", parsed.Domain);
+            Assert.IsTrue(parsed.IsStory);
+            Assert.AreEqual("api", parsed.WithCount(12).Domain);
+            // A line saved before (nine parts) has none, and a request without one is still saved as such a line.
+            var nine = string.Join("\u001f", story.Serialize().Split('\u001f').Take(9));
+            Assert.AreEqual("", BoardRequest.TryParse(nine).Domain);
+            Assert.AreEqual(nine, BoardRequest.TryParse(nine).Serialize());
+
+            Assert.AreEqual("", new BoardRequest(BoardFilter.Problem, "p", 0, domain: "api").Domain, "a free board");
+            Assert.AreEqual("", new BoardRequest(BoardFilter.Chapter, "c", 0, story: true, domain: "api").Domain);
+            Assert.AreEqual("", new BoardRequest(BoardFilter.Domain, "api", 0, story: true, domain: "api").Domain);
         }
 
         [Test]

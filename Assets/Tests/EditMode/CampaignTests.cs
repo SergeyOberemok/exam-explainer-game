@@ -526,6 +526,27 @@ namespace ExamCards.Exam.Tests
             Assert.IsTrue(run.IsDone);
         }
 
+        [Test]
+        public void MockService_PlaysAPartOfTheCampaign_OnAStoryPickOfADomain()
+        {
+            var service = new MockQuestionService(latencyMs: 0);
+            var domain = Run(service.GetCapabilityMapAsync(ExamKind.Architect)).Domains[0];
+            var picked = domain.Capabilities[0].Problems[0];
+            BoardRun Load(bool story, string of)
+            {
+                var request = new BoardRequest(BoardFilter.Problem, picked.Key, BoardRequest.AllQuestions, story: story, domain: of);
+                return Run(BoardRun.LoadAsync(Run(service.StartRoundAsync(request)), request.Target, story: request.IsStory));
+            }
+
+            var run = Load(story: true, domain.Key);
+
+            Assert.AreEqual(domain.Key, run.Campaign.Key);
+            Assert.AreEqual(picked.Count, run.Count);
+            Assert.IsTrue(run.Questions.All(q => q.Problems.Any(p => p.Key == picked.Key)));
+            Assert.IsNull(Load(story: true, null).Campaign, "a pick across domains");
+            Assert.IsNull(Load(story: false, domain.Key).Campaign, "a free board");
+        }
+
         /// <summary>A round whose campaign replies and failing batches the test sets.</summary>
         sealed class Scripted : Resumable
         {
