@@ -56,6 +56,35 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
+        public void TheExplainer_ComesWithTheScoringPickOnly_AndACopyKeepsIt()
+        {
+            var service = new MockQuestionService(latencyMs: 0);
+            var round = Run(service.StartRoundAsync(
+                new BoardRequest(BoardFilter.Tag, "sample/api-errors", 12, kind: ExamKind.Developer)));
+            var question = round.Questions.Single(q => q.IsMultiSelect);
+
+            var first = Run(round.SubmitAnswerAsync(question.Id, 0));
+            var scored = Run(round.SubmitAnswerAsync(question.Id, 1));
+
+            Assert.IsFalse(first.IsScored);
+            Assert.IsTrue(first.Explainer.IsEmpty);
+            Assert.AreEqual(question.Answers.Count, scored.Explainer.Options.Count);
+            Assert.AreSame(scored.Explainer, scored.Copy().Explainer);
+            foreach (var option in scored.Explainer.Options)
+                Assert.AreEqual(scored.IsCorrectAnswer(option.Index), option.Results.All(result => result.Passes));
+        }
+
+        [TestCase(BoardMode.Classic, false)]
+        [TestCase(BoardMode.Explore, true)]
+        public void TheGuide_ComesBeforeAnswering_OnAnExplorationBoardOnly(BoardMode mode, bool guide)
+        {
+            var round = Run(new MockQuestionService(latencyMs: 0).StartRoundAsync(
+                new BoardRequest(BoardFilter.Tag, "sample/api-errors", 12, mode: mode, kind: ExamKind.Developer)));
+
+            Assert.AreEqual(guide, !round.Questions.Single(q => q.IsMultiSelect).Guide.IsEmpty);
+        }
+
+        [Test]
         public void BothCorrectCards_ScoreTheQuestion()
         {
             var session = MultiSession();

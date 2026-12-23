@@ -126,8 +126,10 @@ namespace ExamCards.Exam.Api
             // Freeflow: an empty round of either exam; the backend ignores the count.
             // The player id goes with every round, freeflow too: it is what marks a question learned.
             if (board.IsFreeflow)
-                return StartRoundAsync(new GameRoundRequestDto { count = 1, empty = true, player_id = _playerId }, 1,
-                    cancellationToken);
+                return StartRoundAsync(new GameRoundRequestDto
+                {
+                    count = 1, empty = true, player_id = _playerId, guide = board.Mode == BoardMode.Explore,
+                }, 1, cancellationToken);
             var count = Mathf.Clamp(board.Target, 1, ExamApiSettings.MaxQuestionCount);
             var request = new GameRoundRequestDto
             {
@@ -137,6 +139,8 @@ namespace ExamCards.Exam.Api
                 new_only = board.NewOnly && _playerId.Length > 0,
                 // The secret crates are counted for the whole board, not the first request.
                 board_size = Math.Min(board.Target, BoardRun.MaxQuestions),
+                // Help before answering, which hints at the answer: exploration only.
+                guide = board.Mode == BoardMode.Explore,
             };
             switch (board.Filter)
             {

@@ -147,6 +147,12 @@ namespace ExamCards.Exam
         public DecisionFlow Flow { get; set; } = DecisionFlow.Empty;
 
         /// <summary>
+        /// Help for thinking the question through before it is solved; only on an exploration board, and
+        /// <see cref="QuestionGuide.Empty"/> anywhere else.
+        /// </summary>
+        public QuestionGuide Guide { get; set; } = QuestionGuide.Empty;
+
+        /// <summary>
         /// What to show for the original text: the <see cref="Stem"/> when the question has a chapter (its intro
         /// stands for the scenario paragraph), otherwise the whole text.
         /// </summary>

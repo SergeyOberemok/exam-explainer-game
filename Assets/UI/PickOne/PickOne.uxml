@@ -119,6 +119,9 @@
                                         <ui:VisualElement name="debriefTab" class="chip chip--raised panel-tab">
                                             <ui:Label text="DEBRIEF" class="chip__text" picking-mode="Ignore" />
                                         </ui:VisualElement>
+                                        <ui:VisualElement name="simpleTab" class="chip chip--raised panel-tab is-hidden">
+                                            <ui:Label text="SIMPLE" class="chip__text" picking-mode="Ignore" />
+                                        </ui:VisualElement>
                                         <ui:VisualElement name="questionTab" class="chip chip--raised panel-tab">
                                             <ui:Label text="QUESTION [Q]" class="chip__text" picking-mode="Ignore" />
                                         </ui:VisualElement>
@@ -132,6 +135,7 @@
                                 <ui:Label name="storyBeat" enable-rich-text="false" class="story-beat is-hidden" />
                                 <ui:VisualElement name="questionParts" class="question-parts is-hidden" />
                                 <ui:Label name="questionText" text="Loading question…" enable-rich-text="false" class="question__text" />
+                                <ui:VisualElement name="simpleSection" class="simple is-hidden" />
                                 <ui:VisualElement name="explanationSection" class="explanation is-hidden">
                                     <ui:VisualElement name="threadSection" class="debrief-block thread is-hidden">
                                         <ui:Label name="threadMeter" enable-rich-text="false" class="thread__meter" />

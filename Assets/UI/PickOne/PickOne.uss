@@ -1995,6 +1995,124 @@
     border-top-width: 0;
 }
 
+/* The SIMPLE tab: the question in simple words. Its verdict rows are also on the card backs and in the answer modal. */
+.simple__section {
+    margin-bottom: 12px;
+}
+
+.simple__section--rule {
+    padding: 8px 10px;
+    background-color: var(--gold-soft);
+    border-width: 1px;
+    border-color: var(--ink);
+}
+
+.simple__text {
+    margin-bottom: 3px;
+    font-size: var(--fs-15);
+    color: var(--heading);
+    white-space: normal;
+}
+
+.simple__section--rule > .simple__text {
+    margin-bottom: 0;
+    -unity-font-style: bold;
+}
+
+.simple__test {
+    margin-top: 4px;
+    margin-bottom: 5px;
+    font-size: var(--fs-15);
+    -unity-font-style: bold;
+    color: var(--heading);
+    white-space: normal;
+}
+
+.simple__term {
+    font-size: var(--fs-15);
+    -unity-font-style: bold;
+    color: var(--latin);
+    white-space: normal;
+}
+
+.verdict-row {
+    flex-direction: row;
+    align-items: flex-start;
+    margin-bottom: 4px;
+}
+
+.simple .verdict-row {
+    padding: 4px 8px;
+    background-color: var(--cream);
+}
+
+.simple .verdict-row--correct {
+    background-color: var(--mint-soft);
+}
+
+.verdict-row__letter {
+    flex-shrink: 0;
+    width: 22px;
+    font-size: var(--fs-15);
+    -unity-font-style: bold;
+    color: var(--heading);
+}
+
+/* A minimum width, so the results line up under each other and a larger font still fits. */
+.verdict-row__verdict {
+    flex-shrink: 0;
+    min-width: 52px;
+    margin-right: 8px;
+    padding: 1px 5px;
+    border-width: 1px;
+    border-color: var(--ink);
+    font-size: var(--fs-12);
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+
+.font--large .verdict-row__verdict {
+    min-width: 58px;
+}
+
+.font--xlarge .verdict-row__verdict {
+    min-width: 66px;
+}
+
+.verdict-row__verdict--yes {
+    background-color: var(--mint);
+    color: var(--mint-ink);
+}
+
+.verdict-row__verdict--no {
+    background-color: var(--pink);
+    color: var(--pink-ink);
+}
+
+.verdict-row__text {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
+    font-size: var(--fs-15);
+    color: var(--heading);
+    white-space: normal;
+}
+
+.verdict-row__test {
+    margin-top: 2px;
+    margin-bottom: 3px;
+    font-size: var(--fs-13);
+    color: var(--muted);
+    white-space: normal;
+}
+
+.card__then {
+    margin-top: 6px;
+    font-size: var(--fs-14);
+    color: var(--muted);
+    white-space: normal;
+}
+
 /* A block of the debrief (the finished analogy). */
 .debrief-block {
     margin-bottom: 10px;

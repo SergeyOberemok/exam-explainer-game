@@ -82,6 +82,12 @@ namespace ExamCards.Exam.Api
         /// Only with a <see cref="walk"/> of a <see cref="domain"/>; the backend ignores it otherwise, an older one always.
         /// </summary>
         public bool campaign;
+
+        /// <summary>
+        /// Send each card's <see cref="GameCardDto.guide"/>: only for an exploration board. The round keeps it for its
+        /// batches, added questions and state. An older backend ignores it.
+        /// </summary>
+        public bool guide;
     }
 
     /// <summary>Response of <c>GET /v2/game/players/{player_id}/learned</c> and of its reset.</summary>
@@ -288,6 +294,20 @@ namespace ExamCards.Exam.Api
 
         /// <summary>The question's shape patterns, in display order; empty (or missing) from an older backend.</summary>
         public GamePatternDto[] patterns;
+
+        /// <summary>Help before answering; without <c>tests</c> unless the round asked for guides.</summary>
+        public GameGuideDto guide;
+    }
+
+    /// <summary>The part of <see cref="GameExplainerDto"/> a round with guides sends before answering.</summary>
+    [Serializable]
+    public sealed class GameGuideDto
+    {
+        public string cause;
+        public string fact;
+        public string[] tests;
+        public GameTermDto[] terms;
+        public string[] ignore;
     }
 
     /// <summary>A question-shape pattern on a card: key, title, icon key and a generic summary.</summary>
@@ -728,7 +748,60 @@ namespace ExamCards.Exam.Api
         /// <summary>A campaign's ways on for this answer, the path's next first; empty before the scoring pick and elsewhere.</summary>
         public GameDoorDto[] doors;
 
+        /// <summary>The question in simple words; without <c>tests</c> when it has none and before the scoring pick.</summary>
+        public GameExplainerDto explainer;
+
         public GameReviewDto review;
+    }
+
+    /// <summary>The question in simple words, for after the answer. Part of the key.</summary>
+    [Serializable]
+    public sealed class GameExplainerDto
+    {
+        public string cause;
+        public string fact;
+
+        /// <summary>Yes/no questions asked of every answer.</summary>
+        public string[] tests;
+
+        /// <summary>One per answer.</summary>
+        public GameExplainedAnswerDto[] options;
+        public GameTrapDto trap;
+        public GameTermDto[] terms;
+        public string[] ignore;
+        public string rule;
+    }
+
+    /// <summary>One answer's result per test, and what trying it leads to (empty for a correct answer).</summary>
+    [Serializable]
+    public sealed class GameExplainedAnswerDto
+    {
+        public int index = -1;
+        public GameTestResultDto[] results;
+        public string then;
+    }
+
+    [Serializable]
+    public sealed class GameTestResultDto
+    {
+        public bool passes;
+        public string result;
+    }
+
+    /// <summary>The wrong answer nearest to a correct one; index -1 for none.</summary>
+    [Serializable]
+    public sealed class GameTrapDto
+    {
+        public int index = -1;
+        public string shared;
+        public string difference;
+    }
+
+    [Serializable]
+    public sealed class GameTermDto
+    {
+        public string term;
+        public string meaning;
     }
 
     /// <summary>

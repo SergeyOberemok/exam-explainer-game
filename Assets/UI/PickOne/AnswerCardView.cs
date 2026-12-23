@@ -64,6 +64,7 @@ namespace ExamCards.UI
         string _boundAnswer;
         readonly Label _compactText;
         readonly Label _feedbackText;
+        readonly VisualElement _resultRows;
         readonly VisualElement _impactChip;
         readonly Label _impactLabel;
         readonly VisualElement _infoButton;
@@ -84,6 +85,7 @@ namespace ExamCards.UI
             _answerText = root.Q<Label>("answerText");
             _compactText = root.Q<Label>("compactText");
             _feedbackText = root.Q<Label>("feedbackText");
+            _resultRows = root.Q("resultRows");
             _impactChip = root.Q("impactChip");
             _impactLabel = root.Q<Label>("impactLabel");
             _infoButton = root.Q("infoButton");
@@ -128,6 +130,7 @@ namespace ExamCards.UI
         AnswerOutcome _outcome;
         bool _tried;
         string _feedback = string.Empty;
+        ExplainedAnswer _explained;
         bool _hasSteps;
         bool _backShown;
         bool _targetBack;
@@ -226,6 +229,31 @@ namespace ExamCards.UI
             UpdateBackText();
         }
 
+        /// <summary>
+        /// Shows on the back, in place of the source feedback, how the answer does on the explainer's tests and what
+        /// picking it leads to; null keeps the feedback. The answer modal has the feedback either way. Doesn't touch
+        /// the card's state.
+        /// </summary>
+        public void BindExplained(IReadOnlyList<string> tests, ExplainedAnswer explained)
+        {
+            if (!ReferenceEquals(explained, _explained))
+            {
+                _explained = explained;
+                _resultRows.Clear();
+                if (explained != null)
+                {
+                    ExplainerView.AddResults(_resultRows, tests, explained);
+                    if (!string.IsNullOrEmpty(explained.Then))
+                    {
+                        var then = new Label($"If you pick it: {explained.Then}") { enableRichText = false };
+                        then.AddToClassList("card__then");
+                        _resultRows.Add(then);
+                    }
+                }
+            }
+            UpdateReviewVisibility();
+        }
+
         /// <summary>The feedback, or without it the verdict of an outcome, so the card never turns over to an empty face.</summary>
         void UpdateBackText()
         {
@@ -282,8 +310,8 @@ namespace ExamCards.UI
         static bool IsAnswered(AnswerCardState state) =>
             state != AnswerCardState.Interactive && state != AnswerCardState.Eliminated;
 
-        /// <summary>The back has something to show: the source feedback, or an outcome's verdict.</summary>
-        bool HasBack => !string.IsNullOrEmpty(_feedbackText.text);
+        /// <summary>The back has something to show: the test results, the source feedback, or an outcome's verdict.</summary>
+        bool HasBack => _explained != null || !string.IsNullOrEmpty(_feedbackText.text);
 
         void OnInfoClicked(ClickEvent evt)
         {
@@ -385,7 +413,9 @@ namespace ExamCards.UI
         {
             var answered = IsAnswered(_state);
             var hasOutcome = _outcome != null;
-            _feedbackText.EnableInClassList(HiddenClass, !answered || string.IsNullOrEmpty(_feedbackText.text));
+            _feedbackText.EnableInClassList(HiddenClass,
+                !answered || _explained != null || string.IsNullOrEmpty(_feedbackText.text));
+            _resultRows.EnableInClassList(HiddenClass, !answered || _explained == null);
             // With the info button, the cast chips leave the card: the answer modal shows them.
             var explained = IsExplained;
             // Without an explanation the same button opens the answer's steps. Unanswered, the cast chips stay on

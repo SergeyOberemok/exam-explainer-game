@@ -559,6 +559,101 @@ namespace ExamCards.Exam.Tests
             Assert.AreEqual(result.answer_index, review.AnsweredIndex);
         }
 
+        /// <summary>The sample answer (B of four is correct) with an explainer of two tests.</summary>
+        static GameCardAnswerResultDto ExplainedAnswer()
+        {
+            GameExplainedAnswerDto Option(int index, bool first, bool second) => new GameExplainedAnswerDto
+            {
+                index = index,
+                results = new[]
+                {
+                    new GameTestResultDto { passes = first, result = " one " },
+                    new GameTestResultDto { passes = second, result = "two" },
+                },
+                then = index == 1 ? "" : $" then {index} ",
+            };
+            var result = ParseAnswer();
+            result.explainer = new GameExplainerDto
+            {
+                cause = " The cause. ",
+                tests = new[] { "First?", "Second?" },
+                options = new[] { Option(1, true, true), Option(0, true, false), Option(2, false, true), Option(3, false, false) },
+                trap = new GameTrapDto { index = 0, shared = "Same.", difference = "Different." },
+                terms = new[] { new GameTermDto { term = "x", meaning = "y" }, new GameTermDto { term = "z" }, null },
+                ignore = new[] { "", "The weather." },
+                rule = "Remember.",
+            };
+            return result;
+        }
+
+        static AnswerExplainer ExplainerOf(GameCardAnswerResultDto result) =>
+            GameQuestionMapper.ToReview(result, "q1", 0).Explainer;
+
+        [Test]
+        public void ToReview_Explainer_IsMapped_AndLosesOnlyItsBlankLines()
+        {
+            var explainer = ExplainerOf(ExplainedAnswer());
+
+            Assert.IsFalse(explainer.IsEmpty);
+            Assert.AreEqual("The cause.", explainer.Cause);
+            Assert.AreEqual(string.Empty, explainer.Fact);
+            CollectionAssert.AreEqual(new[] { 0, 1, 2, 3 }, explainer.Options.Select(option => option.Index));
+            Assert.AreEqual("one", explainer.ForAnswer(0).Results[0].Text);
+            Assert.IsFalse(explainer.ForAnswer(0).Results[1].Passes);
+            Assert.AreEqual("then 0", explainer.ForAnswer(0).Then);
+            Assert.IsNull(explainer.ForAnswer(4));
+            Assert.AreEqual(0, explainer.Trap.Index);
+            Assert.AreEqual("x", explainer.Terms.Single().Term);
+            CollectionAssert.AreEqual(new[] { "The weather." }, explainer.Ignore);
+        }
+
+        [Test]
+        public void ToReview_WithoutAnExplainer_HasAnEmptyOne()
+        {
+            // An architect question, or an older backend.
+            Assert.IsTrue(ExplainerOf(ParseAnswer()).IsEmpty);
+        }
+
+        [Test]
+        public void ToReview_ExplainerThatIsIncompleteOrContradictsTheKey_IsDropped_AndTheAnswerStands()
+        {
+            var changes = new Action<GameExplainerDto>[]
+            {
+                explainer => explainer.options[0].results[0].passes = false,
+                explainer => explainer.options[1].results[1].passes = true,
+                explainer => explainer.options[1].index = 1,
+                explainer => explainer.options[1].index = 9,
+                explainer => explainer.options = explainer.options.Take(3).ToArray(),
+                explainer => explainer.options[2].results = explainer.options[2].results.Take(1).ToArray(),
+                explainer => explainer.options[2] = null,
+                explainer => explainer.tests[1] = " ",
+                explainer => explainer.tests = null,
+            };
+            for (var i = 0; i < changes.Length; i++)
+            {
+                var result = ExplainedAnswer();
+                changes[i](result.explainer);
+                var review = GameQuestionMapper.ToReview(result, "q1", 0);
+
+                Assert.IsTrue(review.Explainer.IsEmpty, $"change {i}");
+                Assert.AreEqual(1, review.CorrectIndex);
+            }
+        }
+
+        [TestCase(1, TestName = "Trap on the correct answer")]
+        [TestCase(-1, TestName = "Trap without an answer")]
+        [TestCase(7, TestName = "Trap on a missing answer")]
+        public void ToReview_ExplainersBadTrap_IsDroppedAlone(int index)
+        {
+            var result = ExplainedAnswer();
+            result.explainer.trap.index = index;
+
+            var explainer = ExplainerOf(result);
+
+            Assert.IsFalse(explainer.IsEmpty);
+            Assert.IsNull(explainer.Trap);
+        }
+
         [Test]
         public void ToReview_WithoutAReview_Throws()
         {

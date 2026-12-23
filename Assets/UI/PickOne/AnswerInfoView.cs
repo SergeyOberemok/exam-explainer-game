@@ -9,7 +9,8 @@ namespace ExamCards.UI
     readonly struct AnswerInfo
     {
         public AnswerInfo(int index, string answerText, AnswerOutcome outcome, string feedback,
-            IReadOnlyList<CastMember> components, FlowMapModel diagram, string diagramKey)
+            IReadOnlyList<CastMember> components, FlowMapModel diagram, string diagramKey,
+            IReadOnlyList<string> tests, ExplainedAnswer explained)
         {
             Index = index;
             AnswerText = answerText;
@@ -18,6 +19,8 @@ namespace ExamCards.UI
             Components = components;
             Diagram = diagram;
             DiagramKey = diagramKey;
+            Tests = tests;
+            Explained = explained;
         }
 
         public int Index { get; }
@@ -33,6 +36,10 @@ namespace ExamCards.UI
 
         /// <summary>What <see cref="Diagram"/> shows, so the same answer again keeps its layout.</summary>
         public string DiagramKey { get; }
+
+        /// <summary>The explainer's tests, and how this answer does on them; null without an explainer.</summary>
+        public IReadOnlyList<string> Tests { get; }
+        public ExplainedAnswer Explained { get; }
     }
 
     /// <summary>
@@ -117,6 +124,11 @@ namespace ExamCards.UI
             _body.Clear();
             AddSection("ANSWER", info.AnswerText, "answer-info__text--strong");
             AddComponents(info.Components);
+            if (info.Explained != null)
+            {
+                ExplainerView.AddResults(NewSection("RESULT"), info.Tests, info.Explained);
+                AddSection("IF YOU PICK IT", info.Explained.Then);
+            }
             AddSection("EXPLANATION", info.Feedback);
             BindDiagram(info.Diagram, info.DiagramKey);
 

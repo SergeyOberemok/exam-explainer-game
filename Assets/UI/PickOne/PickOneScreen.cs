@@ -133,7 +133,10 @@ namespace ExamCards.UI
         Label _objectiveLabel;
         VisualElement _panelTabs;
         VisualElement _debriefTab;
+        VisualElement _simpleTab;
         VisualElement _questionTab;
+        VisualElement _simpleSection;
+        ExplainerView _explainer;
         VisualElement _analogySection;
         Label _analogySetup;
         Label _analogyPayoff;
@@ -141,11 +144,24 @@ namespace ExamCards.UI
         /// <summary>The player asked to see the scenario paragraph of the current question again.</summary>
         bool _showScenario;
 
+        /// <summary>What the question panel can show.</summary>
+        enum PanelTab
+        {
+            Debrief,
+
+            /// <summary>
+            /// The question in simple words: its <see cref="AnswerExplainer"/>, or before it is solved on an exploration
+            /// board its <see cref="QuestionGuide"/>. Only for a question with one.
+            /// </summary>
+            Simple,
+            Question,
+        }
+
         /// <summary>
-        /// The answered question's panel shows the question instead of its debrief; reset per question, so an
-        /// answer opens the debrief.
+        /// The tab chosen; <see cref="ShownTab"/> is the one that shows. Reset per question and once it is revealed,
+        /// so an answer opens the debrief.
         /// </summary>
-        bool _showQuestionAfterAnswer;
+        PanelTab _panelTab;
 
         /// <summary>Types a new question's beat, briefing rows and ask one after another.</summary>
         TypingSequence _typing;
@@ -215,8 +231,12 @@ namespace ExamCards.UI
             _objectiveLabel = root.Q<Label>("objectiveLabel");
             _panelTabs = root.Q("panelTabs");
             _debriefTab = root.Q("debriefTab");
+            _simpleTab = root.Q("simpleTab");
             _questionTab = root.Q("questionTab");
+            _simpleSection = root.Q("simpleSection");
+            _explainer = new ExplainerView(_simpleSection);
             _debriefTab.RegisterCallback<ClickEvent>(OnDebriefTabClicked);
+            _simpleTab.RegisterCallback<ClickEvent>(OnSimpleTabClicked);
             _questionTab.RegisterCallback<ClickEvent>(OnQuestionTabClicked);
             _analogySection = root.Q("analogySection");
             _analogySetup = root.Q<Label>("analogySetup");
@@ -368,6 +388,7 @@ namespace ExamCards.UI
             _chapterChip?.UnregisterCallback<ClickEvent>(OnChapterClicked);
             _originalChip?.UnregisterCallback<ClickEvent>(OnChapterClicked);
             _debriefTab?.UnregisterCallback<ClickEvent>(OnDebriefTabClicked);
+            _simpleTab?.UnregisterCallback<ClickEvent>(OnSimpleTabClicked);
             _questionTab?.UnregisterCallback<ClickEvent>(OnQuestionTabClicked);
             _devIdChip?.UnregisterCallback<ClickEvent>(OnDevIdClicked);
             _searchButton?.UnregisterCallback<ClickEvent>(OnSearchClicked);
@@ -575,7 +596,7 @@ namespace ExamCards.UI
 
             if (keyboard[Key.Q].wasPressedThisFrame)
             {
-                ShowQuestionAfterAnswer(!_showQuestionAfterAnswer);
+                ShowPanelTab(NextPanelTab());
                 return;
             }
 
@@ -755,7 +776,7 @@ namespace ExamCards.UI
             ShowStatus(null);
             CloseMap();
             _showScenario = false;
-            _showQuestionAfterAnswer = false;
+            _panelTab = PanelTab.Debrief;
             // What the player opened or closed in a briefing lasts for that question only.
             _questionParts.Reset();
             EnsureCardCount(question.Answers.Count);
@@ -798,23 +819,54 @@ namespace ExamCards.UI
                 return;
             _showScenario = !_showScenario;
             // The text it changes is on the question tab.
-            if (_session.IsRevealed)
-                _showQuestionAfterAnswer = true;
+            _panelTab = PanelTab.Question;
             _split.SetFocus(PlayFocus.Question);
             RenderPrompt();
         }
 
-        void OnDebriefTabClicked(ClickEvent evt) => ShowQuestionAfterAnswer(false);
+        void OnDebriefTabClicked(ClickEvent evt) => ShowPanelTab(PanelTab.Debrief);
 
-        void OnQuestionTabClicked(ClickEvent evt) => ShowQuestionAfterAnswer(true);
+        void OnSimpleTabClicked(ClickEvent evt) => ShowPanelTab(PanelTab.Simple);
 
-        /// <summary>Switches an answered question's panel between its debrief and the question (Q).</summary>
-        void ShowQuestionAfterAnswer(bool show)
+        void OnQuestionTabClicked(ClickEvent evt) => ShowPanelTab(PanelTab.Question);
+
+        /// <summary>The current question's explainer, once revealed; null without one.</summary>
+        AnswerExplainer CurrentExplainer() =>
+            _session is { IsRevealed: true } && _session.CurrentReview?.Explainer is { IsEmpty: false } explainer
+                ? explainer
+                : null;
+
+        /// <summary>The current question's guide while an exploration board waits for its solution; null without one.</summary>
+        QuestionGuide CurrentGuide() =>
+            _session is { IsRevealed: false, Mode: BoardMode.Explore } && _session.Current?.Guide is { IsEmpty: false } guide
+                ? guide
+                : null;
+
+        /// <summary>The tab that shows: before the question is revealed there is no debrief, and only a guide is simple.</summary>
+        PanelTab ShownTab()
         {
-            if (_session?.Current == null || _session.IsFinished || !_session.IsRevealed)
+            if (_session.IsRevealed)
+                return _panelTab;
+            return _panelTab == PanelTab.Simple && CurrentGuide() != null ? PanelTab.Simple : PanelTab.Question;
+        }
+
+        /// <summary>The tab after the one shown (Q goes round them), without those the question doesn't have.</summary>
+        PanelTab NextPanelTab() => ShownTab() switch
+        {
+            PanelTab.Debrief => CurrentExplainer() != null ? PanelTab.Simple : PanelTab.Question,
+            PanelTab.Simple => PanelTab.Question,
+            _ => _session.IsRevealed ? PanelTab.Debrief : PanelTab.Simple,
+        };
+
+        /// <summary>Switches what the panel shows, when it has tabs: once revealed, or before with a guide.</summary>
+        void ShowPanelTab(PanelTab tab)
+        {
+            if (_session?.Current == null || _session.IsFinished || (!_session.IsRevealed && CurrentGuide() == null))
                 return;
-            _showQuestionAfterAnswer = show;
-            // Either tab is something to read.
+            // The question may still be typing, into rows another tab hides.
+            _typing.Complete();
+            _panelTab = tab;
+            // Every tab is something to read.
             _split.SetFocus(PlayFocus.Question);
             RenderPrompt();
         }
@@ -848,14 +900,26 @@ namespace ExamCards.UI
             // chapter stands for the scenario paragraph). The chapter and ORIGINAL chips bring back the whole text.
             var ask = _showScenario ? null : question.Ask?.Text;
             var text = _showScenario ? question.Text : ask ?? question.OriginalText;
-            // Once answered, the panel shows the debrief or, on the question tab, the question without it.
-            var debrief = revealed && !_showQuestionAfterAnswer;
-            var briefing = ask != null && !debrief ? question.Briefing : null;
-            _questionText.EnableInClassList(HiddenClass, debrief);
-            _panelTabs.EnableInClassList(HiddenClass, !revealed);
+            // Once answered, the panel shows the debrief, the question in simple words, or the question. An
+            // exploration board has the simple words before that too, without how the answers do.
+            var explainer = CurrentExplainer();
+            var guide = CurrentGuide();
+            var hasSimple = explainer != null || guide != null;
+            var tab = ShownTab();
+            var debrief = tab == PanelTab.Debrief;
+            var simple = hasSimple && tab == PanelTab.Simple;
+            var explaining = debrief || simple;
+            var briefing = ask != null && !explaining ? question.Briefing : null;
+            _questionText.EnableInClassList(HiddenClass, explaining);
+            _panelTabs.EnableInClassList(HiddenClass, !revealed && guide == null);
+            _debriefTab.EnableInClassList(HiddenClass, !revealed);
             _debriefTab.EnableInClassList(ActiveTabClass, debrief);
-            _questionTab.EnableInClassList(ActiveTabClass, revealed && !debrief);
-            var showBeat = !debrief && !string.IsNullOrEmpty(question.Beat);
+            _simpleTab.EnableInClassList(HiddenClass, !hasSimple);
+            _simpleTab.EnableInClassList(ActiveTabClass, simple);
+            _questionTab.EnableInClassList(ActiveTabClass, !explaining);
+            _explainer.Bind(explainer, guide);
+            _simpleSection.EnableInClassList(HiddenClass, !simple);
+            var showBeat = !explaining && !string.IsNullOrEmpty(question.Beat);
             _storyBeat.EnableInClassList(HiddenClass, !showBeat);
             if (animateQuestion && !answered)
             {
@@ -887,7 +951,7 @@ namespace ExamCards.UI
             _chapterChip.EnableInClassList(HiddenClass, string.IsNullOrEmpty(question.Scenario));
             // Without a chapter there is no chapter chip, so a decomposed question has its own way back to the text.
             _originalChip.EnableInClassList(HiddenClass, question.Ask == null);
-            _originalChip.EnableInClassList("original-chip--active", _showScenario && !debrief);
+            _originalChip.EnableInClassList("original-chip--active", _showScenario && !explaining);
             RenderDevId(question.Id);
             _difficultyLabel.text = QuestionLabels.Difficulty(question.Difficulty);
             _difficultyChip.EnableInClassList(HiddenClass, string.IsNullOrEmpty(_difficultyLabel.text));
@@ -918,6 +982,7 @@ namespace ExamCards.UI
                 _cards[i].BindSteps(!question.Tools[i].Steps.IsEmpty);
                 // A multi-select pick before the score, or a card tried while exploring, shows only its verdict.
                 _cards[i].BindResolution(_session.ShownOutcome(i), _session.IsExploring);
+                _cards[i].BindExplained(explainer?.Tests, explainer?.ForAnswer(i));
                 _cards[i].SetState(GetCardState(i), FlipDelayMs(i));
                 _cards[i].SetRevealed(_session.ShowsRevealed(i));
             }
@@ -950,8 +1015,8 @@ namespace ExamCards.UI
             if (_answerInfo.IsOpen)
                 RefreshAnswerInfo(keepScroll: true);
 
-            // Back to the top for a new question, the debrief or the other text; not for a 50/50 or a busy state.
-            var view = $"{_session.CurrentIndex}|{question.Id}|{debrief}|{_showScenario}";
+            // Back to the top for a new question, another tab or the other text; not for a 50/50 or a busy state.
+            var view = $"{_session.CurrentIndex}|{question.Id}|{debrief}|{simple}|{_showScenario}";
             if (animateQuestion || view != _panelView)
             {
                 _panelView = view;
@@ -1145,8 +1210,11 @@ namespace ExamCards.UI
         /// </summary>
         void ReadDebrief()
         {
-            if (_session.IsRevealed)
-                _split.SetFocus(PlayFocus.Question);
+            if (!_session.IsRevealed)
+                return;
+            // Also from the guide's tab.
+            _panelTab = PanelTab.Debrief;
+            _split.SetFocus(PlayFocus.Question);
         }
 
         void OnFiftyFiftyClicked(ClickEvent evt) => OnFiftyFiftyPressed();
@@ -1770,6 +1838,7 @@ namespace ExamCards.UI
             var resolution = review.Resolution;
             var feedbacks = review.Review?.Feedbacks;
             var feedback = feedbacks != null && _infoIndex < feedbacks.Count ? feedbacks[_infoIndex] : null;
+            var explainer = CurrentExplainer();
             _answerInfo.Bind(
                 new AnswerInfo(
                     _infoIndex,
@@ -1779,7 +1848,9 @@ namespace ExamCards.UI
                     question.ToolComponents(_infoIndex),
                     // The steps don't judge the answer: the same diagram its card offered before answering.
                     FlowMapModel.ForAnswer(question, _infoIndex),
-                    $"{question.Id}|answer|{_infoIndex}"),
+                    $"{question.Id}|answer|{_infoIndex}",
+                    explainer?.Tests,
+                    explainer?.ForAnswer(_infoIndex)),
                 keepScroll);
         }
 

@@ -154,6 +154,7 @@ namespace ExamCards.Exam.Api
                 Tags = ToTags(card.tags).Where(tag => !tag.StartsWith(PatternRef.TagPrefix, StringComparison.Ordinal))
                     .ToArray(),
                 Patterns = ToPatterns(card.patterns, card.tags),
+                Guide = ToGuide(card.guide),
             };
             QuestionValidator.ValidateQuestion(question);
             return question;
@@ -614,8 +615,75 @@ namespace ExamCards.Exam.Api
                 Resolution = resolution.IsEmpty ? Resolution.Empty : resolution,
                 AnalogyPayoff = result.analogy?.Trim() ?? string.Empty,
                 Doors = ToDoors(result.doors, questionId),
+                Explainer = ToExplainer(result.explainer, correct, result.review.feedbacks.Length),
             };
         }
+
+        /// <summary>
+        /// The question in simple words, leniently: it never fails an answer. Empty unless its table is whole (each of
+        /// the <paramref name="answerCount"/> answers once, a result per test) and agrees with the key (exactly the
+        /// <paramref name="correct"/> answers pass every test), since a table that argues for another answer would
+        /// mislead. A trap that is no wrong answer, and blank terms or lines, are dropped on their own.
+        /// </summary>
+        static AnswerExplainer ToExplainer(GameExplainerDto dto, HashSet<int> correct, int answerCount)
+        {
+            var tests = dto?.tests ?? Array.Empty<string>();
+            var options = dto?.options ?? Array.Empty<GameExplainedAnswerDto>();
+            if (tests.Length == 0 || tests.Any(string.IsNullOrWhiteSpace) || options.Length != answerCount)
+                return AnswerExplainer.Empty;
+            var indices = new HashSet<int>();
+            foreach (var option in options)
+            {
+                if (option?.results == null || option.index < 0 || option.index >= answerCount || !indices.Add(option.index)
+                    || option.results.Length != tests.Length || option.results.Any(result => result == null)
+                    || option.results.All(result => result.passes) != correct.Contains(option.index))
+                    return AnswerExplainer.Empty;
+            }
+
+            var trap = dto.trap;
+            var hasTrap = trap != null && indices.Contains(trap.index) && !correct.Contains(trap.index)
+                && !(string.IsNullOrWhiteSpace(trap.shared) && string.IsNullOrWhiteSpace(trap.difference));
+            return new AnswerExplainer
+            {
+                Cause = Trimmed(dto.cause),
+                Fact = Trimmed(dto.fact),
+                Tests = tests.Select(Trimmed).ToArray(),
+                Options = options.OrderBy(option => option.index).Select(option => new ExplainedAnswer
+                {
+                    Index = option.index,
+                    Results = option.results
+                        .Select(result => new TestResult { Passes = result.passes, Text = Trimmed(result.result) }).ToArray(),
+                    Then = Trimmed(option.then),
+                }).ToArray(),
+                Trap = hasTrap
+                    ? new AnswerTrap { Index = trap.index, Shared = Trimmed(trap.shared), Difference = Trimmed(trap.difference) }
+                    : null,
+                Terms = ToTerms(dto.terms),
+                Ignore = ToLines(dto.ignore),
+                Rule = Trimmed(dto.rule),
+            };
+        }
+
+        /// <summary>Leniently, like everything that only describes a question: blank lines are dropped.</summary>
+        static QuestionGuide ToGuide(GameGuideDto dto) => dto == null
+            ? QuestionGuide.Empty
+            : new QuestionGuide
+            {
+                Cause = Trimmed(dto.cause),
+                Fact = Trimmed(dto.fact),
+                Tests = ToLines(dto.tests),
+                Terms = ToTerms(dto.terms),
+                Ignore = ToLines(dto.ignore),
+            };
+
+        static ExplainedTerm[] ToTerms(GameTermDto[] terms) => (terms ?? Array.Empty<GameTermDto>())
+            .Where(term => !string.IsNullOrWhiteSpace(term?.term) && !string.IsNullOrWhiteSpace(term.meaning))
+            .Select(term => new ExplainedTerm { Term = term.term.Trim(), Meaning = term.meaning.Trim() }).ToArray();
+
+        static string[] ToLines(string[] lines) => (lines ?? Array.Empty<string>())
+            .Where(line => !string.IsNullOrWhiteSpace(line)).Select(line => line.Trim()).ToArray();
+
+        static string Trimmed(string text) => text?.Trim() ?? string.Empty;
 
         /// <summary>
         /// Every answer's outcome, or only the answer's own from a backend that sends no list. Drops outcomes with

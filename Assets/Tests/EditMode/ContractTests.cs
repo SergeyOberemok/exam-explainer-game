@@ -414,7 +414,39 @@ namespace ExamCards.Exam.Tests
             CollectionAssert.AreEqual(new[] { 0, 1 }, review.CorrectIndices);
             Assert.AreEqual(5, review.Resolution.Options.Count);
             Assert.AreEqual(5, review.Review.Feedbacks.Count);
+
+            var explainer = review.Explainer;
+            Assert.IsFalse(explainer.IsEmpty);
+            Assert.AreEqual(2, explainer.Tests.Count);
+            Assert.AreEqual(5, explainer.Options.Count);
+            Assert.AreEqual(4, explainer.Trap.Index);
+            Assert.AreEqual("percentile", explainer.Terms.Single().Term);
+            Assert.IsNotEmpty(explainer.Cause);
+            Assert.IsNotEmpty(explainer.Rule);
+            Assert.IsNotEmpty(explainer.ForAnswer(2).Then);
+            Assert.IsEmpty(explainer.ForAnswer(0).Then);
         }
+
+        [Test]
+        public void ARoundWithGuides_HasThemOnItsCards_AndAnotherHasNone()
+        {
+            var guide = GameQuestionMapper.BuildQuestions(Parse<GameCardRoundDto>("v2_round_guide.json")).Single().Guide;
+
+            Assert.IsFalse(guide.IsEmpty);
+            Assert.AreEqual(2, guide.Tests.Count);
+            Assert.IsNotEmpty(guide.Cause);
+            Assert.AreEqual("percentile", guide.Terms.Single().Term);
+            // How the answers do on the tests is the key.
+            var json = Contract("v2_round_guide.json");
+            StringAssert.DoesNotContain("\"passes\"", json);
+            StringAssert.DoesNotContain("\"trap\"", json);
+            StringAssert.DoesNotContain("\"explainer\"", json);
+            Assert.IsTrue(DeveloperQuestion().Guide.IsEmpty);
+        }
+
+        [Test]
+        public void MultiSelect_FirstPick_CarriesNoExplainer() =>
+            Assert.AreEqual(0, Parse<GameCardAnswerResultDto>("v2_answer_multi_first_pick.json").explainer.tests.Length);
 
         [Test]
         public void Developer_Options_ListOnlyTheDevelopersObjectivesAndSections()

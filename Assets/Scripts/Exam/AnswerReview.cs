@@ -108,6 +108,11 @@ namespace ExamCards.Exam
         public string AnalogyPayoff { get; set; } = string.Empty;
 
         /// <summary>
+        /// The question in simple words; <see cref="AnswerExplainer.Empty"/> without one, and in a partial review.
+        /// </summary>
+        public AnswerExplainer Explainer { get; set; } = AnswerExplainer.Empty;
+
+        /// <summary>
         /// Where a campaign's scored question leads for the answer given, the path's next question first. Empty in a
         /// partial review, on any other board and from an older backend.
         /// </summary>
@@ -140,6 +145,7 @@ namespace ExamCards.Exam
             Review = Review,
             Resolution = Resolution,
             AnalogyPayoff = AnalogyPayoff,
+            Explainer = Explainer,
             Doors = Doors,
         };
     }

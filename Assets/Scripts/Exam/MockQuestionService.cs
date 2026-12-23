@@ -49,12 +49,12 @@ namespace ExamCards.Exam
 
             // Freeflow starts empty, like the backend's empty round; search adds from either exam.
             if (request.IsFreeflow)
-                return new LocalExamRound(new List<KeyedQuestion>(), catalog: BuildCatalog(), onLearned: Learn);
+                return new LocalExamRound(new List<KeyedQuestion>(), catalog: BuildCatalog(request.Mode), onLearned: Learn);
 
             var domainProblems = request.Filter == BoardFilter.Domain
                 ? SampleDomainProblems(request.Kind, request.Value)
                 : request.ProblemKeys;
-            var pool = BuildCatalog()
+            var pool = BuildCatalog(request.Mode)
                 .Where(keyed => Matches(keyed.Question, request, domainProblems))
                 .Where(keyed => !request.NewOnly || !IsLearnedId(keyed.Question.Id))
                 .ToList();
@@ -353,10 +353,19 @@ namespace ExamCards.Exam
             public string[] Feedbacks;
             public string Explanation;
             public AnswerOutcome[] Outcomes = Array.Empty<AnswerOutcome>();
+            public AnswerExplainer Explainer = AnswerExplainer.Empty;
             public ProblemRef[] Problems = Array.Empty<ProblemRef>();
             public string[] Tags = Array.Empty<string>();
             public PatternRef[] Patterns = Array.Empty<PatternRef>();
         }
+
+        static ExplainedAnswer Explained(int index, string then, params (bool Passes, string Text)[] results) =>
+            new ExplainedAnswer
+            {
+                Index = index,
+                Then = then,
+                Results = results.Select(result => new TestResult { Passes = result.Passes, Text = result.Text }).ToArray(),
+            };
 
         /// <summary>The sample problems, as the vault would group the sample questions.</summary>
         public static readonly ProblemRef WrongAnswerProblem =
@@ -413,6 +422,7 @@ namespace ExamCards.Exam
                 CorrectIndices = sample.CorrectAll ?? new[] { sample.Correct },
                 Review = new PromptReview { Explanation = sample.Explanation, Feedbacks = sample.Feedbacks },
                 Resolution = new Resolution { Options = sample.Outcomes },
+                Explainer = sample.Explainer,
             },
         };
 
@@ -421,6 +431,27 @@ namespace ExamCards.Exam
         /// <summary>Every question search can find: the round's, and some that only search reaches.</summary>
         static IReadOnlyList<KeyedQuestion> BuildCatalog() =>
             BuildQuestions().Concat(BuildExtraQuestions()).Concat(BuildDeveloperQuestions()).ToList();
+
+        /// <summary>The catalog for a board of <paramref name="mode"/>: exploration gets the guides, as from the backend.</summary>
+        static IReadOnlyList<KeyedQuestion> BuildCatalog(BoardMode mode)
+        {
+            var catalog = BuildCatalog();
+            if (mode != BoardMode.Explore)
+                return catalog;
+            foreach (var keyed in catalog)
+            {
+                var explainer = keyed.Review.Explainer;
+                keyed.Question.Guide = new QuestionGuide
+                {
+                    Cause = explainer.Cause,
+                    Fact = explainer.Fact,
+                    Tests = explainer.Tests,
+                    Terms = explainer.Terms,
+                    Ignore = explainer.Ignore,
+                };
+            }
+            return catalog;
+        }
 
         static IReadOnlyList<KeyedQuestion> BuildQuestions()
         {
@@ -684,6 +715,32 @@ namespace ExamCards.Exam
                     Outcome(3, false, AnswerImpact.Failure),
                     Outcome(4, false, AnswerImpact.Failure),
                 },
+                Explainer = new AnswerExplainer
+                {
+                    Cause = "Two different failures arrive as errors: one passes by itself, the other never will.",
+                    Fact = "A 529 means the API is overloaded for now. A 400 means the request itself is invalid.",
+                    Tests = new[] { "Does it act on a cause of the failures?", "Does it avoid resending a request that must fail?" },
+                    Options = new[]
+                    {
+                        Explained(0, "", (true, "Waits for the peak to pass"), (true, "Only overloads are resent")),
+                        Explained(1, "The same 400 comes back every time and uses up the rate limit.",
+                            (false, "The missing field stays missing"), (false, "Resends the rejected request")),
+                        Explained(2, "", (true, "Fills in the missing field"), (true, "Sends a corrected request")),
+                        Explained(3, "Overloads and rejected requests go on as before.",
+                            (false, "Only the reply may be longer"), (true, "Nothing is resent")),
+                        Explained(4, "Users see empty summaries and nobody learns why.",
+                            (false, "Only hides the failures"), (true, "Nothing is resent")),
+                    },
+                    Trap = new AnswerTrap
+                    {
+                        Index = 1,
+                        Shared = "Both send a failed request again.",
+                        Difference = "An overload passes with time; an invalid request fails the same way until it is changed.",
+                    },
+                    Terms = new[] { new ExplainedTerm { Term = "jitter", Meaning = "A random extra wait, so clients don't all retry at once." } },
+                    Ignore = new[] { "How many requests failed." },
+                    Rule = "Retry what may pass with time, and fix what was rejected.",
+                },
             });
 
             yield return Make(new Sample
@@ -731,6 +788,25 @@ namespace ExamCards.Exam
                     Outcome(1, true, AnswerImpact.Success),
                     Outcome(2, false, AnswerImpact.Failure),
                     Outcome(3, false, AnswerImpact.Failure),
+                },
+                Explainer = new AnswerExplainer
+                {
+                    Cause = "The reply hit its length limit, so the JSON stops in the middle.",
+                    Tests = new[] { "Does the application end up with the whole report?" },
+                    Options = new[]
+                    {
+                        Explained(0, "The report holds values the model never gave.", (false, "The missing part is made up")),
+                        Explained(1, "", (true, "Gets the rest, then checks it")),
+                        Explained(2, "Long reports are still cut off.", (false, "The limit is unchanged")),
+                        Explained(3, "Replies keep stopping at the same place.", (false, "Same limit, same cut")),
+                    },
+                    Trap = new AnswerTrap
+                    {
+                        Index = 3,
+                        Shared = "Both call the API again.",
+                        Difference = "Only a higher limit or a continuation changes where the reply stops.",
+                    },
+                    Rule = "Act only on a reply that finished.",
                 },
             });
         }
