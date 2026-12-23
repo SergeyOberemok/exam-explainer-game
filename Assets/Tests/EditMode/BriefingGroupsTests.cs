@@ -48,9 +48,35 @@ namespace ExamCards.Exam.Tests
         [TestCase(PartRole.Constraint, false)]
         [TestCase(PartRole.Background, false)]
         [TestCase(PartRole.Analogy, false)]
-        public void StartsOpen_OnlyTheSettingTheProblemAndTheGoal(PartRole role, bool open)
+        [TestCase(PartRole.Cause, true)]
+        [TestCase(PartRole.Fact, false)]
+        public void StartsOpen_TheSettingTheProblemTheGoalAndTheCause(PartRole role, bool open)
         {
             Assert.AreEqual(open, BriefingGroups.StartsOpen(role));
+        }
+
+        [Test]
+        public void BriefingWithGuide_EndsWithTheCauseAndTheFact_AndIsKept()
+        {
+            var question = new Question
+            {
+                Briefing = new[] { Part(PartRole.Goal, "goal") },
+                Guide = new QuestionGuide { Cause = "cause", Fact = "fact" },
+            };
+
+            var parts = question.BriefingWithGuide;
+
+            CollectionAssert.AreEqual(new[] { "goal", "cause", "fact" }, parts.Select(p => p.Text));
+            CollectionAssert.AreEqual(new[] { PartRole.Goal, PartRole.Cause, PartRole.Fact }, parts.Select(p => p.Role));
+            Assert.AreSame(parts, question.BriefingWithGuide);
+        }
+
+        [Test]
+        public void BriefingWithGuide_WithoutAGuide_IsTheBriefing()
+        {
+            var question = new Question { Briefing = new[] { Part(PartRole.Goal, "goal") } };
+
+            CollectionAssert.AreEqual(question.Briefing, question.BriefingWithGuide);
         }
 
         [TestCase(1, "+ 1 statement")]

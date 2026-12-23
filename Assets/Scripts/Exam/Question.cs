@@ -147,10 +147,28 @@ namespace ExamCards.Exam
         public DecisionFlow Flow { get; set; } = DecisionFlow.Empty;
 
         /// <summary>
-        /// Help for thinking the question through before it is solved; only on an exploration board, and
-        /// <see cref="QuestionGuide.Empty"/> anywhere else.
+        /// Help for thinking the question through before it is answered; <see cref="QuestionGuide.Empty"/> for a
+        /// question without an explainer, and on a round that didn't ask for guides.
         /// </summary>
         public QuestionGuide Guide { get; set; } = QuestionGuide.Empty;
+
+        IReadOnlyList<QuestionPart> _briefingWithGuide;
+
+        /// <summary>
+        /// The <see cref="Briefing"/>, then the guide's cause and fact. Built on first use and kept, since the view
+        /// tells a briefing it already shows by its reference.
+        /// </summary>
+        public IReadOnlyList<QuestionPart> BriefingWithGuide => _briefingWithGuide ??= AddGuide();
+
+        IReadOnlyList<QuestionPart> AddGuide()
+        {
+            var parts = new List<QuestionPart>(Briefing);
+            if (!string.IsNullOrEmpty(Guide?.Cause))
+                parts.Add(new QuestionPart { Role = PartRole.Cause, Text = Guide.Cause });
+            if (!string.IsNullOrEmpty(Guide?.Fact))
+                parts.Add(new QuestionPart { Role = PartRole.Fact, Text = Guide.Fact });
+            return parts;
+        }
 
         /// <summary>
         /// What to show for the original text: the <see cref="Stem"/> when the question has a chapter (its intro

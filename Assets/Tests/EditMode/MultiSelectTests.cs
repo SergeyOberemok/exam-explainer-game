@@ -74,14 +74,14 @@ namespace ExamCards.Exam.Tests
                 Assert.AreEqual(scored.IsCorrectAnswer(option.Index), option.Results.All(result => result.Passes));
         }
 
-        [TestCase(BoardMode.Classic, false)]
-        [TestCase(BoardMode.Explore, true)]
-        public void TheGuide_ComesBeforeAnswering_OnAnExplorationBoardOnly(BoardMode mode, bool guide)
+        [TestCase(BoardMode.Classic)]
+        [TestCase(BoardMode.Explore)]
+        public void TheGuide_ComesBeforeAnswering_InEveryMode(BoardMode mode)
         {
             var round = Run(new MockQuestionService(latencyMs: 0).StartRoundAsync(
                 new BoardRequest(BoardFilter.Tag, "sample/api-errors", 12, mode: mode, kind: ExamKind.Developer)));
 
-            Assert.AreEqual(guide, !round.Questions.Single(q => q.IsMultiSelect).Guide.IsEmpty);
+            Assert.IsFalse(round.Questions.Single(q => q.IsMultiSelect).Guide.IsEmpty);
         }
 
         [Test]

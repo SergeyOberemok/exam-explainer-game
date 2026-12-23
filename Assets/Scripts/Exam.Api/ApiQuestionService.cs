@@ -109,7 +109,7 @@ namespace ExamCards.Exam.Api
         /// <exception cref="ApiException">The request failed.</exception>
         /// <exception cref="FormatException">The round is inconsistent.</exception>
         public Task<IExamRound> StartRoundAsync(CancellationToken cancellationToken = default) =>
-            StartRoundAsync(new GameRoundRequestDto { count = _questionCount, player_id = _playerId }, _questionCount,
+            StartRoundAsync(new GameRoundRequestDto { count = _questionCount, player_id = _playerId, guide = true }, _questionCount,
                 cancellationToken);
 
         /// <summary>
@@ -128,7 +128,7 @@ namespace ExamCards.Exam.Api
             if (board.IsFreeflow)
                 return StartRoundAsync(new GameRoundRequestDto
                 {
-                    count = 1, empty = true, player_id = _playerId, guide = board.Mode == BoardMode.Explore,
+                    count = 1, empty = true, player_id = _playerId, guide = true,
                 }, 1, cancellationToken);
             var count = Mathf.Clamp(board.Target, 1, ExamApiSettings.MaxQuestionCount);
             var request = new GameRoundRequestDto
@@ -139,8 +139,8 @@ namespace ExamCards.Exam.Api
                 new_only = board.NewOnly && _playerId.Length > 0,
                 // The secret crates are counted for the whole board, not the first request.
                 board_size = Math.Min(board.Target, BoardRun.MaxQuestions),
-                // Help before answering, which hints at the answer: exploration only.
-                guide = board.Mode == BoardMode.Explore,
+                // What is going on and what to know, shown before answering, which hints at the answer.
+                guide = true,
             };
             switch (board.Filter)
             {

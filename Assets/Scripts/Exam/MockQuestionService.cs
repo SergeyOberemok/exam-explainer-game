@@ -32,7 +32,7 @@ namespace ExamCards.Exam
         {
             if (_latencyMs > 0)
                 await Task.Delay(_latencyMs, cancellationToken);
-            return new LocalExamRound(BuildQuestions(), catalog: BuildCatalog(), onLearned: Learn);
+            return new LocalExamRound(WithGuides(BuildQuestions()), catalog: BuildCatalog(), onLearned: Learn);
         }
 
         /// <summary>
@@ -49,12 +49,12 @@ namespace ExamCards.Exam
 
             // Freeflow starts empty, like the backend's empty round; search adds from either exam.
             if (request.IsFreeflow)
-                return new LocalExamRound(new List<KeyedQuestion>(), catalog: BuildCatalog(request.Mode), onLearned: Learn);
+                return new LocalExamRound(new List<KeyedQuestion>(), catalog: BuildCatalog(), onLearned: Learn);
 
             var domainProblems = request.Filter == BoardFilter.Domain
                 ? SampleDomainProblems(request.Kind, request.Value)
                 : request.ProblemKeys;
-            var pool = BuildCatalog(request.Mode)
+            var pool = BuildCatalog()
                 .Where(keyed => Matches(keyed.Question, request, domainProblems))
                 .Where(keyed => !request.NewOnly || !IsLearnedId(keyed.Question.Id))
                 .ToList();
@@ -428,17 +428,19 @@ namespace ExamCards.Exam
 
         // ---------- questions ----------
 
-        /// <summary>Every question search can find: the round's, and some that only search reaches.</summary>
-        static IReadOnlyList<KeyedQuestion> BuildCatalog() =>
-            BuildQuestions().Concat(BuildExtraQuestions()).Concat(BuildDeveloperQuestions()).ToList();
-
-        /// <summary>The catalog for a board of <paramref name="mode"/>: exploration gets the guides, as from the backend.</summary>
-        static IReadOnlyList<KeyedQuestion> BuildCatalog(BoardMode mode)
+        /// <summary>
+        /// Every question search can find: the round's, and some that only search reaches. Each has its guide, as the
+        /// backend sends it to the game.
+        /// </summary>
+        static IReadOnlyList<KeyedQuestion> BuildCatalog()
         {
-            var catalog = BuildCatalog();
-            if (mode != BoardMode.Explore)
-                return catalog;
-            foreach (var keyed in catalog)
+            return WithGuides(BuildQuestions().Concat(BuildExtraQuestions()).Concat(BuildDeveloperQuestions()));
+        }
+
+        static IReadOnlyList<KeyedQuestion> WithGuides(IEnumerable<KeyedQuestion> questions)
+        {
+            var guided = questions.ToList();
+            foreach (var keyed in guided)
             {
                 var explainer = keyed.Review.Explainer;
                 keyed.Question.Guide = new QuestionGuide
@@ -450,7 +452,7 @@ namespace ExamCards.Exam
                     Ignore = explainer.Ignore,
                 };
             }
-            return catalog;
+            return guided;
         }
 
         static IReadOnlyList<KeyedQuestion> BuildQuestions()

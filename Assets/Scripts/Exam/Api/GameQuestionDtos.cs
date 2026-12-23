@@ -84,7 +84,7 @@ namespace ExamCards.Exam.Api
         public bool campaign;
 
         /// <summary>
-        /// Send each card's <see cref="GameCardDto.guide"/>: only for an exploration board. The round keeps it for its
+        /// Send each card's <see cref="GameCardDto.guide"/>: the game always asks. The round keeps it for its
         /// batches, added questions and state. An older backend ignores it.
         /// </summary>
         public bool guide;

@@ -23,8 +23,7 @@ namespace ExamCards.Exam.Tests
         /// </summary>
         static string RoundBody(int count, string section = "", string objective = "", string scenario = "",
             string problem = "", string tag = "", string kind = "", string player = "", bool newOnly = false,
-            string problems = "", string domain = "", int boardSize = -1, bool story = false,
-            bool guide = false) =>
+            string problems = "", string domain = "", int boardSize = -1, bool story = false) =>
             $"{{\"count\":{count},\"section\":\"{section}\",\"objective\":\"{objective}\",\"scenario\":\"{scenario}\","
             + $"\"ordered\":{(story ? "true" : "false")},\"walk\":\"{(story ? "route" : "")}\","
             + $"\"problem\":\"{problem}\",\"problems\":[{problems}],\"domain\":\"{domain}\","
@@ -33,8 +32,8 @@ namespace ExamCards.Exam.Tests
             + $"\"new_only\":{(newOnly ? "true" : "false")},\"board_size\":{(boardSize < 0 ? count : boardSize)},"
             // A story walk of a whole domain asks for its campaign.
             + $"\"campaign\":{(story && domain.Length > 0 ? "true" : "false")},"
-            // Only exploration asks for help before answering.
-            + $"\"guide\":{(guide ? "true" : "false")}}}";
+            // Every round asks for help before answering.
+            + "\"guide\":true}";
 
         const string Player = "0123456789abcdef0123456789abcdef";
 
@@ -59,9 +58,9 @@ namespace ExamCards.Exam.Tests
             Assert.AreEqual("Team", round.Questions[0].Cast[0].Name);
         }
 
-        [TestCase(BoardMode.Classic, false)]
-        [TestCase(BoardMode.Explore, true)]
-        public void StartRound_AsksForGuides_OnlyForExploration(BoardMode mode, bool guide)
+        [TestCase(BoardMode.Classic)]
+        [TestCase(BoardMode.Explore)]
+        public void StartRound_AsksForGuides_InEveryMode(BoardMode mode)
         {
             var transport = new FakeTransport().Reply(201, GameQuestionMapperTests.RoundJson)
                 .Reply(201, "{\"round_id\":\"6b1c38fe4d57ee71a269ef80\",\"items\":[],\"total\":0,\"fifty_fifty_charges\":3}");
@@ -70,8 +69,8 @@ namespace ExamCards.Exam.Tests
             Run(service.StartRoundAsync(new BoardRequest(BoardFilter.All, "", 3, mode: mode)));
             Run(service.StartRoundAsync(BoardRequest.Freeflow(mode)));
 
-            Assert.AreEqual(RoundBody(3, kind: "architect", guide: guide), transport.Requests[0].Body);
-            StringAssert.Contains($"\"guide\":{(guide ? "true" : "false")}", transport.Requests[1].Body);
+            Assert.AreEqual(RoundBody(3, kind: "architect"), transport.Requests[0].Body);
+            StringAssert.Contains("\"guide\":true", transport.Requests[1].Body);
         }
 
         [Test]

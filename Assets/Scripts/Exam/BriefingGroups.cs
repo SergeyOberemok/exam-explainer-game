@@ -44,7 +44,11 @@ namespace ExamCards.Exam
             return groups;
         }
 
-        /// <summary>What a new question shows open: the setting, what goes wrong and what is wanted.</summary>
-        public static bool StartsOpen(PartRole role) => role is PartRole.Context or PartRole.Problem or PartRole.Goal;
+        /// <summary>
+        /// What a new question shows open: the setting, what goes wrong, what is wanted, and the guide's cause. Its fact
+        /// starts closed, since it hints at the answer the most.
+        /// </summary>
+        public static bool StartsOpen(PartRole role) =>
+            role is PartRole.Context or PartRole.Problem or PartRole.Goal or PartRole.Cause;
     }
 }

@@ -32,6 +32,12 @@ namespace ExamCards.Exam
 
         /// <summary>Not a fact either: an everyday situation that mirrors the scenario's problem, and stops at it.</summary>
         Analogy,
+
+        /// <summary>What is going on, from the question's <see cref="Question.Guide"/>. Never in the wire's briefing.</summary>
+        Cause,
+
+        /// <summary>What one needs to know, from the guide too. It hints at the answer.</summary>
+        Fact,
     }
 
     /// <summary>

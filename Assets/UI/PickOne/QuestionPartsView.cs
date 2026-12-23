@@ -10,8 +10,8 @@ namespace ExamCards.UI
     /// Fills a container with a question's briefing, one group per role (<see cref="BriefingGroups"/>): a role chip,
     /// and beside it the role's statements, each with compact icons for the cast members it names, or, while the
     /// group is closed, only how many it holds. A click on the chip opens or closes the group, a click anywhere on
-    /// a closed one opens it. A background group (general knowledge, not the scenario's) and the analogy's are
-    /// tinted apart. For a new question the rows are built empty and handed to a <see cref="TypingSequence"/> as
+    /// a closed one opens it. A background group (general knowledge, not the scenario's), the analogy's and the
+    /// guide's are tinted apart. For a new question the rows are built empty and handed to a <see cref="TypingSequence"/> as
     /// <see cref="Steps"/>, so the player reads what is open typed out item by item before the ask. The container
     /// is hidden while it has nothing to show.
     /// </summary>
@@ -85,7 +85,7 @@ namespace ExamCards.UI
             var closed = BriefingGroups.StartsOpen(group.Role) == _toggled.Contains(group.Role);
             var element = new VisualElement();
             element.AddToClassList(GroupClass);
-            if (group.Role == PartRole.Background)
+            if (group.Role is PartRole.Background or PartRole.Cause or PartRole.Fact)
                 element.AddToClassList("briefing-group--background");
             else if (group.Role == PartRole.Analogy)
                 element.AddToClassList("briefing-group--analogy");
@@ -196,6 +196,8 @@ namespace ExamCards.UI
             PartRole.Constraint => "CONSTRAINT",
             PartRole.Background => "BACKGROUND",
             PartRole.Analogy => "ANALOGY",
+            PartRole.Cause => "WHAT IS GOING ON",
+            PartRole.Fact => "WHAT YOU NEED TO KNOW",
             _ => "QUESTION",
         };
 
@@ -204,7 +206,7 @@ namespace ExamCards.UI
             PartRole.Problem or PartRole.Consequence => "chip--pink",
             PartRole.Goal => "chip--mint",
             PartRole.Constraint => "chip--gold",
-            PartRole.Background => "chip--info",
+            PartRole.Background or PartRole.Cause or PartRole.Fact => "chip--info",
             PartRole.Analogy => "chip--analogy",
             _ => "chip--sand",
         };
