@@ -3,6 +3,7 @@ using System.Globalization;
 using ExamCards.Exam;
 using UnityEngine;
 using UnityEngine.UIElements;
+using static ExamCards.UI.UiElements;
 
 namespace ExamCards.UI
 {
@@ -12,33 +13,22 @@ namespace ExamCards.UI
     /// domains it builds on and those building on it, and the principles its problems rest on. What it shows comes from
     /// <see cref="DomainDetails"/>, which leaves out whatever names a fix while play is unsettled. It only informs.
     /// </summary>
-    sealed class CapabilityMapDomainView : IDisposable
+    sealed class CapabilityMapDomainView : ModalView
     {
-        const string HiddenClass = "map--hidden";
-
-        readonly VisualElement _overlay;
-        readonly VisualElement _closeButton;
         readonly Label _title;
         readonly Label _caption;
         readonly ScrollView _scroll;
         readonly VisualElement _body;
 
         public CapabilityMapDomainView(VisualElement root)
+            : base(root, "domainOverlay", "domainCloseButton")
         {
-            _overlay = root.Q("domainOverlay");
-            _closeButton = root.Q("domainCloseButton");
             _title = root.Q<Label>("domainTitle");
             _caption = root.Q<Label>("domainCaption");
             _scroll = root.Q<ScrollView>("domainScroll");
             _body = root.Q("domainBody");
 
-            _overlay.RegisterCallback<ClickEvent>(OnOverlayClicked);
-            _closeButton.RegisterCallback<ClickEvent>(OnCloseClicked);
         }
-
-        public event Action CloseRequested;
-
-        public bool IsOpen => !_overlay.ClassListContains(HiddenClass);
 
         /// <summary>The domain on show, or null while closed.</summary>
         public string DomainKey { get; private set; }
@@ -49,7 +39,7 @@ namespace ExamCards.UI
                 return;
             _scroll.scrollOffset = Vector2.zero;
             Bind(details);
-            _overlay.RemoveFromClassList(HiddenClass);
+            ShowOverlay();
         }
 
         /// <summary>Shows <paramref name="details"/> again (new mastery) without moving the scroll.</summary>
@@ -59,16 +49,10 @@ namespace ExamCards.UI
                 Bind(details);
         }
 
-        public void Close()
+        public override void Close()
         {
             DomainKey = null;
-            _overlay.AddToClassList(HiddenClass);
-        }
-
-        public void Dispose()
-        {
-            _overlay.UnregisterCallback<ClickEvent>(OnOverlayClicked);
-            _closeButton.UnregisterCallback<ClickEvent>(OnCloseClicked);
+            base.Close();
         }
 
         void Bind(DomainDetails details)
@@ -130,33 +114,5 @@ namespace ExamCards.UI
         }
 
         static Label Heading(string text) => Text(text.ToUpperInvariant(), "capmap-domain__heading");
-
-        static Label Text(string text, string className)
-        {
-            var label = new Label(text) { enableRichText = false };
-            label.AddToClassList(className);
-            return label;
-        }
-
-        static VisualElement Element(params string[] classes)
-        {
-            var element = new VisualElement();
-            foreach (var name in classes)
-                element.AddToClassList(name);
-            return element;
-        }
-
-        static string Count(int count) => count.ToString(CultureInfo.InvariantCulture);
-
-        static string Plural(int count, string noun) => Count(count) + " " + noun + (count == 1 ? string.Empty : "s");
-
-        void OnOverlayClicked(ClickEvent evt)
-        {
-            // Only a click on the dimmed backdrop itself, not on the panel.
-            if (evt.target == _overlay)
-                CloseRequested?.Invoke();
-        }
-
-        void OnCloseClicked(ClickEvent evt) => CloseRequested?.Invoke();
     }
 }

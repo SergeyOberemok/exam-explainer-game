@@ -201,16 +201,17 @@ namespace ExamCards.Exam
         public bool IsBusy { get; private set; }
 
         /// <summary>How many of the board's questions have been answered.</summary>
-        public int AnsweredCount => Enumerable.Range(0, Count)
-            .Count(i => StateOf(i) is CrateState.Right or CrateState.Wrong);
+        public int AnsweredCount => _questions.Count(question => IsAnswered(question.Id));
 
         /// <summary>How many of the board's questions have been answered correctly.</summary>
-        public int Score => Enumerable.Range(0, Count).Count(i => StateOf(i) == CrateState.Right);
+        public int Score => _questions.Count(IsAnsweredCorrectly);
 
         /// <summary>The gold earned on this board: the <see cref="GoldReward"/> of each question answered correctly.</summary>
-        public int Gold => Enumerable.Range(0, Count)
-            .Where(i => StateOf(i) == CrateState.Right)
-            .Sum(i => GoldReward.For(_questions[i]));
+        public int Gold => _questions.Where(IsAnsweredCorrectly).Sum(GoldReward.For);
+
+        // Not by StateOf: for a crate never opened that works out whether it is sealed, which walks the whole board.
+        bool IsAnsweredCorrectly(Question question) =>
+            _sessions.TryGetValue(question.Id, out var session) && session.IsCurrentAnswered && session.IsCurrentCorrect;
 
         /// <summary>Every crate is answered, so the score is final. Never in freeflow, which the player ends.</summary>
         public bool IsComplete => !IsFreeflow && AnsweredCount == Count;

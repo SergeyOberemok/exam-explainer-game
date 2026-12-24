@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using ExamCards.Exam;
 using UnityEngine;
 using UnityEngine.UIElements;
+using static ExamCards.UI.UiElements;
 
 namespace ExamCards.UI
 {
@@ -15,7 +16,6 @@ namespace ExamCards.UI
     /// </summary>
     sealed class BoardView : IDisposable
     {
-        const string HiddenClass = "is-hidden";
         const string SealedClass = "crate--sealed";
 
         /// <summary>The icon key of a sealed crate's lock (the backend's icon catalog, <c>pick=False</c>).</summary>
@@ -263,10 +263,10 @@ namespace ExamCards.UI
         {
             var cell = MakeCell(column, row);
 
-            var crate = Element("crate", "brutal", "brutal--s3");
-            crate.Add(Element("brutal__shadow"));
+            var crate = Passive("crate", "brutal", "brutal--s3");
+            crate.Add(Passive("brutal__shadow"));
 
-            var body = Element("crate__body");
+            var body = Passive("crate__body");
             body.AddToClassList(BoardPalette.ClassOf(question.MainProblem));
             crate.Add(body);
 
@@ -279,7 +279,7 @@ namespace ExamCards.UI
                 body.Add(corner);
             }
 
-            var icon = Element("crate__icon");
+            var icon = Passive("crate__icon");
             EntityIcons.Show(icon, question.Icon);
             body.Add(icon);
 
@@ -298,39 +298,39 @@ namespace ExamCards.UI
             // The question's shapes (near twin, version trap…), one small icon each; the legend names them.
             if (question.Patterns.Count > 0)
             {
-                var patterns = Element("crate__patterns");
+                var patterns = Passive("crate__patterns");
                 foreach (var pattern in question.Patterns)
                 {
-                    var glyph = Element("crate__pattern");
+                    var glyph = Passive("crate__pattern");
                     EntityIcons.Show(glyph, pattern.Icon);
                     patterns.Add(glyph);
                 }
                 body.Add(patterns);
             }
 
-            var bar = Element("crate__bar");
+            var bar = Passive("crate__bar");
             var filled = BoardPalette.DifficultyBars(question);
             if (filled > 0) bar.AddToClassList("crate__bar--d" + filled);
             for (var i = 0; i < 3; i++)
             {
-                var segment = Element("crate__bar-seg");
+                var segment = Passive("crate__bar-seg");
                 segment.EnableInClassList("crate__bar-seg--on", i < filled);
                 bar.Add(segment);
             }
             body.Add(bar);
 
             // A story walk's later station: the lock shows (and the rest hides) while the crate is sealed.
-            var seal = Element("crate__lock");
+            var seal = Passive("crate__lock");
             EntityIcons.Show(seal, SealedIcon);
             body.Add(seal);
-            crate.Add(Element("crate__current-frame"));
+            crate.Add(Passive("crate__current-frame"));
 
             // A secret skill: a correct answer here earns a Reveal. A permanent violet frame round the crate (gold
             // once earned), a child of the crate because the body clips its overflow.
             if (secret)
             {
                 crate.AddToClassList("crate--secret");
-                crate.Add(Element("crate__secret-frame"));
+                crate.Add(Passive("crate__secret-frame"));
             }
             cell.Add(crate);
 
@@ -361,14 +361,6 @@ namespace ExamCards.UI
                 CrateState.Picking => "PICKING",
                 _ => string.Empty,
             };
-        }
-
-        static VisualElement Element(params string[] classes)
-        {
-            var element = new VisualElement { pickingMode = PickingMode.Ignore };
-            foreach (var name in classes)
-                element.AddToClassList(name);
-            return element;
         }
 
         VisualElement MakeCell(int column, int row)

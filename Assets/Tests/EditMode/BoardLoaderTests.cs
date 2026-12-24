@@ -47,6 +47,27 @@ namespace ExamCards.Exam.Tests
         // Every task here has completed by the time it is run, so this never blocks.
         static T Run<T>(Task<T> task) => task.GetAwaiter().GetResult();
 
+        [Test]
+        public void Merge_OlderSavesFromTheServer_NeverPushOutNewerLocalOnes()
+        {
+            for (var i = 0; i < BoardProgressStore.MaxSaves; i++)
+                _store.Save(Progress("local-" + i, null));
+            var old = Enumerable.Range(0, 5).Select(i =>
+                BoardProgressStore.ToJson(Progress("server-" + i, "2020-01-0" + (i + 1) + "T00:00:00.0000000Z")));
+
+            _store.Merge(old);
+
+            var kept = _store.LoadAll().Select(saved => saved.roundId).ToList();
+            Assert.AreEqual(BoardProgressStore.MaxSaves, kept.Count);
+            Assert.IsTrue(kept.All(id => id.StartsWith("local-")), string.Join(", ", kept));
+        }
+
+        static BoardProgress Progress(string roundId, string savedAtUtc) => new BoardProgress
+        {
+            roundId = roundId, server = ServerA, request = SavedRequest.Serialize(), questionIds = new[] { "q1" },
+            savedAtUtc = savedAtUtc,
+        };
+
         sealed class Round : IResumableRound
         {
             readonly LocalExamRound _inner;

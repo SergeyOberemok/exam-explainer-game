@@ -1,0 +1,18 @@
+{
+    "name": "ExamCards.UI",
+    "rootNamespace": "ExamCards.UI",
+    "references": [
+        "ExamCards.Exam",
+        "ExamCards.Exam.Api",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

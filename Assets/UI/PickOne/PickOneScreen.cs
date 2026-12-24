@@ -1,8 +1,4 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using ExamCards.Exam;
 using ExamCards.Exam.Api;
 using UnityEngine;
@@ -12,195 +8,191 @@ using UnityEngine.UIElements;
 namespace ExamCards.UI
 {
     /// <summary>
-    /// Drives the PickOne screen: starts a round from the question service and puts its questions on the board
-    /// (see PickOneScreen.Board.cs). An opened crate shows its question (the story beat, the briefing item by item,
-    /// then the ask), and the screen handles card picks (click or keys 1-4), 50/50 (click or F), Next, Play Again
-    /// and Retry (click, Enter or Space) and the final score. The linear exam (lives, loading more as it goes) is
-    /// still here for a session that isn't from the board, but nothing starts one now.
-    /// Answers and 50/50 are checked by the round,
-    /// so they run asynchronously; a failed request leaves the question as it was and shows a message.
-    /// The search modal (header button or /) finds questions by text; choosing one plays it right away, adding it
-    /// to the round if it isn't on the board. The map modal (MAP chip or M) draws the question's flow with its answers.
+    /// The screen's coordinator. It makes the features, wires what one asks of another, loads and saves games, and
+    /// switches between the three views: the capability map (where every launch starts), the board and a question.
+    /// Everything a feature shows or handles by itself is in its own folder under <c>Assets/UI</c>.
     /// </summary>
     [RequireComponent(typeof(UIDocument))]
-    public sealed partial class PickOneScreen : MonoBehaviour
+    public sealed class PickOneScreen : MonoBehaviour
     {
-        const string HiddenClass = "is-hidden";
-        const string ActiveTabClass = "panel-tab--active";
         const string PracticeClass = "screen--practice";
-        /// <summary>Icons shown for the question; the rest would crowd out the text.</summary>
-        const int MaxQuestionEntities = 8;
-        const string ResultsHiddenClass = "results--hidden";
-        const string LoadingText = "Loading question…";
+        const string BoardClass = "screen--board";
+        const string CapabilityMapClass = "screen--capmap";
+
         const string LoadFailedText = "Could not load questions.";
         const string NoQuestionsText = "No questions are available.";
-        const string AnswerFailedText = "Could not check that answer. Pick again to retry.";
-        const string FiftyFiftyFailedText = "50/50 is unavailable right now. Try again.";
-        const string RevealFailedText = "Reveal is unavailable right now. Try again.";
-        const string NoRevealLeftText = "No Reveal left: earn one on a secret crate.";
-        const string SkillEarnedText = "Skill unlocked: Reveal +1";
-        const string SkillStatusClass = "status-text--skill";
-        const string SearchHintText = "Type at least 2 characters to search all questions.";
-        const string SearchingText = "Searching…";
-        const string SearchFailedText = "Search failed. Check the connection and try again.";
-        const string SearchUnavailableText = "Search is unavailable.";
-        const string AddingText = "Adding the question to this round…";
-        const string AddFailedText = "Could not add that question. Choose it again to retry.";
-        const string QuestionChangedText =
-            "That question was edited since this board started. Start a new board to play it.";
-        const string RoundFullText =
-            "This game holds 500 questions, the most it can. End it and start a new one to keep playing.";
-        const string WithdrawnText = "That question was withdrawn, so it can't be played.";
-        const string NoRoundText = "Wait for the round to load, then choose a question.";
-        const string LoadingMoreText = "Loading more questions…";
-        const string LoadMoreFailedText = "Could not load more questions. Press Next to retry.";
-        const string RateLimitedText = "Too many requests. Wait a moment, then try again.";
-
-        /// <summary>Time between one card turning over after an answer and the next.</summary>
-        const long FlipStaggerMs = 90;
-
-        /// <summary>
-        /// The question's parts type like someone writing instructions: a little faster than one long text, each
-        /// part capped on its own, with a short breath before the next.
-        /// </summary>
-        static readonly TypewriterOptions QuestionTyping = new(110f, 2.5f, 0.1f);
-        const float QuestionStepGapSeconds = 0.25f;
+        const string AllLearnedText = "You've learned every question this board could hold. Choose ALL [L] in New Game " +
+            "[N], or reset what you learned in Settings.";
+        const string ResumeFailedText =
+            "Couldn't resume your saved board. It is kept: retry, or start another with New Game [N].";
+        const string OtherServerText = "Your saved board isn't on this server. Switch back to the server it was " +
+            "played on to resume it, or start another with New Game [N].";
+        const string ExpiredText = "Your saved board couldn't be resumed, so a new one was started.";
 
         [SerializeField] VisualTreeAsset _answerCardTemplate;
+        [SerializeField] CrateBoard _board;
 
-        // One key per answer, up to Question.MaxAnswers.
-        static readonly Key[] DigitKeys =
-            { Key.Digit1, Key.Digit2, Key.Digit3, Key.Digit4, Key.Digit5, Key.Digit6 };
-        static readonly Key[] NumpadKeys =
-            { Key.Numpad1, Key.Numpad2, Key.Numpad3, Key.Numpad4, Key.Numpad5, Key.Numpad6 };
-        static readonly Key[] NextKeys = { Key.Enter, Key.NumpadEnter, Key.Space };
+        GameContext _game;
+        BoardSaves _saves;
+        GameTimer _timer;
+        Subscriptions _subscriptions;
 
-        readonly List<AnswerCardView> _cards = new();
-        IQuestionService _questionService;
-        ExamSession _session;
+        VisualElement _screen;
+        VisualElement _main;
+        SafeAreaView _safeArea;
+        HeaderView _header;
+        ResultsView _results;
 
-        // Cancels the round load and any answer, 50/50 or play-now request; replaced for every new round.
-        CancellationTokenSource _roundCancellation;
+        BoardFeature _boardView;
+        StoryWalkFeature _story;
+        CampaignFeature _campaign;
+        QuestionFeature _question;
+        QuestionMapFeature _map;
+        AnswerInfoFeature _answerInfo;
+        CapabilityMapFeature _capabilityMap;
+        SearchFeature _search;
+        NewBoardFeature _newBoard;
+
+        /// <summary>Which questions the next board gets; the player's last choice.</summary>
+        BoardRequest _request;
+
         bool _loadFailed;
 
-        // Cancels the running search; replaced for every search.
-        CancellationTokenSource _searchCancellation;
-        IReadOnlyList<Question> _searchResults = Array.Empty<Question>();
-        string _playedFromSearchId;
-        SearchPanelView _search;
-        VisualElement _searchButton;
+        /// <summary>
+        /// The question that was on screen when the app was closed, still to be reopened: the new-board modal was
+        /// opened while the board was resuming. Null when none waits.
+        /// </summary>
+        string _questionToReopen;
 
-        // The server modal; its test request is cancelled by the next one, by closing and on disable.
-        ServerSettingsView _server;
-        CancellationTokenSource _serverCancellation;
+        // ---------- lifecycle ----------
 
-        // The learned questions modal (Settings ▸ Learned questions…) and its request.
-        LearnedResetView _learned;
-        FlagView _flag;
-        VisualElement _flagButton;
-        CancellationTokenSource _flagCancellation;
-        CancellationTokenSource _learnedCancellation;
-
-        // The settings dropdown (font size, server); the font step is a class on the screen element.
-        SettingsMenuView _settings;
-        VisualElement _settingsButton;
-        VisualElement _screen;
-        SafeAreaView _safeArea;
-        FontStep _fontStep;
-
-        FlowMapView _map;
-        VisualElement _mapButton;
-
-        AnswerInfoView _answerInfo;
-        int _infoIndex;
-
-        /// <summary>Which map the modal shows: the question's, or one answer's steps.</summary>
-        FlowMapKind _mapKind;
-
-        /// <summary>The answer whose steps the modal shows while <see cref="_mapKind"/> is <see cref="FlowMapKind.Answer"/>.</summary>
-        int _mapAnswer = -1;
-
-        Label _categoryLabel;
-        VisualElement _chapterChip;
-        VisualElement _originalChip;
-        VisualElement _devIdChip;
-        Label _devIdLabel;
-        Label _chapterLabel;
-        Label _storyBeat;
-        QuestionPartsView _questionParts;
-        VisualElement _difficultyChip;
-        Label _difficultyLabel;
-        VisualElement _pickChip;
-        Label _pickLabel;
-        VisualElement _objectiveChip;
-        Label _objectiveLabel;
-        VisualElement _panelTabs;
-        VisualElement _debriefTab;
-        VisualElement _questionTab;
-        VisualElement _simpleSection;
-        ExplainerView _explainer;
-        VisualElement _analogySection;
-        Label _analogySetup;
-        Label _analogyPayoff;
-
-        /// <summary>The player asked to see the scenario paragraph of the current question again.</summary>
-        bool _showScenario;
-
-        /// <summary>What the question panel can show.</summary>
-        enum PanelTab
+        void OnEnable()
         {
-            Debrief,
-            Question,
+            var root = GetComponent<UIDocument>().rootVisualElement;
+            _screen = root.Q("screen");
+            _screen.AddToClassList(PracticeClass);
+            _main = root.Q("main");
+            _subscriptions = new Subscriptions();
+            _game = new GameContext();
+            _saves = new BoardSaves(_game, BoardProgressStore.Default());
+            _timer = new GameTimer();
+            _request = BoardChoiceStore.Load() ?? BoardRequest.All();
+            _safeArea = new SafeAreaView(root);
+            _header = new HeaderView(root);
+            _subscriptions.Click(root.Q("exitButton"), Quit);
+            _subscriptions.Click(root.Q("newGameButton"), OnNewGamePressed);
+
+            MakeGame(root);
+            var server = MakeModals(root);
+
+            ShowCapabilityMap();
+            if (!Application.isEditor)
+                server.OpenOnFirstRun();
         }
 
-        /// <summary>
-        /// The tab chosen; <see cref="ShownTab"/> is the one that shows. Reset per question and once it is revealed,
-        /// so an answer opens the debrief.
-        /// </summary>
-        PanelTab _panelTab;
+        /// <summary>The three views and what belongs to them.</summary>
+        void MakeGame(VisualElement root)
+        {
+            _results = _subscriptions.Own(new ResultsView(root));
+            _results.PlayAgainRequested += ShowCapabilityMap;
 
-        /// <summary>Types a new question's beat, briefing rows and ask one after another.</summary>
-        TypingSequence _typing;
+            _campaign = _subscriptions.Own(new CampaignFeature(root, _game));
+            _campaign.QuestionChosen += PlayQuestion;
+            _campaign.TextsLoaded += OnCampaignTextsLoaded;
 
-        /// <summary>What the question panel showed at the last redraw; a change scrolls it back to the top.</summary>
-        string _panelView;
-        VisualElement _questionIcon;
-        EntityStripView _questionEntities;
-        ScrollView _questionScroll;
-        Label _questionText;
-        VisualElement _explanationSection;
-        Label _explanationText;
-        Label _progressLabel;
-        Label _storyLabel;
-        Label _progressPercent;
-        VisualElement _progressFill;
-        VisualElement _progress;
-        Label _scoreLabel;
-        Label _scorePercent;
-        Label _goldLabel;
-        Label _timerLabel;
-        VisualElement _cardsRow;
+            _boardView = _subscriptions.Own(new BoardFeature(root, _game, _saves, _board));
+            _boardView.View.CrateChosen += OpenCrate;
+            _boardView.View.RetryRequested += LoadGame;
+            _boardView.View.SearchRequested += OpenSearchFromHome;
+            _boardView.View.EndRequested += EndFreeflow;
+            _boardView.LaidOut += OnBoardLaidOut;
+            _story = new StoryWalkFeature(_game, _header, _boardView.View, _campaign);
 
-        /// <summary>The split between the question and the cards: which has the room.</summary>
-        PlaySplitView _split;
-        VisualElement _fiftyFiftyButton;
-        Label _fiftyFiftyCount;
-        VisualElement _revealButton;
-        Label _revealCount;
-        Label _streakText;
-        Label _statusText;
-        Button _nextButton;
-        Button _showAnswerButton;
-        Button _endGameButton;
-        Button _retryButton;
-        VisualElement _resultsOverlay;
-        Label _resultsTitle;
-        Label _resultsScore;
-        Button _playAgainButton;
-        VisualElement _exitButton;
-        List<VisualElement> _hearts;
+            _map = _subscriptions.Own(new QuestionMapFeature(root, _game));
+            _answerInfo = _subscriptions.Own(new AnswerInfoFeature(root, _game));
+            _question = _subscriptions.Own(
+                new QuestionFeature(root, _game, _campaign, _map, _answerInfo, _answerCardTemplate));
+            _question.Rendered += OnQuestionRendered;
+            _question.Played += OnQuestionPlayed;
+            _question.LeaveRequested += BackToBoard;
+            _question.NextQuestionRequested += SearchNextQuestion;
+            _question.EndGameRequested += EndFreeflow;
 
-        static void OnExitClicked(ClickEvent evt)
+            _capabilityMap = _subscriptions.Own(new CapabilityMapFeature(root, _game, _saves, _request.Kind));
+            _capabilityMap.StartRequested += StartBoard;
+            _capabilityMap.LeaveRequested += LeaveCapabilityMap;
+            _capabilityMap.ResumeRequested += () => ResumeSaved();
+            _capabilityMap.NewBoardRequested += OpenNewBoard;
+        }
+
+        /// <summary>The modals over the views.</summary>
+        /// <returns>The server modal, which a first launch may open with.</returns>
+        ServerFeature MakeModals(VisualElement root)
+        {
+            var server = _subscriptions.Own(new ServerFeature(root, _game));
+            server.Changed += OnServerChanged;
+            var learned = _subscriptions.Own(new LearnedFeature(root, _game));
+            learned.WasReset += _capabilityMap.RefreshMastery;
+            var settings = _subscriptions.Own(new SettingsFeature(root, _game, server, learned));
+            settings.FontStepChanged += OnFontStepChanged;
+            var flag = _subscriptions.Own(new FlagFeature(root, _game));
+            var legend = _subscriptions.Own(new LegendFeature(root, _game));
+            var quests = _subscriptions.Own(new QuestsFeature(root, _game, _saves));
+            quests.Opening += SaveProgress;
+            quests.ResumeRequested += ResumeQuest;
+            // The list shrank, so a map hiding its capabilities for that game may show them now.
+            quests.Deleted += _capabilityMap.Refresh;
+            _newBoard = _subscriptions.Own(new NewBoardFeature(root, _game));
+            _newBoard.StartRequested += StartBoard;
+            _newBoard.Dismissed += OnNewBoardDismissed;
+            _search = _subscriptions.Own(new SearchFeature(root, _game));
+            _search.QuestionChosen += session => PlayQuestion(session, type: true);
+
+            // The first open one gets the keys, so whatever can lie over another comes before it.
+            foreach (var modal in new IModal[]
+                     {
+                         settings, server, flag, learned, quests, _newBoard, legend, _campaign,
+                         _capabilityMap.DomainPanel, _search, _map, _answerInfo,
+                     })
+                _game.Modals.Add(modal);
+
+            return server;
+        }
+
+        void OnDisable()
+        {
+            // Before anything is torn down: it needs the run and the question on screen.
+            SaveProgress();
+            _game.Round.Dispose();
+            _subscriptions.Dispose();
+            _game.Modals.Clear();
+            _game.Run = null;
+            _game.Session = null;
+        }
+
+        void Update()
+        {
+            // Before the keyboard check: a phone may have none.
+            _safeArea.Refresh();
+            _header.ShowTime(_timer.Seconds);
+            if (Keyboard.current != null)
+                HandleKeys();
+        }
+
+        // Android may kill a backgrounded app without calling anything else, so leaving it is the time to save.
+        void OnApplicationPause(bool paused)
+        {
+            if (paused)
+                SaveProgress();
+        }
+
+        void OnApplicationFocus(bool focused)
+        {
+            if (!focused)
+                SaveProgress();
+        }
+
+        static void Quit()
         {
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
@@ -209,1703 +201,473 @@ namespace ExamCards.UI
 #endif
         }
 
-        void OnEnable()
+        // ---------- keys ----------
+
+        /// <summary>An open modal has the keys to itself; otherwise they go to the view on screen.</summary>
+        void HandleKeys()
         {
-            var root = GetComponent<UIDocument>().rootVisualElement;
-            _categoryLabel = root.Q<Label>("categoryLabel");
-            _chapterChip = root.Q("chapterChip");
-            _originalChip = root.Q("originalChip");
-            _chapterLabel = root.Q<Label>("chapterLabel");
-            _storyBeat = root.Q<Label>("storyBeat");
-            _questionParts = new QuestionPartsView(root.Q("questionParts"));
-            _questionParts.Toggled += OnBriefingGroupToggled;
-            _difficultyChip = root.Q("difficultyChip");
-            _difficultyLabel = root.Q<Label>("difficultyLabel");
-            _pickChip = root.Q("pickChip");
-            _pickLabel = root.Q<Label>("pickLabel");
-            _objectiveChip = root.Q("objectiveChip");
-            _objectiveLabel = root.Q<Label>("objectiveLabel");
-            _panelTabs = root.Q("panelTabs");
-            _debriefTab = root.Q("debriefTab");
-            _questionTab = root.Q("questionTab");
-            _simpleSection = root.Q("simpleSection");
-            _explainer = new ExplainerView(_simpleSection);
-            _debriefTab.RegisterCallback<ClickEvent>(OnDebriefTabClicked);
-            _questionTab.RegisterCallback<ClickEvent>(OnQuestionTabClicked);
-            _analogySection = root.Q("analogySection");
-            _analogySetup = root.Q<Label>("analogySetup");
-            _analogyPayoff = root.Q<Label>("analogyPayoff");
-            _chapterChip.RegisterCallback<ClickEvent>(OnChapterClicked);
-            _originalChip.RegisterCallback<ClickEvent>(OnChapterClicked);
-            _devIdChip = root.Q("devIdChip");
-            _devIdLabel = root.Q<Label>("devIdLabel");
-            _devIdChip.RegisterCallback<ClickEvent>(OnDevIdClicked);
-            _questionIcon = root.Q("questionIcon");
-            _questionEntities = new EntityStripView(root.Q("questionEntities"), compact: false, maxShown: MaxQuestionEntities);
-            _questionScroll = root.Q<ScrollView>("questionScroll");
-            _questionText = root.Q<Label>("questionText");
-            // The question's font is a Dynamic OS font: without the system's Verdana it draws no text at all.
-            if (Array.IndexOf(Font.GetOSInstalledFontNames(), "Verdana") >= 0)
-                _questionText.AddToClassList("question__text--verdana");
-            _typing = new TypingSequence(_questionScroll, QuestionTyping, QuestionStepGapSeconds);
-            _typing.StepStarted += OnTypingStepStarted;
-            _questionScroll.RegisterCallback<ClickEvent>(OnQuestionPanelClicked);
-            _explanationSection = root.Q("explanationSection");
-            _explanationText = root.Q<Label>("explanationText");
-            _progressLabel = root.Q<Label>("progressLabel");
-            _storyLabel = root.Q<Label>("storyLabel");
-            _progressPercent = root.Q<Label>("progressPercent");
-            _progressFill = root.Q("progressFill");
-            _progress = root.Q("progress");
-            _scoreLabel = root.Q<Label>("scoreLabel");
-            _scorePercent = root.Q<Label>("scorePercent");
-            _goldLabel = root.Q<Label>("goldLabel");
-            _timerLabel = root.Q<Label>("timerLabel");
-            _cardsRow = root.Q("cardsRow");
-            _split = new PlaySplitView(root.Q("playSplit"), root.Q("questionSection"), root.Q("splitDivider"), _cardsRow);
-            _fiftyFiftyButton = root.Q("fiftyFiftyButton");
-            _fiftyFiftyCount = root.Q<Label>("fiftyFiftyCount");
-            _revealButton = root.Q("revealButton");
-            _revealCount = root.Q<Label>("revealCount");
-            _streakText = root.Q<Label>("streakText");
-            _statusText = root.Q<Label>("statusText");
-            _nextButton = root.Q<Button>("nextButton");
-            _showAnswerButton = root.Q<Button>("showAnswerButton");
-            _endGameButton = root.Q<Button>("endGameButton");
-            _retryButton = root.Q<Button>("retryButton");
-            _resultsOverlay = root.Q("resultsOverlay");
-            _resultsTitle = root.Q<Label>("resultsTitle");
-            _resultsScore = root.Q<Label>("resultsScore");
-            _playAgainButton = root.Q<Button>("playAgainButton");
-
-            _exitButton = root.Q("exitButton");
-            _searchButton = root.Q("searchButton");
-            _hearts = root.Q("hearts").Children().ToList();
-            _search = new SearchPanelView(root);
-
-            _exitButton.RegisterCallback<ClickEvent>(OnExitClicked);
-            _searchButton.RegisterCallback<ClickEvent>(OnSearchClicked);
-            _search.TextChanged += OnSearchTextChanged;
-            _search.Chosen += OnSearchResultChosen;
-            _search.CloseRequested += CloseSearch;
-            _screen = root.Q("screen");
-            _safeArea = new SafeAreaView(root);
-            _fontStep = FontScaleStore.Load();
-            ApplyFontStep(_fontStep);
-            _settingsButton = root.Q("settingsButton");
-            _settingsButton.RegisterCallback<ClickEvent>(OnSettingsClicked);
-            _settings = new SettingsMenuView(root);
-            _settings.FontStepChosen += OnFontStepChosen;
-            _settings.ServerRequested += OnSettingsServerRequested;
-            _settings.LearnedRequested += OnSettingsLearnedRequested;
-            _settings.CloseRequested += CloseSettings;
-            _flag = new FlagView(root);
-            _flag.FlagRequested += OnFlagRequested;
-            _flag.CloseRequested += CloseFlag;
-            _flagButton = root.Q("flagButton");
-            _flagButton.RegisterCallback<ClickEvent>(OnFlagClicked);
-            _learned = new LearnedResetView(root);
-            _learned.ResetRequested += OnLearnedResetRequested;
-            _learned.CloseRequested += CloseLearned;
-            _server = new ServerSettingsView(root);
-            _server.TestRequested += OnServerTestRequested;
-            _server.Saved += OnServerSaved;
-            _server.CloseRequested += CloseServer;
-            _mapButton = root.Q("mapButton");
-            _mapButton.RegisterCallback<ClickEvent>(OnMapClicked);
-            _map = new FlowMapView(root);
-            _map.CloseRequested += CloseMap;
-            _answerInfo = new AnswerInfoView(root);
-            _answerInfo.CloseRequested += CloseAnswerInfo;
-            _fiftyFiftyButton.RegisterCallback<ClickEvent>(OnFiftyFiftyClicked);
-            _revealButton.RegisterCallback<ClickEvent>(OnRevealClicked);
-            _nextButton.clicked += OnNextPressed;
-            _showAnswerButton.clicked += OnShowAnswerPressed;
-            _endGameButton.clicked += EndFreeflow;
-            _retryButton.clicked += LoadRound;
-            _playAgainButton.clicked += OnPlayAgain;
-            _cardsRow.Clear();
-            _cards.Clear();
-            _screen.AddToClassList(PracticeClass);
-            EnableBoard(root);
-
-            // Every launch starts on the capability map; a saved board is resumed from there.
-            ShowCapabilityMap();
-
-            // On a device nothing listens on the default loopback address, so ask for the server straight away.
-            if (!Application.isEditor && ApiEndpointStore.Saved == null
-                && ApiEndpointStore.IsLoopback(ExamApiSettings.Load().BaseUrl))
-                OpenServer(ServerFirstRunText);
-        }
-
-        void OnDisable()
-        {
-            // Before anything is torn down: it needs the run and the question on screen.
-            SaveProgress();
-            CancelRound();
-            CancelSearch();
-            CancelServerTest();
-            CancelLearned();
-            DisableBoard();
-            _settingsButton?.UnregisterCallback<ClickEvent>(OnSettingsClicked);
-            if (_settings != null)
+            if (_game.Modals.HandleKeys())
+                return;
+            switch (_game.View)
             {
-                _settings.FontStepChosen -= OnFontStepChosen;
-                _settings.ServerRequested -= OnSettingsServerRequested;
-                _settings.LearnedRequested -= OnSettingsLearnedRequested;
-                _settings.CloseRequested -= CloseSettings;
-                _settings.Dispose();
-                _settings = null;
-            }
-            if (_flag != null)
-            {
-                CancelFlag();
-                _flag.FlagRequested -= OnFlagRequested;
-                _flag.CloseRequested -= CloseFlag;
-                _flag.Dispose();
-                _flag = null;
-            }
-            _flagButton?.UnregisterCallback<ClickEvent>(OnFlagClicked);
-            if (_learned != null)
-            {
-                _learned.ResetRequested -= OnLearnedResetRequested;
-                _learned.CloseRequested -= CloseLearned;
-                _learned.Dispose();
-                _learned = null;
-            }
-            if (_server != null)
-            {
-                _server.TestRequested -= OnServerTestRequested;
-                _server.Saved -= OnServerSaved;
-                _server.CloseRequested -= CloseServer;
-                _server.Dispose();
-                _server = null;
-            }
-            if (_typing != null)
-            {
-                _typing.Complete();
-                _typing.StepStarted -= OnTypingStepStarted;
-            }
-            _questionScroll?.UnregisterCallback<ClickEvent>(OnQuestionPanelClicked);
-            if (_questionParts != null)
-                _questionParts.Toggled -= OnBriefingGroupToggled;
-            _split?.Dispose();
-            _split = null;
-            _session = null;
-            _exitButton?.UnregisterCallback<ClickEvent>(OnExitClicked);
-            _chapterChip?.UnregisterCallback<ClickEvent>(OnChapterClicked);
-            _originalChip?.UnregisterCallback<ClickEvent>(OnChapterClicked);
-            _debriefTab?.UnregisterCallback<ClickEvent>(OnDebriefTabClicked);
-            _questionTab?.UnregisterCallback<ClickEvent>(OnQuestionTabClicked);
-            _devIdChip?.UnregisterCallback<ClickEvent>(OnDevIdClicked);
-            _searchButton?.UnregisterCallback<ClickEvent>(OnSearchClicked);
-            if (_search != null)
-            {
-                _search.TextChanged -= OnSearchTextChanged;
-                _search.Chosen -= OnSearchResultChosen;
-                _search.CloseRequested -= CloseSearch;
-                _search.Dispose();
-                _search = null;
-            }
-            _mapButton?.UnregisterCallback<ClickEvent>(OnMapClicked);
-            if (_map != null)
-            {
-                _map.CloseRequested -= CloseMap;
-                _map.Dispose();
-                _map = null;
-            }
-            if (_answerInfo != null)
-            {
-                _answerInfo.CloseRequested -= CloseAnswerInfo;
-                _answerInfo.Dispose();
-                _answerInfo = null;
-            }
-            _fiftyFiftyButton?.UnregisterCallback<ClickEvent>(OnFiftyFiftyClicked);
-            _revealButton?.UnregisterCallback<ClickEvent>(OnRevealClicked);
-            if (_nextButton != null)
-                _nextButton.clicked -= OnNextPressed;
-            if (_showAnswerButton != null)
-                _showAnswerButton.clicked -= OnShowAnswerPressed;
-            if (_endGameButton != null)
-                _endGameButton.clicked -= EndFreeflow;
-            if (_retryButton != null)
-            {
-                _retryButton.clicked -= LoadRound;
-                _playAgainButton.clicked -= OnPlayAgain;
+                case ScreenView.CapabilityMap:
+                    _capabilityMap.HandleKeys();
+                    break;
+                case ScreenView.Board:
+                    HandleBoardKeys();
+                    break;
+                default:
+                    HandleQuestionKeys();
+                    break;
             }
         }
 
-        void Update()
+        void HandleBoardKeys()
         {
-            // Before the keyboard check: a phone may have none.
-            _safeArea.Refresh();
-            RenderTimer();
-
-            var keyboard = Keyboard.current;
-            if (keyboard == null)
+            if (!_game.IsFinished && _campaign.HandleGameKeys())
                 return;
+            if (Keys.Pressed(Key.Slash) && _search.CanOpen)
+                _search.Open();
+            else if (Keys.Pressed(Key.N) || _game.IsFinished && Keys.Next)
+                ShowCapabilityMap();
+            // The freeflow home's Search.
+            else if (_search.CanOpen && Keys.Next)
+                _search.Open();
+            else if (_loadFailed && Keys.Next)
+                LoadGame();
+        }
 
-            if (_settings.IsOpen)
-            {
-                if (keyboard[Key.Escape].wasPressedThisFrame)
-                    CloseSettings();
-                return;
-            }
-
-            if (_server.IsOpen)
-            {
-                if (keyboard[Key.Escape].wasPressedThisFrame)
-                    CloseServer();
-                return;
-            }
-
-            // Its text field takes the keys while it is open.
-            if (_flag.IsOpen)
-            {
-                if (keyboard[Key.Escape].wasPressedThisFrame)
-                    CloseFlag();
-                return;
-            }
-
-            if (_learned.IsOpen)
-            {
-                if (keyboard[Key.Escape].wasPressedThisFrame)
-                    CloseLearned();
-                return;
-            }
-
-            if (_quests.IsOpen)
-            {
-                if (keyboard[Key.Escape].wasPressedThisFrame)
-                    CloseQuests();
-                else if (keyboard[Key.DownArrow].wasPressedThisFrame)
-                    _quests.Move(1);
-                else if (keyboard[Key.UpArrow].wasPressedThisFrame)
-                    _quests.Move(-1);
-                else if (keyboard[Key.Enter].wasPressedThisFrame || keyboard[Key.NumpadEnter].wasPressedThisFrame)
-                    _quests.ResumeSelected();
-                return;
-            }
-
-            if (_newBoard.IsOpen)
-            {
-                HandleNewBoardKeys(keyboard);
-                return;
-            }
-
-            if (_legend.IsOpen)
-            {
-                if (keyboard[Key.Escape].wasPressedThisFrame)
-                    CloseLegend();
-                return;
-            }
-
-            if (_campaignView.IsOpen)
-            {
-                if (keyboard[Key.Escape].wasPressedThisFrame || keyboard[Key.C].wasPressedThisFrame
-                    || WasNextKeyPressed(keyboard))
-                    CloseCampaign();
-                return;
-            }
-
-            if (_domainPanel.IsOpen)
-            {
-                if (keyboard[Key.Escape].wasPressedThisFrame)
-                    CloseDomainPanel();
-                return;
-            }
-
-            // While the modal is open, keys belong to it and to its text field, not to the question.
-            if (_search.IsOpen)
-            {
-                HandleSearchKeys(keyboard);
-                return;
-            }
-
-            // The map's keys come next, so M or Esc closes it before any shortcut of the question.
-            if (_map.IsOpen)
-            {
-                HandleMapKeys(keyboard);
-                return;
-            }
-
-            if (_answerInfo.IsOpen)
-            {
-                if (keyboard[Key.Escape].wasPressedThisFrame)
-                    CloseAnswerInfo();
-                return;
-            }
-
-            if (_view == ScreenView.CapabilityMap)
-            {
-                HandleCapabilityMapKeys(keyboard);
-                return;
-            }
-
-            if (_view == ScreenView.Board)
-            {
-                HandleBoardKeys(keyboard);
-                return;
-            }
-
-            // After the modals, so Esc (Back on Android) closes them first.
-            if (keyboard[Key.Escape].wasPressedThisFrame)
-            {
+        void HandleQuestionKeys()
+        {
+            if (Keys.Escape)
                 BackToBoard();
-                return;
-            }
-
-            if (keyboard[Key.M].wasPressedThisFrame && CanOpenMap)
-            {
-                OpenMap();
-                return;
-            }
-
-            if (keyboard[Key.Slash].wasPressedThisFrame && CanOpenSearch)
-            {
-                OpenSearch();
-                return;
-            }
-
-            if (_session == null)
-            {
-                if (_loadFailed && WasNextKeyPressed(keyboard))
-                    LoadRound();
-                return;
-            }
-
-            if (_session.IsFinished)
-            {
-                if (WasNextKeyPressed(keyboard))
-                    LoadRound();
-                return;
-            }
-
-            // Enter or Space while the question is still typing shows it all at once.
-            if (_typing.IsPlaying && WasNextKeyPressed(keyboard))
-            {
-                _typing.Complete();
-                return;
-            }
-
-            if (HandleCampaignKeys(keyboard))
-                return;
-
-            if (keyboard[Key.F].wasPressedThisFrame)
-            {
-                OnFiftyFiftyPressed();
-                return;
-            }
-
-            if (keyboard[Key.G].wasPressedThisFrame)
-            {
-                OnShowAnswerPressed();
-                return;
-            }
-
-            if (keyboard[Key.H].wasPressedThisFrame)
-            {
-                OnRevealPressed();
-                return;
-            }
-
-            if (keyboard[Key.Q].wasPressedThisFrame)
-            {
-                ShowPanelTab(NextPanelTab());
-                return;
-            }
-
-            // Tab gives the room to the other side: the question to read, or the cards to choose from.
-            if (keyboard[Key.Tab].wasPressedThisFrame)
-            {
-                _split.Toggle();
-                return;
-            }
-
-            if (WasNextKeyPressed(keyboard))
-            {
-                OnNextPressed();
-                return;
-            }
-
-            for (var i = 0; i < DigitKeys.Length && i < _cards.Count; i++)
-            {
-                if (keyboard[DigitKeys[i]].wasPressedThisFrame || keyboard[NumpadKeys[i]].wasPressedThisFrame)
-                {
-                    // A revealed, tried or picked card's key turns it over.
-                    if (_session != null && (_session.IsRevealed || _session.IsTried(i) || _session.IsPicked(i)))
-                        _cards[i].Toggle();
-                    else
-                        OnCardSelected(i);
-                    return;
-                }
-            }
+            else if (Keys.Pressed(Key.M) && _map.CanOpen)
+                _map.Open();
+            else if (Keys.Pressed(Key.Slash) && _search.CanOpen)
+                _search.Open();
+            else
+                _question.HandleKeys();
         }
 
-        static bool WasNextKeyPressed(Keyboard keyboard)
-        {
-            foreach (var key in NextKeys)
-            {
-                if (keyboard[key].wasPressedThisFrame)
-                    return true;
-            }
-            return false;
-        }
+        // ---------- views ----------
 
-        void CancelRound()
+        void SetView(ScreenView view)
         {
-            _roundCancellation?.Cancel();
-            _roundCancellation?.Dispose();
-            _roundCancellation = null;
+            _game.View = view;
+            var board = view == ScreenView.Board;
+            var capabilityMap = view == ScreenView.CapabilityMap;
+            _main.SetVisible(view == ScreenView.Question);
+            // Only the board's tiles show through the screen; the map page keeps its background.
+            _screen.EnableInClassList(BoardClass, board);
+            _screen.EnableInClassList(CapabilityMapClass, capabilityMap);
+            _boardView.SetVisible(board);
+            _capabilityMap.SetVisible(capabilityMap);
         }
 
         /// <summary>
-        /// Loads the board: the saved one, resumed, or a new round. A round's answers are recorded where it is
-        /// held, so it can't be replayed.
+        /// Shows the map page, from the board (an open question goes back to it first, so not while a request runs).
         /// </summary>
-        async void LoadRound()
+        void ShowCapabilityMap()
+        {
+            BackToBoard();
+            if (_game.View == ScreenView.Question)
+                return;
+            // A board still loading is dropped: it would show over the map, or behind it with capabilities shown.
+            // Resume, or choosing a board, loads one again.
+            if (_game.Run == null)
+                _game.Round.Cancel();
+            _game.Modals.CloseAll();
+            _results.SetVisible(false);
+            SetView(ScreenView.CapabilityMap);
+            ShowGameKind();
+            _capabilityMap.Open(_request);
+        }
+
+        /// <summary>Back from the map to the board loaded, as it was: its results if it is finished.</summary>
+        void LeaveCapabilityMap()
+        {
+            if (_game.View != ScreenView.CapabilityMap || _game.Run == null)
+                return;
+            _capabilityMap.Leave();
+            SetView(ScreenView.Board);
+            _boardView.Fit();
+            _results.SetVisible(_game.IsFinished);
+        }
+
+        void OpenCrate(int index)
+        {
+            var run = _game.Run;
+            if (_game.View != ScreenView.Board || run == null || _game.IsFinished)
+                return;
+            // A later station of the story walk: say which one comes first.
+            if (run.StateOf(index) == CrateState.Sealed)
+            {
+                _story.ExplainSealed();
+                return;
+            }
+            run.ClearTrail();
+            PlayQuestion(run.Open(index), type: true);
+        }
+
+        /// <summary>Shows a session's question, a crate's or one found by search, in the question view.</summary>
+        /// <param name="type">False to show an unanswered question whole at once, such as one being returned to.</param>
+        void PlayQuestion(ExamSession session, bool type)
+        {
+            _questionToReopen = null;
+            _boardView.View.ShowBanner(null);
+            _game.Session = session;
+            SetView(ScreenView.Question);
+            _question.Show(type);
+            SaveProgress();
+        }
+
+        /// <summary>Not while a request runs: its result belongs to the question on screen.</summary>
+        void BackToBoard()
+        {
+            if (_game.View != ScreenView.Question || _game.Session is { IsBusy: true })
+                return;
+            _question.Hide();
+            _game.Session = null;
+            SetView(ScreenView.Board);
+            RenderHeader();
+            var run = _game.Run;
+            if (run == null)
+                return;
+            run.ClearTrail();
+            _boardView.Refresh();
+            _campaign.LoadTexts();
+            _story.Announce();
+            if (run.IsDone)
+                ShowBoardResults();
+            SaveProgress();
+        }
+
+        // ---------- loading a game ----------
+
+        /// <summary>
+        /// Loads a game: the saved one, resumed, or a new round of the board chosen. A round's answers are recorded
+        /// where it is held, so it can't be replayed.
+        /// </summary>
+        async void LoadGame()
         {
             // A board about to be replaced (a changed server) is resumed from here.
             SaveProgress();
-            _session = null;
-            _loadFailed = false;
-            CloseSearch();
-            CloseLegend();
-            CloseMap();
-            _map.Reset();
-            _answerInfo.ResetDiagram();
-            _mapButton.AddToClassList(HiddenClass);
-            CloseAnswerInfo();
-            ClearSearch();
-            _resultsOverlay.AddToClassList(ResultsHiddenClass);
-            _retryButton.AddToClassList(HiddenClass);
-            _nextButton.AddToClassList(HiddenClass);
-            _showAnswerButton.AddToClassList(HiddenClass);
-            _endGameButton.AddToClassList(HiddenClass);
-            _explanationSection.AddToClassList(HiddenClass);
-            _fiftyFiftyButton.SetEnabled(false);
-            _revealButton.SetEnabled(false);
-            _typing.Stop();
-            _questionParts.Bind(null);
-            _storyBeat.AddToClassList(HiddenClass);
-            _cardsRow.Clear();
-            _cards.Clear();
-            _panelView = null;
-            ShowStatus(null);
-            _questionText.text = LoadingText;
-            _session = null;
-            _resultsOverlay.AddToClassList(ResultsHiddenClass);
-            ResetBoard();
-
-            CancelRound();
-            _roundCancellation = new CancellationTokenSource();
-            var token = _roundCancellation.Token;
-
+            Reset();
+            var token = _game.Round.Restart();
             BoardLoad loaded;
             try
             {
-                // Created here rather than in OnEnable, so bad settings end in the Retry message too.
-                EnsureQuestionService();
-                loaded = await LoadRunAsync(token);
+                loaded = await _saves.LoadAsync(_request,
+                    resuming: request =>
+                    {
+                        _request = request;
+                        _boardView.ShowLoading(resuming: true);
+                    },
+                    startingOver: () => _boardView.ShowLoading(resuming: false),
+                    token);
             }
             catch (OperationCanceledException)
             {
                 return;
             }
-            catch (ResumeFailedException e)
-            {
-                if (token.IsCancellationRequested)
-                    return;
-                Debug.LogException(e.InnerException, this);
-                ShowLoadFailure(IsRateLimited(e.InnerException) ? RateLimitedText : ResumeFailedText);
-                return;
-            }
-            catch (NoQuestionsException e)
-            {
-                if (token.IsCancellationRequested)
-                    return;
-                Debug.LogWarning(e.Message, this);
-                ShowLoadFailure(_boardRequest.NewOnly
-                    ? "You've learned every question this board could hold. Choose ALL [L] in New Game [N], " +
-                      "or reset what you learned in Settings."
-                    : _boardRequest.Filter == BoardFilter.All
-                    ? NoQuestionsText
-                    : $"No playable questions match {_boardRequest.Describe()}. Choose another board with New Game [N].");
-                return;
-            }
             catch (Exception e)
             {
-                if (token.IsCancellationRequested)
-                    return;
-                Debug.LogException(e, this);
-                ShowLoadFailure(IsRateLimited(e) ? RateLimitedText : LoadFailedText);
+                if (!token.IsCancellationRequested)
+                    ShowLoadFailure(e);
                 return;
             }
-
             if (token.IsCancellationRequested)
                 return;
-
             if (loaded.Run == null)
             {
                 ShowLoadFailure(OtherServerText);
                 return;
             }
-            StartBoard(loaded.Run, loaded.Saved);
+            StartGame(loaded.Run, loaded.Saved);
             if (loaded.Expired)
-                _boardView.ShowBanner(ExpiredText);
+                _boardView.View.ShowBanner(ExpiredText);
         }
 
-        /// <summary>The question service, created on first use (a new server drops it).</summary>
-        void EnsureQuestionService()
+        /// <summary>Clears everything of the last game and shows the board loading.</summary>
+        void Reset()
         {
-            if (_questionService != null)
-                return;
-#if !UNITY_EDITOR
-            // In a player the API assembly always registers itself; mock questions there mean a broken build.
-            if (QuestionServices.Factory == null)
-                Debug.LogError("No question service is registered; the game is showing mock questions.", this);
-#endif
-            _questionService = QuestionServices.Create();
+            _loadFailed = false;
+            _questionToReopen = null;
+            _game.Run = null;
+            _game.Session = null;
+            _game.IsFinished = false;
+            _search.Close();
+            _search.Clear();
+            _campaign.Close();
+            _question.Reset();
+            _results.SetVisible(false);
+            _timer.Reset();
+            _boardView.Reset();
+            SetView(ScreenView.Board);
+            RenderHeader();
+            ShowGameKind();
+        }
+
+        void ShowLoadFailure(Exception e)
+        {
+            switch (e)
+            {
+                case ResumeFailedException { InnerException: { } inner }:
+                    Debug.LogException(inner, this);
+                    ShowLoadFailure(RequestErrors.Describe(inner, ResumeFailedText));
+                    break;
+                case NoQuestionsException:
+                    Debug.LogWarning(e.Message, this);
+                    ShowLoadFailure(_request.NewOnly ? AllLearnedText
+                        : _request.Filter == BoardFilter.All ? NoQuestionsText
+                        : $"No playable questions match {_request.Describe()}. Choose another board with New Game [N].");
+                    break;
+                default:
+                    Debug.LogException(e, this);
+                    ShowLoadFailure(RequestErrors.Describe(e, LoadFailedText));
+                    break;
+            }
         }
 
         void ShowLoadFailure(string message)
         {
             _loadFailed = true;
-            _typing.Stop();
-            _questionText.text = message + ServerHintText;
-            _boardView.ShowMessage(message + ServerHintText, canRetry: true);
+            _question.ShowMessage(message + RequestErrors.ServerHint);
+            _boardView.View.ShowMessage(message + RequestErrors.ServerHint, canRetry: true);
         }
 
-        void ShowStatus(string message)
+        /// <summary>Shows a loaded game, new or, with what was <paramref name="saved"/> of it, resumed.</summary>
+        void StartGame(BoardRun run, BoardProgress saved)
         {
-            _statusText.text = message ?? string.Empty;
-            _statusText.EnableInClassList(HiddenClass, string.IsNullOrEmpty(message));
-            _statusText.RemoveFromClassList(SkillStatusClass);
-        }
-
-        void ShowCurrentQuestion(bool type = true)
-        {
-            var question = _session.Current;
-            _categoryLabel.text = question.Section?.ToUpperInvariant();
-
-            ShowStatus(null);
-            CloseMap();
-            _showScenario = false;
-            _panelTab = PanelTab.Debrief;
-            // What the player opened or closed in a briefing lasts for that question only.
-            _questionParts.Reset();
-            EnsureCardCount(question.Answers.Count);
-            // A new question is read first; the cards wait in one row until the player wants them.
-            _split.SetCardCount(question.Answers.Count);
-            _split.SetFocus(PlayFocus.Question);
-            // The cards are reused: clear a Reveal left from the last question, so this one's blinks as it shows.
-            foreach (var card in _cards)
-                card.SetRevealed(false);
-            RenderPrompt(animateQuestion: type);
-        }
-
-        // Shows the question id, in every build, so it can be copied and looked up in the database.
-        void RenderDevId(string id)
-        {
-            var show = !string.IsNullOrEmpty(id);
-            if (show)
-                _devIdLabel.text = $"ID {id}";
-            _devIdChip.EnableInClassList(HiddenClass, !show);
-            _flagButton.EnableInClassList(HiddenClass, !show || !(_questionService is IQuestionFlags { CanFlag: true }));
-        }
-
-        void OnDevIdClicked(ClickEvent evt)
-        {
-            var id = _session?.Current?.Id;
-            if (string.IsNullOrEmpty(id))
-                return;
-            GUIUtility.systemCopyBuffer = id;
-            _devIdLabel.text = "COPIED";
-            _devIdChip.schedule.Execute(() => _devIdLabel.text = $"ID {_session?.Current?.Id}").StartingIn(1200);
-        }
-
-        /// <summary>
-        /// The original text normally shows without its scenario paragraph (the chapter stands for it); the
-        /// chapter chip, or the ORIGINAL chip of a decomposed question, brings the whole text back for the
-        /// current question.
-        /// </summary>
-        void OnChapterClicked(ClickEvent evt)
-        {
-            if (_session?.Current == null || _session.IsFinished)
-                return;
-            _showScenario = !_showScenario;
-            // The text it changes is on the question tab.
-            _panelTab = PanelTab.Question;
-            _split.SetFocus(PlayFocus.Question);
-            RenderPrompt();
-        }
-
-        void OnDebriefTabClicked(ClickEvent evt) => ShowPanelTab(PanelTab.Debrief);
-
-        void OnQuestionTabClicked(ClickEvent evt) => ShowPanelTab(PanelTab.Question);
-
-        /// <summary>The current question's explainer, once revealed; null without one.</summary>
-        AnswerExplainer CurrentExplainer() =>
-            _session is { IsRevealed: true } && _session.CurrentReview?.Explainer is { IsEmpty: false } explainer
-                ? explainer
-                : null;
-
-        /// <summary>The tab that shows: before the question is revealed there is no debrief.</summary>
-        PanelTab ShownTab() => _session.IsRevealed ? _panelTab : PanelTab.Question;
-
-        /// <summary>The other tab (Q goes between them); before the question is revealed there is only one.</summary>
-        PanelTab NextPanelTab() => ShownTab() == PanelTab.Debrief ? PanelTab.Question : PanelTab.Debrief;
-
-        /// <summary>Switches what the panel shows, which has tabs once the question is revealed.</summary>
-        void ShowPanelTab(PanelTab tab)
-        {
-            if (_session?.Current == null || _session.IsFinished || !_session.IsRevealed)
-                return;
-            // The question may still be typing, into rows another tab hides.
-            _typing.Complete();
-            _panelTab = tab;
-            // Every tab is something to read.
-            _split.SetFocus(PlayFocus.Question);
-            RenderPrompt();
-        }
-
-        /// <summary>"dev-tools" and "incident" as "DEV TOOLS · INCIDENT".</summary>
-        static string ChapterText(Question question)
-        {
-            var chapter = question.Scenario.Replace('-', ' ').ToUpperInvariant();
-            return string.IsNullOrEmpty(question.Stage)
-                ? chapter
-                : $"{chapter} · {question.Stage.Replace('-', ' ').ToUpperInvariant()}";
-        }
-
-        /// <summary>
-        /// Shows the current text and state. Used for a new question, an answer, a 50/50 and a scenario toggle.
-        /// A new question shows its briefing item by item and then types its ask; the other redraws leave a
-        /// running animation alone, except an answer or a different text, which show everything at once.
-        /// </summary>
-        void RenderPrompt(bool animateQuestion = false)
-        {
-            var question = _session.Current;
-            var answered = _session.IsCurrentAnswered;
-            // While exploring, the question is answered but its key stays hidden.
-            var revealed = _session.IsRevealed;
-            var review = revealed ? _session.CurrentReview.Review : null;
-
-            RenderProgress();
-            _boardBackButton.SetEnabled(!_session.IsBusy);
-
-            // A decomposed question shows its briefing, fact by fact, and then its ask; otherwise the stem (the
-            // chapter stands for the scenario paragraph). The chapter and ORIGINAL chips bring back the whole text.
-            var ask = _showScenario ? null : question.Ask?.Text;
-            var text = _showScenario ? question.Text : ask ?? question.OriginalText;
-            // Once revealed, the panel shows the debrief or the question. The briefing ends with what is going on and
-            // what to know, also for a question without an ask; the whole text shows alone.
-            var explainer = CurrentExplainer();
-            var debrief = ShownTab() == PanelTab.Debrief;
-            var briefing = debrief || _showScenario ? null : question.BriefingWithGuide;
-            _questionText.EnableInClassList(HiddenClass, debrief);
-            _panelTabs.EnableInClassList(HiddenClass, !revealed);
-            _debriefTab.EnableInClassList(ActiveTabClass, debrief);
-            _questionTab.EnableInClassList(ActiveTabClass, !debrief);
-            _explainer.Bind(explainer);
-            var showBeat = !debrief && !string.IsNullOrEmpty(question.Beat);
-            _storyBeat.EnableInClassList(HiddenClass, !showBeat);
-            if (animateQuestion && !answered)
+            _game.Run = run;
+            _saves.Track(run, _request, saved);
+            if (run.LoadError != null)
+                Debug.LogWarning($"The board has {run.Count} questions; loading more failed: {run.LoadError.Message}", this);
+            if (saved != null && run.Count < saved.questionIds.Length)
+                Debug.LogWarning($"{saved.questionIds.Length - run.Count} of the saved board's questions are no longer served.", this);
+            ShowGameKind();
+            _story.LoadCatalog(_request.Kind);
+            // Before the board shows, which saves the game with its time.
+            _timer.Start(saved?.elapsedSeconds ?? 0);
+            if (!_boardView.Show())
             {
-                // Typed one after another, like someone writing the player instructions: the beat, each fact
-                // of the briefing, then the ask.
-                _questionParts.Bind(briefing, question.CastFor, forTyping: true);
-                var steps = new List<TypingStep>();
-                if (showBeat)
-                    steps.Add(new TypingStep(_storyBeat, question.Beat));
-                steps.AddRange(_questionParts.Steps);
-                steps.Add(new TypingStep(_questionText, text));
-                _typing.Play(steps);
-            }
-            else if (!answered && _typing.IsPlaying && _typing.FinalText == text)
-            {
-                // Still typing (a 50/50 or another redraw): leave it be.
-            }
-            else
-            {
-                // An answer or another text shows everything at once.
-                _typing.Complete();
-                _questionParts.Bind(briefing, question.CastFor);
-                _storyBeat.text = question.Beat;
-                _questionText.text = text;
-            }
-            _explanationText.text = review?.Explanation ?? string.Empty;
-
-            _chapterLabel.text = ChapterText(question);
-            _chapterChip.EnableInClassList(HiddenClass, string.IsNullOrEmpty(question.Scenario));
-            // Without a chapter there is no chapter chip, so a decomposed question has its own way back to the text.
-            _originalChip.EnableInClassList(HiddenClass, question.Ask == null);
-            _originalChip.EnableInClassList("original-chip--active", _showScenario && !debrief);
-            RenderDevId(question.Id);
-            _difficultyLabel.text = QuestionLabels.Difficulty(question.Difficulty);
-            _difficultyChip.EnableInClassList(HiddenClass, string.IsNullOrEmpty(_difficultyLabel.text));
-            _pickLabel.text = PickText(question);
-            _pickChip.EnableInClassList(HiddenClass, !question.IsMultiSelect);
-            // The objective can name the answer ("sessions"), so it is part of the debrief.
-            _objectiveLabel.text = revealed && question.Objectives.Count > 0 ? QuestionLabels.Objective(question.Objectives[0]) : string.Empty;
-            _objectiveChip.EnableInClassList(HiddenClass, string.IsNullOrEmpty(_objectiveLabel.text));
-            _explanationSection.EnableInClassList(HiddenClass, !debrief);
-            _explanationSection.EnableInClassList("explanation--alone", debrief);
-            RenderAnalogy(question, revealed ? _session.CurrentReview : null);
-            RenderCampaign(debrief);
-
-            // The large icons say what the question and each answer are about; the chips show the cast. The
-            // question's strip has the scene's members; a card shows everything its answer is made of, the
-            // members only it names first.
-            EntityIcons.Show(_questionIcon, question.Icon);
-            // The question's shapes lead its chips, in their own colour.
-            _questionEntities.Bind(question.SceneCast, question.Patterns);
-
-            for (var i = 0; i < _cards.Count; i++)
-            {
-                var feedbacks = review?.Feedbacks;
-                _cards[i].Bind(question.Answers[i], feedbacks != null && i < feedbacks.Count ? feedbacks[i] : null,
-                    question.Tools[i].Label);
-                _cards[i].BindIcon(question.IconForAnswer(i));
-                _cards[i].BindEntities(question.ToolComponents(i));
-                _cards[i].BindSteps(!question.Tools[i].Steps.IsEmpty);
-                // A multi-select pick before the score, or a card tried while exploring, shows only its verdict.
-                _cards[i].BindResolution(_session.ShownOutcome(i), _session.IsExploring);
-                _cards[i].BindExplained(explainer?.Tests, explainer?.ForAnswer(i), explainer?.IsPlain ?? false);
-                _cards[i].SetState(GetCardState(i), FlipDelayMs(i));
-                _cards[i].SetRevealed(_session.ShowsRevealed(i));
-            }
-
-            for (var i = 0; i < _hearts.Count; i++)
-                _hearts[i].EnableInClassList("icon--heart-used", i >= _session.Lives);
-
-            _fiftyFiftyCount.text = _session.FiftyFiftyRemaining.ToString();
-            // A board's streak runs over all its crates, not just the open one.
-            _streakText.text = $"Streak {_run?.CorrectStreak ?? _session.CorrectStreak}/{ExamSession.StreakForCharge}";
-            _fiftyFiftyButton.SetEnabled(_session.CanEliminate);
-            _revealCount.text = _session.RevealRemaining.ToString();
-            _revealButton.SetEnabled(_session.CanReveal);
-
-            _nextButton.text = IsFreeflow ? "Next Question"
-                : ContinueOffer() != null ? "Continue [Enter]"
-                : _run != null ? "Back to Board"
-                : _session.IsLastQuestion ? "See Results" : "Next Question";
-            _nextButton.EnableInClassList(HiddenClass, !CanMoveOn);
-            _showAnswerButton.EnableInClassList(HiddenClass, !_session.IsExploring);
-            // Beside Next Question, once the question can be left: not next to Show Answer, where it would be a
-            // mis-click away. The home's End Game is always there.
-            _endGameButton.EnableInClassList(HiddenClass, !IsFreeflow || !CanMoveOn);
-
-            _mapButton.EnableInClassList(HiddenClass, !HasMap(FlowMapKind.Question));
-            // An answer or a 50/50 that lands while the map is open shows in it.
-            if (_map.IsOpen)
-                RefreshMap();
-
-            if (_answerInfo.IsOpen)
-                RefreshAnswerInfo(keepScroll: true);
-
-            // Back to the top for a new question, another tab or the other text; not for a 50/50 or a busy state.
-            var view = $"{_session.CurrentIndex}|{question.Id}|{debrief}|{_showScenario}";
-            if (animateQuestion || view != _panelView)
-            {
-                _panelView = view;
-                ScrollQuestionPanel();
-            }
-        }
-
-        /// <summary>Keeps the part that starts typing in view, once its row has a layout.</summary>
-        void OnTypingStepStarted(TypingStep step)
-        {
-            var target = (VisualElement)step.Row ?? step.Label;
-            _questionScroll.schedule.Execute(() =>
-            {
-                if (_typing.IsPlaying && target.panel != null)
-                    _questionScroll.ScrollTo(target);
-            });
-        }
-
-        /// <summary>A click on the question finishes its typing and gives it the room to be read.</summary>
-        void OnQuestionPanelClicked(ClickEvent evt)
-        {
-            if (_typing.IsPlaying)
-                _typing.Complete();
-            _split.SetFocus(PlayFocus.Question);
-        }
-
-        /// <summary>
-        /// A briefing group was opened or closed, which is reading. Closing one also finishes the typing, so it
-        /// never types into hidden rows.
-        /// </summary>
-        void OnBriefingGroupToggled(bool opened)
-        {
-            if (!opened && _typing.IsPlaying)
-                _typing.Complete();
-            _split.SetFocus(PlayFocus.Question);
-        }
-
-        /// <summary>A small card was clicked: the cards get the room, so they can be read and picked.</summary>
-        void OnCardExpandRequested(int index) => _split.SetFocus(PlayFocus.Cards);
-
-        /// <summary>"SELECT 2", and how many are picked while a multi-select question is being answered.</summary>
-        string PickText(Question question)
-        {
-            if (!question.IsMultiSelect)
-                return string.Empty;
-            var picked = _session.IsCurrentAnswered ? 0 : _session.CurrentPicks.Count;
-            return picked > 0 ? $"SELECT {question.PickCount} \u00b7 {picked} PICKED" : $"SELECT {question.PickCount}";
-        }
-
-        /// <summary>The answers that count for the current question: its scored picks, or the one answer.</summary>
-        IReadOnlyList<int> CountedAnswers()
-        {
-            if (!_session.IsCurrentAnswered)
-                return Array.Empty<int>();
-            if (_session.Current.IsMultiSelect)
-                return _session.CurrentReview.CountedPicks;
-            return _session.AnsweredIndex is int answer ? new[] { answer } : Array.Empty<int>();
-        }
-
-        /// <summary>
-        /// The briefing's analogy with the line that finishes it; the setup is repeated because the debrief hides
-        /// the briefing. Hidden without that line, and with a null review.
-        /// </summary>
-        void RenderAnalogy(Question question, AnswerReview review)
-        {
-            var payoff = review?.AnalogyPayoff;
-            var setup = question.Briefing.FirstOrDefault(part => part.Role == PartRole.Analogy)?.Text;
-            _analogySetup.text = setup ?? string.Empty;
-            _analogySetup.EnableInClassList(HiddenClass, string.IsNullOrEmpty(setup));
-            _analogyPayoff.text = payoff ?? string.Empty;
-            _analogySection.EnableInClassList(HiddenClass, string.IsNullOrEmpty(payoff));
-        }
-
-        /// <summary>
-        /// When a card turns over after an answer: the answer that counts first, then the others in order
-        /// after it. Only used when a card becomes answered; a pick of a multi-select question turns at once.
-        /// </summary>
-        long FlipDelayMs(int index)
-        {
-            // While exploring, a card turns over as it is tried.
-            if (!_session.IsRevealed)
-                return 0;
-            // The answer that counts goes first. On a multi-select question that is the scoring pick, the last
-            // counted one: the earlier picks have turned over already.
-            var counted = _session.Current.IsMultiSelect ? _session.CurrentReview?.CountedPicks : null;
-            var first = counted is { Count: > 0 } ? counted[counted.Count - 1] : _session.AnsweredIndex ?? 0;
-            var order = (index - first + _cards.Count) % _cards.Count;
-            return order * FlipStaggerMs;
-        }
-
-        AnswerCardState GetCardState(int index)
-        {
-            if (!_session.IsCurrentAnswered)
-            {
-                // A pick of a multi-select question shows whether that card is a correct one.
-                if (_session.IsPicked(index))
-                    return _session.CurrentPickReview?.IsCorrectAnswer(index) == true
-                        ? AnswerCardState.Correct
-                        : AnswerCardState.Wrong;
-                return _session.IsEliminated(index) ? AnswerCardState.Eliminated : AnswerCardState.Interactive;
-            }
-
-            var review = _session.CurrentReview;
-            if (_session.IsExploring)
-            {
-                if (_session.IsTried(index))
-                    return review.IsCorrectAnswer(index) ? AnswerCardState.Correct : AnswerCardState.Wrong;
-                return _session.IsEliminated(index) ? AnswerCardState.Eliminated : AnswerCardState.Interactive;
-            }
-            var counted = CountedAnswers().Contains(index);
-            if (review.IsCorrectAnswer(index))
-            {
-                var found = counted || !_session.Current.IsMultiSelect || _session.IsTried(index);
-                return found ? AnswerCardState.Correct : AnswerCardState.Missed;
-            }
-            return counted || _session.IsTried(index) ? AnswerCardState.Wrong : AnswerCardState.Dimmed;
-        }
-
-        /// <summary>
-        /// Scrolls the panel to its top: the question, or the debrief, which starts with the finished analogy.
-        /// Runs on the next panel update, because the new text has to be laid out first.
-        /// </summary>
-        void ScrollQuestionPanel() =>
-            _questionScroll.schedule.Execute(() => _questionScroll.scrollOffset = Vector2.zero);
-
-        void EnsureCardCount(int count)
-        {
-            while (_cards.Count > count)
-            {
-                var last = _cards[_cards.Count - 1];
-                last.Selected -= OnCardSelected;
-                last.ExpandRequested -= OnCardExpandRequested;
-                last.InfoRequested -= OpenAnswerInfo;
-                last.StepsRequested -= OpenAnswerMap;
-                last.Root.RemoveFromHierarchy();
-                _cards.RemoveAt(_cards.Count - 1);
-            }
-
-            while (_cards.Count < count)
-            {
-                var instance = _answerCardTemplate.Instantiate();
-                instance.AddToClassList("answer-card-slot");
-                _cardsRow.Add(instance);
-
-                var view = new AnswerCardView(instance, _cards.Count);
-                view.Selected += OnCardSelected;
-                view.ExpandRequested += OnCardExpandRequested;
-                view.InfoRequested += OpenAnswerInfo;
-                view.StepsRequested += OpenAnswerMap;
-                _cards.Add(view);
-            }
-        }
-
-        void OnCardSelected(int index)
-        {
-            var session = _session;
-            if (session == null || session.IsBusy || session.IsFinished)
-                return;
-            if (session.IsCurrentAnswered)
-            {
-                // Exploring: another try needs no request.
-                if (session.Try(index))
-                    ShowExploration();
+                _timer.Reset();
                 return;
             }
-            if (session.IsEliminated(index) || session.IsPicked(index))
-                return;
-
-            RunRoundRequest(session, token => session.AnswerAsync(index, token), AnswerFailedText);
-        }
-
-        void OnShowAnswerPressed()
-        {
-            if (_session != null && !_session.IsFinished && _session.GiveUp())
-                ShowExploration();
-        }
-
-        /// <summary>Redraws after a try or a give-up, which only the device knows of, and keeps it.</summary>
-        void ShowExploration()
-        {
-            ShowStatus(null);
-            ReadDebrief();
-            RenderPrompt();
-            LoadCampaignTexts();
+            RenderHeader();
+            if (saved != null)
+                ShowWhereLeft(saved.openQuestionId);
+            // A new freeflow game starts with the search it is played through.
+            else if (!_newBoard.IsOpen)
+                _search.Open();
             SaveProgress();
         }
 
-        /// <summary>
-        /// Once the answer's explanation shows, the question panel gets the room back to read it. A pick that
-        /// leaves the question open (multi-select, a wrong try while exploring) stays on the cards.
-        /// </summary>
-        void ReadDebrief()
+        /// <summary>Back to the question that was on screen, as it was; else the board, with its results if done.</summary>
+        void ShowWhereLeft(string openQuestionId)
         {
-            if (!_session.IsRevealed)
-                return;
-            // Also from the question's tab.
-            _panelTab = PanelTab.Debrief;
-            _split.SetFocus(PlayFocus.Question);
-        }
-
-        void OnFiftyFiftyClicked(ClickEvent evt) => OnFiftyFiftyPressed();
-
-        void OnFiftyFiftyPressed()
-        {
-            var session = _session;
-            if (session == null || !session.CanEliminate)
-                return;
-
-            // What the 50/50 removes is on the cards.
-            _split.SetFocus(PlayFocus.Cards);
-            RunRoundRequest(session, token => session.EliminateAsync(token), FiftyFiftyFailedText);
-        }
-
-        void OnRevealClicked(ClickEvent evt) => OnRevealPressed();
-
-        void OnRevealPressed()
-        {
-            var session = _session;
-            if (session == null || !session.CanReveal)
-                return;
-
-            // The card the Reveal points at is on the cards side.
-            _split.SetFocus(PlayFocus.Cards);
-            RunRoundRequest(session, token => session.RevealAsync(token), RevealFailedText);
-        }
-
-        /// <summary>Says once that the open crate's secret skill was earned: a Reveal charge.</summary>
-        void AnnounceSkill(ExamSession session)
-        {
-            if (_run == null || !session.IsCurrentAnswered || !_run.AnnounceSkill(session.Current.Id))
-                return;
-            ShowStatus(SkillEarnedText);
-            _statusText.AddToClassList(SkillStatusClass);
-        }
-
-        /// <summary>
-        /// Runs an answer or 50/50 request and redraws when it ends. Results for a round that has since been
-        /// replaced are dropped; a failure keeps the question as it was and shows <paramref name="failureText"/>.
-        /// </summary>
-        async void RunRoundRequest(ExamSession session, Func<CancellationToken, Task> request, string failureText)
-        {
-            // Null after OnDisable; a late input then has no round to act on.
-            if (_roundCancellation == null)
-                return;
-            var token = _roundCancellation.Token;
-            ShowStatus(null);
-            var wasRevealed = session.IsRevealed;
-
-            Task pending;
-            try
+            // The new-board modal, opened while resuming, belongs to the board: the question waits for it to close.
+            // The search modal works over either view, so the question opens underneath it.
+            if (_game.Run.TryOpen(openQuestionId, out var session))
             {
-                pending = request(token);
-                RenderPrompt(); // The session is busy now, so 50/50 shows as unavailable.
-                await pending;
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-            catch (Exception e)
-            {
-                if (token.IsCancellationRequested || session != _session)
-                    return;
-                Debug.LogException(e, this);
-                // A withdrawn question can never be answered, so a story walk mustn't wait for it.
-                if (IsWithdrawn(e))
-                    _run?.MarkWithdrawn(session.Current.Id);
-                ShowStatus(IsRateLimited(e) ? RateLimitedText : IsWithdrawn(e) ? WithdrawnText
-                    : e is NoRevealChargesException ? NoRevealLeftText : failureText);
-                RenderPrompt();
-                return;
-            }
-
-            if (session == _session)
-            {
-                if (!wasRevealed)
-                    ReadDebrief();
-                RenderPrompt();
-                AnnounceSkill(session);
-                LoadCampaignTexts();
-                // The last answer stops the board's clock.
-                SaveProgress();
-            }
-        }
-
-        static bool IsRateLimited(Exception e) => e is ApiException { IsRateLimited: true };
-
-        static bool IsWithdrawn(Exception e) => e is ApiException { Code: ApiErrorCodes.QuestionNotPlayable };
-
-        /// <summary>
-        /// Next can leave the question: once answered, and in freeflow once revealed too, since a freeflow question
-        /// left unsolved in exploration has no crate saying TRY AGAIN to come back through.
-        /// </summary>
-        bool CanMoveOn => _session != null && _session.IsCurrentAnswered && (!IsFreeflow || _session.IsRevealed);
-
-        void OnNextPressed()
-        {
-            if (_session == null || _session.IsFinished || !CanMoveOn || _session.IsBusy)
-                return;
-
-            if (IsFreeflow)
-            {
-                NextFreeflowQuestion();
-                return;
-            }
-
-            if (_run != null)
-            {
-                // A campaign goes straight on along its path; the board is one Esc away.
-                if (ContinueOffer() is { } next)
-                    GoThroughDoor(next);
+                if (_newBoard.IsOpen)
+                    _questionToReopen = openQuestionId;
                 else
-                    BackToBoard();
-                return;
+                    PlayQuestion(session, type: false);
             }
-
-            if (_session.NeedsMore)
+            else if (_game.Run.IsDone)
             {
-                LoadMoreAndAdvance(_session);
-                return;
+                if (_newBoard.IsOpen)
+                    _game.IsFinished = true;
+                else
+                    ShowBoardResults();
             }
-            Advance();
         }
 
-        void Advance()
+        void SaveProgress() => _saves.Save(_timer.Seconds,
+            _game.View == ScreenView.Question ? _game.Session?.Current.Id : _questionToReopen);
+
+        // ---------- choosing a game ----------
+
+        /// <summary>
+        /// The header's New Game, there in every view: the capability map, from which the next board is chosen. On the
+        /// map itself it chooses a board by what the map doesn't have.
+        /// </summary>
+        void OnNewGamePressed()
         {
-            if (_session.MoveNext())
-                ShowCurrentQuestion();
+            if (_game.View == ScreenView.CapabilityMap)
+                OpenNewBoard();
             else
-                ShowResults();
+                ShowCapabilityMap();
         }
 
-        /// <summary>
-        /// Loads the round's next questions, then moves on: to the first new one, or to the results when the round
-        /// has none left. A failure keeps the answered question and shows a message; Next tries again.
-        /// </summary>
-        async void LoadMoreAndAdvance(ExamSession session)
+        void OpenNewBoard()
         {
-            if (_roundCancellation == null)
+            if (_game.View == ScreenView.Question)
                 return;
-            var token = _roundCancellation.Token;
-            ShowStatus(LoadingMoreText);
+            // The modal takes the finished board's results' place; closing it brings them back.
+            _results.SetVisible(false);
+            _newBoard.Open(_request);
+        }
 
-            try
-            {
-                var pending = session.LoadMoreAsync(token);
-                RenderPrompt(); // Busy now, so 50/50 and Next stay inert.
-                await pending;
-            }
-            catch (OperationCanceledException)
-            {
+        /// <summary>The new-board modal was dismissed: back to what it covered.</summary>
+        void OnNewBoardDismissed()
+        {
+            if (_game.Run != null && _game.Run.TryOpen(_questionToReopen, out var session))
+                PlayQuestion(session, type: false);
+            else if (_game.IsFinished && _game.View == ScreenView.Board)
+                _results.SetVisible(true);
+        }
+
+        /// <summary>Remembers the choice and starts its board.</summary>
+        void StartBoard(BoardRequest request)
+        {
+            if (request == null)
                 return;
-            }
-            catch (Exception e)
-            {
-                if (token.IsCancellationRequested || session != _session)
-                    return;
-                Debug.LogException(e, this);
-                ShowStatus(LoadMoreFailedText);
-                RenderPrompt();
-                return;
-            }
-
-            if (session != _session)
-                return;
-            ShowStatus(null);
-            Advance();
+            // The board on screen is saved before the request changes.
+            SaveProgress();
+            _request = request;
+            BoardChoiceStore.Save(request);
+            _saves.ChooseNewBoard();
+            _newBoard.Hide();
+            LoadGame();
         }
 
-        // ---------- server ----------
-
-        const string ServerFirstRunText = "Set the address of the question server. This device can't reach 127.0.0.1.";
-        const string ServerHintText = "\nIf the server address is wrong, open Settings at the top, then API server, to change it.";
-        const string ServerCheckingText = "Checking…";
-        const string ServerReachableText = "Connected.";
-
-        string CurrentServerUrl => ApiEndpointStore.Resolve(ExamApiSettings.Load());
-
-        // ---------- settings ----------
-
-        void OnSettingsClicked(ClickEvent evt)
+        /// <summary>Resumes a saved game, the newest without an id, also after a chosen board failed to load.</summary>
+        void ResumeSaved(string roundId = null)
         {
-            if (_settings.IsOpen)
-            {
-                CloseSettings();
-                return;
-            }
-            CloseSearch();
-            CloseMap();
-            CloseAnswerInfo();
-            _settings.Open(_fontStep);
+            _saves.ChooseSaved(roundId);
+            LoadGame();
         }
 
-        void CloseSettings() => _settings?.Close();
-
-        void OnSettingsServerRequested()
+        void ResumeQuest(string roundId)
         {
-            CloseSettings();
-            OpenServer();
+            // The game on screen: back to it, from the map or the board.
+            if (_game.Run?.RoundId == roundId)
+                LeaveCapabilityMap();
+            else
+                ResumeSaved(roundId);
         }
 
-        // ---------- marks on a question's texts ----------
+        // ---------- what features report ----------
 
-        void OnFlagClicked(ClickEvent evt)
+        void OnBoardLaidOut()
         {
-            if (string.IsNullOrEmpty(_session?.Current?.Id))
-                return;
-            CloseMap();
-            CloseAnswerInfo();
-            _flag.Open();
+            _story.Announce();
+            SaveProgress();
         }
 
-        async void OnFlagRequested(FlagState state, string note)
+        void OnQuestionRendered()
         {
-            var id = _session?.Current?.Id;
-            if (string.IsNullOrEmpty(id) || !(_questionService is IQuestionFlags flags))
-                return;
-            CancelFlag();
-            _flagCancellation = new CancellationTokenSource();
-            var token = _flagCancellation.Token;
-            _flag.Show("Sending…", true);
-            try
-            {
-                await flags.FlagAsync(id, state, note, token);
-                if (!token.IsCancellationRequested)
-                    _flag.Show("Marked. Thank you!", false);
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            catch (Exception e)
-            {
-                if (token.IsCancellationRequested)
-                    return;
-                Debug.LogException(e, this);
-                _flag.Show(IsRateLimited(e) ? RateLimitedText
-                    : e is ApiException { StatusCode: 404 } ? "This server doesn't keep marks. Update the backend."
-                    : "Couldn't reach the server. Try again in a moment.", false);
-            }
+            RenderNumbers();
+            // Going on from question to question never passes the board, which sets the line otherwise.
+            if (_campaign.IsActive)
+                _story.RenderProgress();
         }
 
-        void CloseFlag()
+        void OnQuestionPlayed()
         {
-            CancelFlag();
-            _flag?.Close();
+            _campaign.LoadTexts();
+            SaveProgress();
         }
 
-        void CancelFlag()
+        void OnCampaignTextsLoaded()
         {
-            _flagCancellation?.Cancel();
-            _flagCancellation?.Dispose();
-            _flagCancellation = null;
+            if (_game.View == ScreenView.Question)
+                _question.Render();
+            if (_game.IsFinished)
+                _results.ShowStory(_campaign.EndingText);
+            else if (_game.View == ScreenView.Board && !_boardView.View.ShowsNotice)
+                _story.Announce();
         }
 
-        // ---------- learned questions ----------
-
-        void OnSettingsLearnedRequested()
+        void OnServerChanged()
         {
-            CloseSettings();
-            OpenLearned();
-        }
-
-        /// <summary>Opens the learned questions modal and loads the counts from the server in use.</summary>
-        async void OpenLearned()
-        {
-            CloseSearch();
-            CloseMap();
-            CloseAnswerInfo();
-            CancelLearned();
-            _learned.Open();
-            _learnedCancellation = new CancellationTokenSource();
-            var token = _learnedCancellation.Token;
-            try
-            {
-                EnsureQuestionService();
-                if (!(_questionService is ILearnedQuestions { CanLearn: true } learned))
-                {
-                    _learned.ShowFailure(_questionService is ILearnedQuestions ? NoPlayerText : LearnedUnsupportedText);
-                    return;
-                }
-                var counts = await learned.GetCountsAsync(token);
-                if (!token.IsCancellationRequested)
-                    _learned.ShowCounts(counts);
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            catch (Exception e)
-            {
-                if (token.IsCancellationRequested)
-                    return;
-                Debug.LogException(e, this);
-                _learned.ShowFailure(LearnedFailureText(e));
-            }
-        }
-
-        /// <summary>The player confirmed a reset: the server forgets, and "new only" counts load afresh.</summary>
-        async void OnLearnedResetRequested(ExamKind? kind)
-        {
-            if (!(_questionService is ILearnedQuestions learned))
-                return;
-            CancelLearned();
-            _learnedCancellation = new CancellationTokenSource();
-            var token = _learnedCancellation.Token;
-            try
-            {
-                var counts = await learned.ResetAsync(kind, token);
-                if (token.IsCancellationRequested)
-                    return;
-                // The new-board modal counts new-only boards afresh on each open, so it shows the reset by itself.
-                _learned.ShowCounts(counts, "Reset. " + LearnedResetView.Describe(counts));
-                RefreshMapMastery();
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            catch (Exception e)
-            {
-                if (token.IsCancellationRequested)
-                    return;
-                Debug.LogException(e, this);
-                _learned.ShowFailure(LearnedFailureText(e));
-            }
-        }
-
-        static string LearnedFailureText(Exception e) =>
-            IsRateLimited(e) ? RateLimitedText
-            : e is ApiException { StatusCode: 404 } ? LearnedUnsupportedText
-            : "Couldn't reach the server. Try again in a moment.";
-
-        const string NoPlayerText =
-            "This device couldn't keep a player id, so no question is marked learned.";
-
-        const string LearnedUnsupportedText =
-            "This server doesn't keep learned questions. Update the backend to use NEW ONLY boards.";
-
-        void CloseLearned()
-        {
-            CancelLearned();
-            _learned?.Close();
-        }
-
-        void CancelLearned()
-        {
-            _learnedCancellation?.Cancel();
-            _learnedCancellation?.Dispose();
-            _learnedCancellation = null;
-        }
-
-        void OnFontStepChosen(FontStep step)
-        {
-            _fontStep = step;
-            FontScaleStore.Save(step);
-            ApplyFontStep(step);
-            _settings.ShowStep(step);
-            // Boxes and labels were measured at the old size, so the map measures again when it next opens.
-            _map.Reset();
-            _answerInfo.ResetDiagram();
-            _capabilityMap.Reset();
-            if (_view == ScreenView.CapabilityMap)
-                LoadCapabilityMap();
-        }
-
-        void ApplyFontStep(FontStep step)
-        {
-            foreach (var value in (FontStep[])Enum.GetValues(typeof(FontStep)))
-            {
-                var className = FontScaleStore.ClassFor(value);
-                if (className != null)
-                    _screen.EnableInClassList(className, value == step);
-            }
-        }
-
-        void OpenServer(string message = null)
-        {
-            CloseLearned();
-            CloseSearch();
-            CloseMap();
-            CloseAnswerInfo();
-            _server.Open(CurrentServerUrl, message);
-        }
-
-        void CloseServer()
-        {
-            CancelServerTest();
-            _server.Close();
-        }
-
-        void CancelServerTest()
-        {
-            _serverCancellation?.Cancel();
-            _serverCancellation?.Dispose();
-            _serverCancellation = null;
-        }
-
-        async void OnServerTestRequested(string url)
-        {
-            CancelServerTest();
-            _serverCancellation = new CancellationTokenSource();
-            var token = _serverCancellation.Token;
-            _server.ShowMessage(ServerCheckingText);
-            _server.SetBusy(true);
-            string problem;
-            try
-            {
-                problem = await ApiEndpointStore.CheckAsync(url, ExamApiSettings.Load().TimeoutSeconds, token);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-            if (token.IsCancellationRequested)
-                return;
-            _server.SetBusy(false);
-            _server.ShowMessage(problem ?? ServerReachableText);
-        }
-
-        /// <summary>
-        /// A new address means a new service: the map loads from it, or with a board loaded, the board is started (or
-        /// resumed) on it.
-        /// </summary>
-        void OnServerSaved()
-        {
-            CloseServer();
-            _questionService = null;
             _newBoard.ResetOptions();
-            ResetCapabilityMaps();
-            if (_view == ScreenView.CapabilityMap && _run == null)
-                LoadCapabilityMap();
+            _capabilityMap.ResetMaps();
+            if (_game.View == ScreenView.CapabilityMap && _game.Run == null)
+                _capabilityMap.Refresh();
             else
-                LoadRound();
+                LoadGame();
         }
 
-        // ---------- search ----------
-
-        /// <summary>
-        /// Only in the freeflow game, where search is how questions are chosen: on a board a searched question
-        /// would be played off it. Not over the results screen either.
-        /// </summary>
-        bool CanOpenSearch => IsFreeflow && !_boardFinished && (_session == null || !_session.IsFinished);
-
-        void OnSearchClicked(ClickEvent evt)
+        void OnFontStepChanged()
         {
-            if (CanOpenSearch)
-                OpenSearch();
+            // Boxes and labels were measured at the old size.
+            _map.Reset();
+            _answerInfo.Reset();
+            _capabilityMap.ResetLayout();
         }
 
-        void OpenSearch()
+        void ShowGameKind()
         {
-            // Once the question played from the last search is answered, that search is used up. Until then (left
-            // unanswered, or still to be solved in exploration) it stays, so the player can find the question again.
-            if (_run != null && _run.IsAnswered(_playedFromSearchId) && !_run.IsUnsolved(_playedFromSearchId))
-                ClearSearch();
-            // The exam may have moved on since the last search, so refresh the rows' state chips.
-            _search.ShowResults(_searchResults, GetSearchResultState);
-            _search.Open();
+            _search.RenderButton();
+            _question.ShowGameKind();
         }
 
-        /// <summary>Empties the search modal's text and results.</summary>
-        void ClearSearch()
+        void RenderHeader()
         {
-            _playedFromSearchId = null;
-            _searchResults = Array.Empty<Question>();
-            _search.Reset(SearchHintText);
+            RenderNumbers();
+            _story.RenderProgress();
         }
 
-        void CloseSearch()
+        /// <summary>The header's numbers and the campaign's meter. The last answer stops the time.</summary>
+        void RenderNumbers()
         {
-            CancelSearch();
+            if (_game.Run is { IsComplete: true })
+                _timer.Stop();
+            _header.ShowProgress(_game.Run);
+            _campaign.RenderMeter();
+        }
+
+        // ---------- the end of a game ----------
+
+        void ShowBoardResults()
+        {
+            // A finished board takes no new questions, and a result chosen here would open under the results.
             _search.Close();
+            _game.IsFinished = true;
+            _results.ShowStory(_campaign.EndingText);
+            _results.Show("Board Complete", $"You scored {_game.Run.Score} / {_game.Run.Count}");
+            _campaign.LoadTexts();
         }
 
-        void CancelSearch()
+        // ---------- freeflow ----------
+
+        void OpenSearchFromHome()
         {
-            _searchCancellation?.Cancel();
-            _searchCancellation?.Dispose();
-            _searchCancellation = null;
+            if (_game.View == ScreenView.Board && !_newBoard.IsOpen)
+                _search.Open();
         }
 
-        void HandleSearchKeys(Keyboard keyboard)
+        /// <summary>Next on an answered freeflow question: back home and on to search for the next one.</summary>
+        void SearchNextQuestion()
         {
-            if (keyboard[Key.Escape].wasPressedThisFrame)
-                CloseSearch();
-            else if (keyboard[Key.UpArrow].wasPressedThisFrame)
-                _search.MoveSelection(-1);
-            else if (keyboard[Key.DownArrow].wasPressedThisFrame)
-                _search.MoveSelection(1);
-            else if (keyboard[Key.Enter].wasPressedThisFrame || keyboard[Key.NumpadEnter].wasPressedThisFrame)
-                _search.ChooseSelected();
-        }
-
-        void OnSearchTextChanged(string text)
-        {
-            CancelSearch();
-            if (text == null)
-            {
-                ShowSearchResults(Array.Empty<Question>());
-                _search.ShowMessage(SearchHintText);
-                return;
-            }
-            RunSearch(text);
-        }
-
-        async void RunSearch(string text)
-        {
-            if (_questionService is not IQuestionSearch search)
-            {
-                _search.ShowMessage(SearchUnavailableText);
-                return;
-            }
-
-            _searchCancellation = new CancellationTokenSource();
-            var token = _searchCancellation.Token;
-            _search.ShowMessage(SearchingText);
-
-            IReadOnlyList<Question> results;
-            try
-            {
-                results = await search.SearchAsync(text, token);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-            catch (Exception e)
-            {
-                if (token.IsCancellationRequested)
-                    return;
-                Debug.LogException(e, this);
-                _search.ShowMessage(IsRateLimited(e) ? RateLimitedText : SearchFailedText);
-                return;
-            }
-
-            if (token.IsCancellationRequested)
-                return;
-            ShowSearchResults(results);
-            _search.ShowMessage(results.Count == 0
-                ? $"No playable questions match \u201c{text}\u201d."
-                : $"{results.Count} {(results.Count == 1 ? "question" : "questions")} found. Choose one to play it now.");
-        }
-
-        void ShowSearchResults(IReadOnlyList<Question> results)
-        {
-            _searchResults = results;
-            _search.ShowResults(results, GetSearchResultState);
-        }
-
-        // ---------- map ----------
-
-        /// <summary>A question is on screen and has a map to show; not over the results.</summary>
-        bool CanOpenMap =>
-            _session is { IsFinished: false, Current: not null }
-            && HasMap(FlowMapKind.Question);
-
-        /// <summary>Whether the question, or the answer whose steps were asked for, has a map.</summary>
-        bool HasMap(FlowMapKind kind)
-        {
-            var question = _session?.Current;
-            if (question == null)
-                return false;
-            if (kind == FlowMapKind.Question)
-                return !question.Flow.IsEmpty;
-            // An answer's steps don't judge it, so they show whenever they exist.
-            return _mapAnswer >= 0 && _mapAnswer < question.Tools.Count && !question.Tools[_mapAnswer].Steps.IsEmpty;
-        }
-
-        void OnMapClicked(ClickEvent evt)
-        {
-            if (CanOpenMap)
-                OpenMap();
-        }
-
-        /// <summary>Opens on the question's map.</summary>
-        void OpenMap()
-        {
-            // The map stands in for the question, so it shows the question whole.
-            if (_typing.IsPlaying)
-                _typing.Complete();
-            _mapKind = FlowMapKind.Question;
-            _map.Open();
-            RefreshMap();
+            BackToBoard();
+            if (_game.View == ScreenView.Board)
+                _search.Open();
         }
 
         /// <summary>
-        /// The info button of an unanswered card: the map modal shows that answer's steps, which don't judge it,
-        /// so they can show before answering.
+        /// Ends the freeflow game: the clock stops, the save goes (an ended game isn't resumed) and the results show.
+        /// Not while a request runs.
         /// </summary>
-        void OpenAnswerMap(int index)
+        void EndFreeflow()
         {
-            if (_session is not { IsFinished: false, Current: not null })
+            if (!_game.IsFreeflow || _game.IsFinished || _game.IsBusy)
                 return;
-            _mapAnswer = index;
-            if (!HasMap(FlowMapKind.Answer))
+            BackToBoard();
+            if (_game.View != ScreenView.Board)
                 return;
-            // Like the question's map, it stands in for the question, so the question shows whole.
-            if (_typing.IsPlaying)
-                _typing.Complete();
-            _mapKind = FlowMapKind.Answer;
-            _map.Open();
-            RefreshMap();
-        }
-
-        void CloseMap() => _map?.Close();
-
-        void HandleMapKeys(Keyboard keyboard)
-        {
-            if (keyboard[Key.Escape].wasPressedThisFrame || keyboard[Key.M].wasPressedThisFrame)
-                CloseMap();
-        }
-
-        /// <summary>Binds the map the modal should show; the view keeps its layout while the key is the same.</summary>
-        void RefreshMap()
-        {
-            var question = _session?.Current;
-            if (question == null)
-            {
-                CloseMap();
-                return;
-            }
-            if (!HasMap(_mapKind))
-                _mapKind = FlowMapKind.Question;
-
-            FlowMapModel model;
-            string key;
-            if (_mapKind == FlowMapKind.Answer)
-            {
-                model = FlowMapModel.ForAnswer(question, _mapAnswer);
-                key = $"{question.Id}|answer|{_mapAnswer}";
-            }
-            else
-            {
-                model = FlowMapModel.ForQuestion(question, _session.IsEliminated);
-                // A 50/50 dims answers, so it is part of what the map shows.
-                var eliminated = string.Concat(Enumerable.Range(0, question.Tools.Count).Select(i => _session.IsEliminated(i) ? '1' : '0'));
-                key = $"{question.Id}|question|{eliminated}";
-            }
-            _map.SetTitle(_mapKind == FlowMapKind.Answer ? $"Answer {(char)('A' + _mapAnswer)}" : "Map");
-            _map.Bind(model, key);
-        }
-
-        // ---------- answer explanation ----------
-
-        /// <summary>The review that explains a card: the key, once revealed.</summary>
-        AnswerReview ReviewExplaining(int index) =>
-            _session is { IsCurrentAnswered: true, IsRevealed: true } ? _session.CurrentReview : null;
-
-        void OpenAnswerInfo(int index)
-        {
-            if (ReviewExplaining(index) == null)
-                return;
-            // Like the map, it stands in for the question, so the question shows whole.
-            if (_typing.IsPlaying)
-                _typing.Complete();
-            _infoIndex = index;
-            _answerInfo.Open();
-            RefreshAnswerInfo(keepScroll: false);
-        }
-
-        void CloseAnswerInfo() => _answerInfo?.Close();
-
-        /// <summary>Fills the modal for the answer it was opened on; closes it when there is nothing to explain.</summary>
-        void RefreshAnswerInfo(bool keepScroll)
-        {
-            var question = _session?.Current;
-            var review = ReviewExplaining(_infoIndex);
-            if (question == null || review == null || _infoIndex < 0 || _infoIndex >= question.Answers.Count)
-            {
-                CloseAnswerInfo();
-                return;
-            }
-
-            var resolution = review.Resolution;
-            var feedbacks = review.Review?.Feedbacks;
-            var feedback = feedbacks != null && _infoIndex < feedbacks.Count ? feedbacks[_infoIndex] : null;
-            var explainer = CurrentExplainer();
-            _answerInfo.Bind(
-                new AnswerInfo(
-                    _infoIndex,
-                    question.Answers[_infoIndex],
-                    resolution?.ForAnswer(_infoIndex),
-                    feedback,
-                    question.ToolComponents(_infoIndex),
-                    // The steps don't judge the answer: the same diagram its card offered before answering.
-                    FlowMapModel.ForAnswer(question, _infoIndex),
-                    $"{question.Id}|answer|{_infoIndex}",
-                    explainer?.Tests,
-                    explainer?.ForAnswer(_infoIndex),
-                    explainer?.IsPlain ?? false),
-                keepScroll);
-        }
-
-        void ShowResults()
-        {
-            CloseAnswerInfo();
-            CloseMap();
-            var outOfLives = _session.Lives <= 0;
-            _resultsTitle.text = "Exam Complete";
-            // Out of answered questions: a round that keeps loading batches has no fixed total.
-            _resultsScore.text = $"{(outOfLives ? "Out of lives! " : "")}You scored {_session.Score} / {_session.AnsweredCount}";
-            _resultsOverlay.RemoveFromClassList(ResultsHiddenClass);
+            _game.Modals.CloseAll();
+            _timer.Stop();
+            _game.IsFinished = true;
+            _saves.DeleteCurrent();
+            var run = _game.Run;
+            _results.ShowStory(null);
+            _results.Show("Game Over", run.AnsweredCount == 0
+                ? "No questions answered."
+                : $"You scored {run.Score} / {run.AnsweredCount} · {run.Gold} gold in {BoardClock.Format(_timer.Seconds)}");
         }
     }
 }

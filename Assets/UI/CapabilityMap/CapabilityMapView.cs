@@ -5,6 +5,7 @@ using System.Linq;
 using ExamCards.Exam;
 using UnityEngine;
 using UnityEngine.UIElements;
+using static ExamCards.UI.UiElements;
 
 namespace ExamCards.UI
 {
@@ -21,11 +22,8 @@ namespace ExamCards.UI
     /// </summary>
     sealed class CapabilityMapView : IDisposable
     {
-        const string HiddenClass = "is-hidden";
         const string MeasuringClass = "capmap__canvas--measuring";
         const string ActiveChipClass = "chip--sand";
-        const long LayoutPollMs = 16;
-        const int MaxLayoutAttempts = 30;
         static readonly FlowSize FallbackSize = new(200f, 40f);
 
         public const string EmptyText =
@@ -68,22 +66,9 @@ namespace ExamCards.UI
         const string WalkedClass = "capmap__node--walked";
         const string LockedChipClass = "capmap__layer-chip--locked";
         const string ActiveRowClass = "capmap__principle--active";
-        const string IntroClass = "capmap__intro";
-        const string IntroFadeClass = "capmap__intro-fade";
         const string PopClass = "capmap__node--pop";
 
-        // The opening: the layers fade in first, then each ring after the one inside it.
-        const long IntroLayersMs = 30;
-        const long IntroFirstRingMs = 40;
-        const long IntroRingStepMs = 70;
         const long PopMs = 110;
-        // How far inside the viewport the keyboard cursor's box is kept: clear of the layer bar at the top and the
-        // tray at the bottom, which float over it.
-        const float CursorSideMargin = 40f;
-        const float CursorTopMargin = 60f;
-        const float CursorBottomMargin = 120f;
-        // How far the cursor's ring stands out around its box.
-        const float CursorRingOutset = 9f;
 
         static readonly (MapLayers Layer, string Text)[] LayerChoices =
         {
@@ -102,18 +87,11 @@ namespace ExamCards.UI
         string _focusedPrinciple;
         bool _showCapabilities;
         bool _laidOut;
-        int _layoutAttempts;
-        IVisualElementScheduledItem _pendingLayout;
 
-        // The keyboard cursor: the box it is on (a node id), and whether its ring shows. A tap moves it quietly, so
-        // the arrows go on from the box last tapped.
-        readonly VisualElement _cursorRing = new() { pickingMode = PickingMode.Ignore };
         readonly Dictionary<string, string> _problemDomains = new();
-        string _cursor;
-        bool _cursorShown;
-
-        // Bumped by each opening, so a later one drops the earlier one's steps.
-        int _introGeneration;
+        readonly CapabilityMapCursor _cursor;
+        readonly CapabilityMapIntro _intro;
+        readonly LayoutPoll _layoutPoll;
 
         public CapabilityMapView(VisualElement root)
         {
@@ -128,6 +106,10 @@ namespace ExamCards.UI
             _fitButton = root.Q("capabilityMapFit");
 
             _panZoom = new CapabilityMapPanZoom(_canvas);
+            _cursor = new CapabilityMapCursor(_canvas, _panZoom);
+            _intro = new CapabilityMapIntro(_canvas, _edges, _layers, _cursor.Ring);
+            _layoutPoll = new LayoutPoll(_canvas, () => IsVisible,
+                () => _nodes.Values.All(HasSize) && HasSize(_viewport), Place);
             _panZoom.Tapped += OnTapped;
             _viewport.AddManipulator(_panZoom);
             _retryButton.clicked += OnRetry;
@@ -165,7 +147,6 @@ namespace ExamCards.UI
             }
             _principlesPanel = root.Q("capabilityMapPrinciples");
             _principleList = root.Q("capabilityMapPrincipleList");
-            _cursorRing.AddToClassList("capmap__cursor");
         }
 
         public event Action RetryRequested;
@@ -203,10 +184,10 @@ namespace ExamCards.UI
             IsVisible = visible;
             _root.EnableInClassList(HiddenClass, !visible);
             if (visible && _map != null && !_laidOut)
-                ScheduleLayout();
+                _layoutPoll.Start();
             // A map already laid out opens as a new one does.
             else if (opening && _laidOut)
-                PlayIntro();
+                _intro.Play(_nodes);
         }
 
         public void SetKind(ExamKind kind)
@@ -263,10 +244,10 @@ namespace ExamCards.UI
             _canvas.Add(_edges);
             _canvas.Add(_layers);
             _canvas.AddToClassList(MeasuringClass);
-            _nodes[RadialMapLayout.RootId] = AddNode(RootNode(map.Root));
+            _nodes[RadialMapLayout.RootId] = AddNode(CapabilityMapBoxes.Root(map.Root));
             foreach (var domain in map.Domains)
             {
-                var domainNode = AddNode(DomainNode(domain, out var info, out var domainFill));
+                var domainNode = AddNode(CapabilityMapBoxes.Domain(domain, out var info, out var domainFill));
                 _nodes[RadialMapLayout.DomainId(domain.Key)] = domainNode;
                 _domainKeys[domainNode] = domain.Key;
                 _infoButtons[info] = domain.Key;
@@ -275,10 +256,10 @@ namespace ExamCards.UI
                 {
                     var capability = domain.Capabilities[c];
                     _nodes[RadialMapLayout.CapabilityId(domain.Key, c)] =
-                        AddNode(showCapabilities ? CapabilityNode(capability) : BranchNode());
+                        AddNode(showCapabilities ? CapabilityMapBoxes.Capability(capability) : CapabilityMapBoxes.Branch());
                     foreach (var problem in capability.Problems)
                     {
-                        var problemNode = AddNode(ProblemNode(problem, out var problemFill));
+                        var problemNode = AddNode(CapabilityMapBoxes.Problem(problem, out var problemFill));
                         _nodes[RadialMapLayout.ProblemId(problem.Key)] = problemNode;
                         _problemKeys[problemNode] = problem.Key;
                         _problemMastery[problem.Key] = problemFill;
@@ -294,7 +275,7 @@ namespace ExamCards.UI
             ShowStory(_story);
             RenderLayers();
             if (IsVisible)
-                ScheduleLayout();
+                _layoutPoll.Start();
         }
 
         /// <summary>
@@ -398,8 +379,8 @@ namespace ExamCards.UI
             {
                 var row = new VisualElement();
                 row.AddToClassList("capmap__principle");
-                row.Add(TextLabel(principle.Title, "capmap__principle-title"));
-                row.Add(TextLabel(principle.ProblemKeys.Count.ToString(CultureInfo.InvariantCulture),
+                row.Add(Text(principle.Title, "capmap__principle-title"));
+                row.Add(Text(principle.ProblemKeys.Count.ToString(CultureInfo.InvariantCulture),
                     "capmap__principle-count"));
                 var title = principle.Title;
                 row.RegisterCallback<ClickEvent>(_ => FocusPrinciple(_focusedPrinciple == title ? null : title));
@@ -435,8 +416,7 @@ namespace ExamCards.UI
                 return;
             // Above its neighbours while it grows; the cursor's ring stays on top.
             node.BringToFront();
-            if (_cursorRing.parent == _canvas)
-                _cursorRing.BringToFront();
+            _cursor.KeepOnTop();
             node.AddToClassList(PopClass);
             node.schedule.Execute(() => node.RemoveFromClassList(PopClass)).StartingIn(PopMs);
         }
@@ -453,8 +433,7 @@ namespace ExamCards.UI
 
         void Clear()
         {
-            _pendingLayout?.Pause();
-            _pendingLayout = null;
+            _layoutPoll.Stop();
             _canvas.Clear();
             _nodes.Clear();
             _domainKeys.Clear();
@@ -463,10 +442,8 @@ namespace ExamCards.UI
             _problemMastery.Clear();
             _domainMastery.Clear();
             _problemDomains.Clear();
-            _cursor = null;
-            _cursorShown = false;
-            _cursorRing.RemoveFromHierarchy();
-            _introGeneration++;
+            _cursor.SetLayout(null);
+            _intro.Cancel();
             _edges.SetEdges(null);
             _layers.SetLinks(null);
             _layout = null;
@@ -488,120 +465,16 @@ namespace ExamCards.UI
             return node;
         }
 
-        static VisualElement RootNode(string root)
-        {
-            var node = new VisualElement();
-            node.AddToClassList("capmap__node--root");
-            node.Add(TextLabel(root, "capmap__root-title"));
-            return node;
-        }
-
-        static VisualElement DomainNode(CapabilityDomain domain, out VisualElement info, out VisualElement masteryFill)
-        {
-            var node = new VisualElement();
-            node.AddToClassList("capmap__node--domain");
-            node.Add(TextLabel(domain.Title, "capmap__domain-title"));
-            var questions = domain.QuestionCount > 0
-                ? " · " + domain.QuestionCount.ToString(CultureInfo.InvariantCulture) + " questions"
-                : string.Empty;
-            node.Add(TextLabel(Plural(domain.ProblemCount, "problem") + questions, "capmap__domain-counts"));
-            // In the box's padding, so it changes nothing measured; a tap on it opens the panel, not the pick.
-            info = new VisualElement();
-            info.AddToClassList("capmap__info");
-            var mark = TextLabel("i", "capmap__info-text");
-            mark.pickingMode = PickingMode.Ignore;
-            info.Add(mark);
-            node.Add(info);
-            node.Add(MasteryBar(out masteryFill));
-            return node;
-        }
-
-        /// <summary>A box's mastery bar: absolute along its bottom edge, hidden until mastery is known.</summary>
-        static VisualElement MasteryBar(out VisualElement fill)
-        {
-            var bar = new VisualElement { pickingMode = PickingMode.Ignore };
-            bar.AddToClassList("capmap__mastery");
-            bar.AddToClassList(HiddenClass);
-            fill = new VisualElement { pickingMode = PickingMode.Ignore };
-            fill.AddToClassList("capmap__mastery-fill");
-            bar.Add(fill);
-            return bar;
-        }
-
-        static VisualElement CapabilityNode(MapCapability capability)
-        {
-            var node = TextLabel(capability.Title, "capmap__node--capability");
-            return node;
-        }
-
-        /// <summary>A capability whose title can't be shown: a point where its problems branch off.</summary>
-        static VisualElement BranchNode()
-        {
-            var node = new VisualElement();
-            node.AddToClassList("capmap__node--branch");
-            return node;
-        }
-
-        static VisualElement ProblemNode(MapProblem problem, out VisualElement masteryFill)
-        {
-            var node = new VisualElement();
-            node.AddToClassList("capmap__node--problem");
-            node.AddToClassList(BoardPalette.ClassOf(problem.Colour, problem.Order));
-            node.Add(TextLabel(problem.Title, "capmap__problem-title"));
-            node.Add(TextLabel(problem.Count.ToString(CultureInfo.InvariantCulture), "capmap__problem-count"));
-            node.Add(MasteryBar(out masteryFill));
-            // A story walk's marks (ShowStory): absolute, shown only by the box's class.
-            var ring = new VisualElement { pickingMode = PickingMode.Ignore };
-            ring.AddToClassList("capmap__station-ring");
-            node.Add(ring);
-            var tag = TextLabel("NEXT", "capmap__station-tag");
-            tag.pickingMode = PickingMode.Ignore;
-            node.Add(tag);
-            var tick = TextLabel("\u2713", "capmap__walked-tick");
-            tick.pickingMode = PickingMode.Ignore;
-            node.Add(tick);
-            node.tooltip = Plural(problem.Count, "question");
-            return node;
-        }
-
-        static Label TextLabel(string text, string className)
-        {
-            var label = new Label(text) { enableRichText = false };
-            label.AddToClassList(className);
-            return label;
-        }
-
-        static string Plural(int count, string noun) =>
-            count.ToString(CultureInfo.InvariantCulture) + " " + noun + (count == 1 ? string.Empty : "s");
-
         // ---------- layout ----------
 
-        void ScheduleLayout()
+        /// <summary>Places the boxes, which have their sizes now, and fits the map into the view.</summary>
+        void Place()
         {
-            _pendingLayout?.Pause();
-            _layoutAttempts = 0;
-            _pendingLayout = _canvas.schedule.Execute(TryLayout).Every(LayoutPollMs);
-        }
-
-        /// <summary>Places the boxes once every one of them has a size, then fits the map into the view.</summary>
-        void TryLayout()
-        {
-            if (_map == null || _laidOut)
-            {
-                _pendingLayout?.Pause();
-                return;
-            }
-            if (!IsVisible)
-                return;
-            var measured = _nodes.Values.All(HasSize) && HasSize(_viewport);
-            if (!measured && ++_layoutAttempts < MaxLayoutAttempts)
-                return;
-
             // Shaped to the view, so a fit fills it.
             var view = _viewport.layout.size;
             var aspect = HasSize(_viewport) ? view.x / view.y : 1.6f;
             var layout = RadialMapLayout.Compute(_map,
-                id => _nodes.TryGetValue(id, out var node) ? SizeOf(node) : new FlowSize(1f, 1f), _showCapabilities,
+                id => _nodes.TryGetValue(id, out var node) ? SizeOf(node, FallbackSize) : new FlowSize(1f, 1f), _showCapabilities,
                 aspect);
 
             // The positions come from the data, like the flow map's: the inline styles here.
@@ -615,156 +488,52 @@ namespace ExamCards.UI
             _canvas.style.height = layout.Height;
             _edges.SetEdges(layout.Edges);
             _layout = layout;
+            _cursor.SetLayout(layout);
             RenderLayers();
             _panZoom.SetContentSize(new Vector2(layout.Width, layout.Height));
             _panZoom.Fit();
 
             _laidOut = true;
-            _pendingLayout?.Pause();
-            PlayIntro();
+            _intro.Play(_nodes);
             _canvas.RemoveFromClassList(MeasuringClass);
         }
-
-        // ---------- animation ----------
-
-        /// <summary>
-        /// The map opening: every box and layer drops out of sight at once (the intro classes have no transition), then
-        /// the branches fade in and the boxes grow in ring by ring, from the centre outwards, as each class comes off and
-        /// the boxes' own transition runs (<c>PickOne.uss</c>). Only opacity and scale change, so nothing moves.
-        /// </summary>
-        void PlayIntro()
-        {
-            var generation = ++_introGeneration;
-            _edges.AddToClassList(IntroFadeClass);
-            _layers.AddToClassList(IntroFadeClass);
-            _cursorRing.AddToClassList(IntroFadeClass);
-            var rings = new List<VisualElement>[4];
-            for (var r = 0; r < rings.Length; r++)
-                rings[r] = new List<VisualElement>();
-            foreach (var (id, node) in _nodes)
-            {
-                node.AddToClassList(IntroClass);
-                rings[RingOf(id)].Add(node);
-            }
-            _canvas.schedule.Execute(() =>
-            {
-                if (generation != _introGeneration)
-                    return;
-                _edges.RemoveFromClassList(IntroFadeClass);
-                _layers.RemoveFromClassList(IntroFadeClass);
-                _cursorRing.RemoveFromClassList(IntroFadeClass);
-            }).StartingIn(IntroLayersMs);
-            for (var r = 0; r < rings.Length; r++)
-            {
-                var ring = rings[r];
-                _canvas.schedule.Execute(() =>
-                {
-                    if (generation != _introGeneration)
-                        return;
-                    foreach (var node in ring)
-                        node.RemoveFromClassList(IntroClass);
-                }).StartingIn(IntroFirstRingMs + r * IntroRingStepMs);
-            }
-        }
-
-        /// <summary>0 for the root, then domains, capabilities and problems.</summary>
-        static int RingOf(string id) =>
-            id == RadialMapLayout.RootId ? 0
-            : id.StartsWith("d:", StringComparison.Ordinal) ? 1
-            : id.StartsWith("c:", StringComparison.Ordinal) ? 2
-            : 3;
 
         // ---------- keyboard cursor ----------
 
         /// <summary>Whether the keyboard cursor's ring is on a box.</summary>
-        public bool HasCursor => _cursorShown && _cursor != null;
+        public bool HasCursor => _cursor.Id != null;
 
-        /// <summary>
-        /// An arrow key: the first shows the cursor (on the box last tapped, or the one nearest the view's centre); the
-        /// next move it to the nearest box that way (<see cref="MapNavigation"/>). The view pans to keep it in sight.
-        /// </summary>
-        public void MoveCursor(MapDirection direction)
-        {
-            if (!_laidOut || _layout == null)
-                return;
-            string next;
-            if (_cursor == null || !_layout.Nodes.ContainsKey(_cursor))
-                next = MapNavigation.Nearest(_layout.Nodes, _panZoom.CentreOnCanvas);
-            else if (!_cursorShown)
-                next = _cursor;
-            else
-                next = MapNavigation.Next(_layout.Nodes, _cursor, direction) ?? _cursor;
-            if (next == null)
-                return;
-            _cursor = next;
-            _cursorShown = true;
-            ShowCursor();
-            _panZoom.Reveal(_layout.Nodes[next], CursorSideMargin, CursorTopMargin, CursorBottomMargin);
-        }
+        /// <summary>An arrow key (<see cref="CapabilityMapCursor.Move"/>).</summary>
+        public void MoveCursor(MapDirection direction) => _cursor.Move(direction);
 
         /// <summary>Hides the cursor's ring; false when it wasn't showing.</summary>
-        public bool HideCursor()
-        {
-            if (!HasCursor)
-                return false;
-            _cursorShown = false;
-            ShowCursor();
-            return true;
-        }
+        public bool HideCursor() => _cursor.Hide();
 
         /// <summary>Space on the cursor: picks or drops its box, as a tap does. False without a cursor.</summary>
         public bool ToggleCursor()
         {
-            if (!HasCursor)
+            if (_cursor.Id is not { } id)
                 return false;
-            if (_cursor.StartsWith("p:", StringComparison.Ordinal))
-                ProblemTapped?.Invoke(_cursor.Substring(2));
+            if (IsProblem(id))
+                ProblemTapped?.Invoke(id.Substring(2));
             else
-                DomainTapped?.Invoke(_cursor.Substring(2));
+                DomainTapped?.Invoke(id.Substring(2));
             return true;
         }
 
         /// <summary>I on the cursor: its domain's panel (a problem's opens the domain it is under).</summary>
         public bool OpenCursorInfo()
         {
-            if (!HasCursor)
+            if (_cursor.Id is not { } id)
                 return false;
-            var key = _cursor.Substring(2);
-            if (_cursor.StartsWith("p:", StringComparison.Ordinal) && !_problemDomains.TryGetValue(key, out key))
+            var key = id.Substring(2);
+            if (IsProblem(id) && !_problemDomains.TryGetValue(key, out key))
                 return false;
             DomainInfoRequested?.Invoke(key);
             return true;
         }
 
-        /// <summary>
-        /// The ring is one element, the canvas's last child, placed around the cursor's box from the layout (a
-        /// data-driven position, like the box's). Not inside the box: it would fade with an unpicked one, and the
-        /// boxes after it would cover its halo.
-        /// </summary>
-        void ShowCursor()
-        {
-            if (!_cursorShown || _cursor == null || _layout == null || !_layout.Nodes.TryGetValue(_cursor, out var rect))
-            {
-                _cursorRing.RemoveFromHierarchy();
-                return;
-            }
-            _cursorRing.style.left = rect.X - CursorRingOutset;
-            _cursorRing.style.top = rect.Y - CursorRingOutset;
-            _cursorRing.style.width = rect.Width + 2f * CursorRingOutset;
-            _cursorRing.style.height = rect.Height + 2f * CursorRingOutset;
-            if (_cursorRing.parent != _canvas)
-                _canvas.Add(_cursorRing);
-            _cursorRing.BringToFront();
-        }
-
-        static bool HasSize(VisualElement element)
-        {
-            var size = element.layout.size;
-            return !float.IsNaN(size.x) && !float.IsNaN(size.y) && size.x > 0f && size.y > 0f;
-        }
-
-        static FlowSize SizeOf(VisualElement element) =>
-            HasSize(element) ? new FlowSize(element.layout.width, element.layout.height) : FallbackSize;
+        static bool IsProblem(string nodeId) => nodeId.StartsWith("p:", StringComparison.Ordinal);
 
         // ---------- input ----------
 
@@ -782,25 +551,17 @@ namespace ExamCards.UI
                 }
                 if (_problemKeys.TryGetValue(element, out var problem))
                 {
-                    MoveCursorQuietly(RadialMapLayout.ProblemId(problem));
+                    _cursor.MoveQuietly(RadialMapLayout.ProblemId(problem));
                     ProblemTapped?.Invoke(problem);
                     return;
                 }
                 if (_domainKeys.TryGetValue(element, out var domain))
                 {
-                    MoveCursorQuietly(RadialMapLayout.DomainId(domain));
+                    _cursor.MoveQuietly(RadialMapLayout.DomainId(domain));
                     DomainTapped?.Invoke(domain);
                     return;
                 }
             }
-        }
-
-        /// <summary>A tap: the arrows go on from the box tapped, but a pointer shows no ring.</summary>
-        void MoveCursorQuietly(string id)
-        {
-            _cursor = id;
-            _cursorShown = false;
-            ShowCursor();
         }
 
         void OnRetry() => RetryRequested?.Invoke();
@@ -810,7 +571,7 @@ namespace ExamCards.UI
 
         public void Dispose()
         {
-            _pendingLayout?.Pause();
+            _layoutPoll.Stop();
             _panZoom.Tapped -= OnTapped;
             _viewport.RemoveManipulator(_panZoom);
             _retryButton.clicked -= OnRetry;

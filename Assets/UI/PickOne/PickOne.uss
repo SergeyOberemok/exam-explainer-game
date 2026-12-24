@@ -95,6 +95,11 @@
     display: none;
 }
 
+/* Every modal's frame (ModalView); no frame class sets display. */
+.modal--hidden {
+    display: none;
+}
+
 /* Hard offset shadow: wrapper holds an absolute .brutal__shadow sibling translated under the box. */
 .brutal {
     position: relative;
@@ -2977,10 +2982,6 @@
     bottom: 0;
 }
 
-.settings--hidden {
-    display: none;
-}
-
 .settings__wrap {
     position: absolute;
     top: 62px;
@@ -3119,10 +3120,6 @@
     align-items: center;
     padding: 88px 0 48px 0;
     background-color: rgba(42, 23, 15, 0.6);
-}
-
-.search--hidden {
-    display: none;
 }
 
 .search__wrap {
@@ -3318,10 +3315,6 @@
     align-items: center;
     padding: 48px 0 40px 0;
     background-color: rgba(42, 23, 15, 0.6);
-}
-
-.map--hidden {
-    display: none;
 }
 
 /* Wide enough for four answers side by side under the question. */

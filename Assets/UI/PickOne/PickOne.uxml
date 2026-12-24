@@ -287,7 +287,7 @@
                 </ui:VisualElement>
             </ui:VisualElement>
 
-            <ui:VisualElement name="mapOverlay" class="map map--hidden">
+            <ui:VisualElement name="mapOverlay" class="map modal--hidden">
                 <ui:VisualElement class="map__wrap brutal brutal--s4">
                     <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
                     <ui:VisualElement class="box map__panel">
@@ -308,7 +308,7 @@
                 </ui:VisualElement>
             </ui:VisualElement>
 
-            <ui:VisualElement name="answerInfoOverlay" class="map criteria answer-info map--hidden">
+            <ui:VisualElement name="answerInfoOverlay" class="map criteria answer-info modal--hidden">
                 <ui:VisualElement class="map__wrap brutal brutal--s4">
                     <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
                     <ui:VisualElement class="box map__panel">
@@ -338,7 +338,7 @@
                 </ui:VisualElement>
             </ui:VisualElement>
 
-            <ui:VisualElement name="legendOverlay" class="map criteria legend map--hidden">
+            <ui:VisualElement name="legendOverlay" class="map criteria legend modal--hidden">
                 <ui:VisualElement class="map__wrap brutal brutal--s4">
                     <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
                     <ui:VisualElement class="box map__panel">
@@ -358,7 +358,7 @@
                 </ui:VisualElement>
             </ui:VisualElement>
 
-            <ui:VisualElement name="campaignOverlay" class="map criteria legend map--hidden">
+            <ui:VisualElement name="campaignOverlay" class="map criteria legend modal--hidden">
                 <ui:VisualElement class="map__wrap brutal brutal--s4">
                     <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
                     <ui:VisualElement class="box map__panel">
@@ -378,7 +378,7 @@
                 </ui:VisualElement>
             </ui:VisualElement>
 
-            <ui:VisualElement name="domainOverlay" class="map criteria legend map--hidden">
+            <ui:VisualElement name="domainOverlay" class="map criteria legend modal--hidden">
                 <ui:VisualElement class="map__wrap brutal brutal--s4">
                     <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
                     <ui:VisualElement class="box map__panel">
@@ -398,7 +398,7 @@
                 </ui:VisualElement>
             </ui:VisualElement>
 
-            <ui:VisualElement name="searchOverlay" class="search search--hidden">
+            <ui:VisualElement name="searchOverlay" class="search modal--hidden">
                 <ui:VisualElement class="search__wrap brutal brutal--s4">
                     <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
                     <ui:VisualElement class="box search__panel">
@@ -417,7 +417,7 @@
                 </ui:VisualElement>
             </ui:VisualElement>
 
-            <ui:VisualElement name="newBoardOverlay" class="search search--hidden">
+            <ui:VisualElement name="newBoardOverlay" class="search modal--hidden">
                 <ui:VisualElement class="search__wrap brutal brutal--s4">
                     <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
                     <ui:VisualElement class="box search__panel new-board__panel">
@@ -449,7 +449,7 @@
                 </ui:VisualElement>
             </ui:VisualElement>
 
-            <ui:VisualElement name="settingsMenu" class="settings settings--hidden">
+            <ui:VisualElement name="settingsMenu" class="settings modal--hidden">
                 <ui:VisualElement class="settings__wrap brutal brutal--s4">
                     <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
                     <ui:VisualElement class="box settings__panel">
@@ -475,7 +475,7 @@
                 </ui:VisualElement>
             </ui:VisualElement>
 
-            <ui:VisualElement name="serverOverlay" class="search search--hidden">
+            <ui:VisualElement name="serverOverlay" class="search modal--hidden">
                 <ui:VisualElement class="search__wrap brutal brutal--s4">
                     <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
                     <ui:VisualElement class="box search__panel">
@@ -497,7 +497,7 @@
                 </ui:VisualElement>
             </ui:VisualElement>
 
-            <ui:VisualElement name="learnedOverlay" class="search search--hidden">
+            <ui:VisualElement name="learnedOverlay" class="search modal--hidden">
                 <ui:VisualElement class="search__wrap brutal brutal--s4">
                     <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
                     <ui:VisualElement class="box search__panel">
@@ -519,7 +519,7 @@
                 </ui:VisualElement>
             </ui:VisualElement>
 
-            <ui:VisualElement name="flagOverlay" class="search search--hidden">
+            <ui:VisualElement name="flagOverlay" class="search modal--hidden">
                 <ui:VisualElement class="search__wrap brutal brutal--s4">
                     <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
                     <ui:VisualElement class="box search__panel">
@@ -540,7 +540,7 @@
                 </ui:VisualElement>
             </ui:VisualElement>
 
-            <ui:VisualElement name="questsOverlay" class="search search--hidden">
+            <ui:VisualElement name="questsOverlay" class="search modal--hidden">
                 <ui:VisualElement class="search__wrap brutal brutal--s4">
                     <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
                     <ui:VisualElement class="box search__panel">

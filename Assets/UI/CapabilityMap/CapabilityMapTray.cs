@@ -1,8 +1,7 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
 using ExamCards.Exam;
 using UnityEngine.UIElements;
+using static ExamCards.UI.UiElements;
 
 namespace ExamCards.UI
 {
@@ -15,11 +14,9 @@ namespace ExamCards.UI
     /// </summary>
     sealed class CapabilityMapTray : IDisposable
     {
-        const string HiddenClass = "is-hidden";
-        const string ActiveChipClass = "chip--sand";
+        const string ChipClass = "capmap__tray-chip";
         const string EnterClass = "capmap__tray--enter";
         const long EnterDelayMs = 30;
-        static readonly BoardMode[] Modes = { BoardMode.Classic, BoardMode.Explore };
 
         readonly VisualElement _root;
         readonly Label _title;
@@ -28,9 +25,10 @@ namespace ExamCards.UI
         readonly VisualElement _newOnlyRow;
         readonly Button _clearButton;
         readonly Button _startButton;
-        readonly List<VisualElement> _modeChips = new();
-        readonly List<VisualElement> _newOnlyChips = new();
-        readonly List<VisualElement> _pathChips = new();
+        readonly ChipGroup<BoardMode> _modes;
+        readonly ChipGroup<bool> _paths;
+        readonly ChipGroup<bool> _questions;
+        readonly Subscriptions _subscriptions = new();
 
         bool _canLearn;
 
@@ -43,34 +41,12 @@ namespace ExamCards.UI
             _newOnlyRow = root.Q("capabilityMapNewOnly");
             _clearButton = root.Q<Button>("capabilityMapClearButton");
             _startButton = root.Q<Button>("capabilityMapStartButton");
-            _clearButton.clicked += OnClear;
-            _startButton.clicked += OnStart;
+            _subscriptions.Click(_clearButton, () => ClearRequested?.Invoke());
+            _subscriptions.Click(_startButton, () => StartRequested?.Invoke());
 
-            var modes = root.Q("capabilityMapModes");
-            foreach (var mode in Modes)
-            {
-                var chip = Chip(BoardRequest.ModeLabel(mode).ToUpperInvariant());
-                chip.RegisterCallback<ClickEvent>(_ => SetMode(mode));
-                modes.Add(chip);
-                _modeChips.Add(chip);
-            }
-            var paths = root.Q("capabilityMapPaths");
-            for (var i = 0; i < 2; i++)
-            {
-                var story = i == 1;
-                var chip = Chip((story ? BoardRequest.StoryLabel : BoardRequest.FreeLabel).ToUpperInvariant());
-                chip.RegisterCallback<ClickEvent>(_ => SetStory(story));
-                paths.Add(chip);
-                _pathChips.Add(chip);
-            }
-            for (var i = 0; i < 2; i++)
-            {
-                var newOnly = i == 1;
-                var chip = Chip(newOnly ? BoardRequest.NewOnlyLabel.ToUpperInvariant() : "ALL");
-                chip.RegisterCallback<ClickEvent>(_ => SetNewOnly(newOnly));
-                _newOnlyRow.Add(chip);
-                _newOnlyChips.Add(chip);
-            }
+            _modes = BoardChoiceChips.Modes(root.Q("capabilityMapModes"), ChipClass, SetMode);
+            _paths = BoardChoiceChips.Paths(root.Q("capabilityMapPaths"), ChipClass, SetStory);
+            _questions = BoardChoiceChips.Questions(_newOnlyRow, ChipClass, SetNewOnly);
         }
 
         /// <summary>Start was clicked.</summary>
@@ -143,13 +119,12 @@ namespace ExamCards.UI
         void SetStory(bool story, bool notify)
         {
             Story = story;
-            for (var i = 0; i < _pathChips.Count; i++)
-                _pathChips[i].EnableInClassList(ActiveChipClass, (i == 1) == story);
+            _paths.Select(story);
             if (notify)
                 Changed?.Invoke();
         }
 
-        public void ToggleMode() => SetMode(Mode == BoardMode.Classic ? BoardMode.Explore : BoardMode.Classic);
+        public void ToggleMode() => SetMode(BoardChoiceChips.Other(Mode));
 
         public void ToggleNewOnly()
         {
@@ -162,8 +137,7 @@ namespace ExamCards.UI
         void SetMode(BoardMode mode, bool notify)
         {
             Mode = mode;
-            for (var i = 0; i < _modeChips.Count; i++)
-                _modeChips[i].EnableInClassList(ActiveChipClass, Modes[i] == mode);
+            _modes.Select(mode);
             if (notify)
                 Changed?.Invoke();
         }
@@ -175,31 +149,8 @@ namespace ExamCards.UI
             Changed?.Invoke();
         }
 
-        void ShowNewOnly()
-        {
-            for (var i = 0; i < _newOnlyChips.Count; i++)
-                _newOnlyChips[i].EnableInClassList(ActiveChipClass, (i == 1) == NewOnly);
-        }
+        void ShowNewOnly() => _questions.Select(NewOnly);
 
-        static VisualElement Chip(string text)
-        {
-            var chip = new VisualElement();
-            chip.AddToClassList("chip");
-            chip.AddToClassList("chip--raised");
-            chip.AddToClassList("capmap__tray-chip");
-            var label = new Label(text) { pickingMode = PickingMode.Ignore };
-            label.AddToClassList("chip__text");
-            chip.Add(label);
-            return chip;
-        }
-
-        void OnClear() => ClearRequested?.Invoke();
-        void OnStart() => StartRequested?.Invoke();
-
-        public void Dispose()
-        {
-            _clearButton.clicked -= OnClear;
-            _startButton.clicked -= OnStart;
-        }
+        public void Dispose() => _subscriptions.Dispose();
     }
 }

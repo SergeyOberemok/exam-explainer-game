@@ -84,14 +84,7 @@ namespace ExamCards.Exam.Api
             try
             {
                 progress.savedAtUtc = DateTime.UtcNow.ToString("o");
-                Directory.CreateDirectory(_folder);
-                var target = FileOf(progress.roundId);
-                var temporary = target + ".tmp";
-                File.WriteAllText(temporary, ToJson(progress));
-                if (File.Exists(target))
-                    Replace(temporary, target);
-                else
-                    File.Move(temporary, target);
+                Write(progress);
                 Trim();
             }
             catch (Exception e)
@@ -133,8 +126,7 @@ namespace ExamCards.Exam.Api
                     if (held != null && string.CompareOrdinal(held.savedAtUtc ?? string.Empty,
                             progress.savedAtUtc ?? string.Empty) >= 0)
                         continue;
-                    Directory.CreateDirectory(_folder);
-                    File.WriteAllText(FileOf(progress.roundId), ToJson(progress));
+                    Write(progress);
                     written++;
                 }
                 if (written > 0)
@@ -196,8 +188,7 @@ namespace ExamCards.Exam.Api
                 {
                     if (string.IsNullOrEmpty(older.savedAtUtc))
                         older.savedAtUtc = File.GetLastWriteTimeUtc(_path).ToString("o");
-                    Directory.CreateDirectory(_folder);
-                    File.WriteAllText(FileOf(older.roundId), JsonUtility.ToJson(older));
+                    Write(older);
                 }
                 File.Delete(_path);
             }
@@ -207,12 +198,31 @@ namespace ExamCards.Exam.Api
             }
         }
 
+        /// <summary>Writes beside the file, then swaps it in.</summary>
+        void Write(BoardProgress progress)
+        {
+            Directory.CreateDirectory(_folder);
+            var target = FileOf(progress.roundId);
+            var temporary = target + ".tmp";
+            File.WriteAllText(temporary, ToJson(progress));
+            if (File.Exists(target))
+                Replace(temporary, target);
+            else
+                File.Move(temporary, target);
+        }
+
+        /// <summary>
+        /// Drops the saves played longest ago. By their own time, not the file's: an old save taken in from the server
+        /// is a new file.
+        /// </summary>
         void Trim()
         {
             var files = Directory.GetFiles(_folder, "*.json");
             if (files.Length <= MaxSaves)
                 return;
-            foreach (var file in files.OrderByDescending(File.GetLastWriteTimeUtc).Skip(MaxSaves))
+            foreach (var file in files
+                         .OrderByDescending(file => Read(file)?.savedAtUtc ?? string.Empty, StringComparer.Ordinal)
+                         .Skip(MaxSaves))
                 File.Delete(file);
         }
 
