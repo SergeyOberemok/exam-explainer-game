@@ -106,6 +106,28 @@ namespace ExamCards.Exam.Api
         public string kind = string.Empty;
     }
 
+    /// <summary>Body of <c>PUT /v2/game/questions/{question_id}/flag</c>: a player's mark on its texts.</summary>
+    [Serializable]
+    public sealed class GameFlagRequestDto
+    {
+        public string player_id = string.Empty;
+
+        /// <summary><c>needs_review</c> or <c>needs_update</c>.</summary>
+        public string state = string.Empty;
+        public string note = string.Empty;
+    }
+
+    /// <summary>Response of <c>PUT /v2/game/questions/{question_id}/flag</c>.</summary>
+    [Serializable]
+    public sealed class GameFlagDto
+    {
+        public string question_id;
+        public string state;
+        public string[] fields;
+        public string note;
+        public string flagged_at;
+    }
+
     /// <summary>Body of <c>PUT /v2/game/rounds/{round_id}/device</c>: the device's board save, as JSON.</summary>
     [Serializable]
     public sealed class GameRoundSaveRequestDto
@@ -770,9 +792,12 @@ namespace ExamCards.Exam.Api
         public GameTermDto[] terms;
         public string[] ignore;
         public string rule;
+
+        /// <summary>Every answer's <c>then</c> explains it in plain words; false from an older backend.</summary>
+        public bool plain;
     }
 
-    /// <summary>One answer's result per test, and what trying it leads to (empty for a correct answer).</summary>
+    /// <summary>One answer's result per test, and what is said of it (see <see cref="GameExplainerDto.plain"/>).</summary>
     [Serializable]
     public sealed class GameExplainedAnswerDto
     {

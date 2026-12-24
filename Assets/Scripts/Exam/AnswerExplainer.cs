@@ -21,7 +21,10 @@ namespace ExamCards.Exam
         /// <summary>One result per <see cref="AnswerExplainer.Tests"/>, in the same order.</summary>
         public IReadOnlyList<TestResult> Results { get; set; } = Array.Empty<TestResult>();
 
-        /// <summary>What is seen after this wrong answer is tried; empty for a correct one.</summary>
+        /// <summary>
+        /// In a plain explainer (<see cref="AnswerExplainer.IsPlain"/>) what this answer does and why that does or
+        /// does not solve the problem; else what is seen after a wrong answer is tried, empty for a correct one.
+        /// </summary>
         public string Then { get; set; } = string.Empty;
     }
 
@@ -94,6 +97,9 @@ namespace ExamCards.Exam
 
         /// <summary>What to take to similar questions.</summary>
         public string Rule { get; set; } = string.Empty;
+
+        /// <summary>Every answer's <see cref="ExplainedAnswer.Then"/> explains it, so its results need not show.</summary>
+        public bool IsPlain { get; set; }
 
         public bool IsEmpty => Tests.Count == 0 || Options.Count == 0;
 

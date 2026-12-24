@@ -15,7 +15,7 @@ namespace ExamCards.Exam.Api
     /// With a player id (<see cref="PlayerIdStore"/>) the backend marks the questions the player learns, and "new
     /// only" boards and counts leave them out (<see cref="ILearnedQuestions"/>); without one nothing is learned.
     /// </summary>
-    public sealed class ApiQuestionService : IQuestionService, IQuestionSearch, IRoundResumer, ILearnedQuestions, IStorySource,
+    public sealed class ApiQuestionService : IQuestionService, IQuestionSearch, IRoundResumer, ILearnedQuestions, IQuestionFlags, IStorySource,
         ICapabilityMapSource, IRoundSaveSync
     {
         /// <summary>The API version the game speaks; a breaking backend change moves to a new prefix.</summary>
@@ -356,6 +356,34 @@ namespace ExamCards.Exam.Api
                 .Where(item => item != null && !string.IsNullOrEmpty(item.progress))
                 .Select(item => item.progress)
                 .ToList();
+        }
+
+        // ---------- marks on a question's texts ----------
+
+        /// <summary>The longest note the server takes.</summary>
+        public const int MaxFlagNote = 500;
+
+        public bool CanFlag => _playerId.Length > 0;
+
+        /// <summary><c>PUT /v2/game/questions/{question_id}/flag</c>.</summary>
+        /// <exception cref="InvalidOperationException">The service has no player id.</exception>
+        /// <exception cref="ApiException">The request failed; an older backend without the route is a plain 404.</exception>
+        public async Task FlagAsync(string questionId, FlagState state, string note,
+            CancellationToken cancellationToken = default)
+        {
+            if (!CanFlag)
+                throw new InvalidOperationException("Marking a question needs a player id.");
+            note = note?.Trim() ?? string.Empty;
+            if (note.Length > MaxFlagNote)
+                note = note.Substring(0, MaxFlagNote);
+            await _client.PutAsync<GameFlagDto>(
+                Prefix + "/game/questions/" + Uri.EscapeDataString(questionId) + "/flag",
+                new GameFlagRequestDto
+                {
+                    player_id = _playerId,
+                    state = state == FlagState.NeedsUpdate ? "needs_update" : "needs_review",
+                    note = note,
+                }, cancellationToken);
         }
 
         // ---------- learned questions ----------

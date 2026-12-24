@@ -259,6 +259,21 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
+        public void Flag_SendsThePlayerTheStateAndTheNote()
+        {
+            var transport = new FakeTransport().Reply(200, "{\"question_id\":\"q1\",\"state\":\"needs_update\"}");
+            var service = MakeService(transport, playerId: Player);
+
+            Run(service.FlagAsync("q1", FlagState.NeedsUpdate, " outdated "));
+
+            Assert.AreEqual(("PUT", "http://api.test/v2/game/questions/q1/flag"),
+                (transport.Requests[0].Method, transport.Requests[0].Url));
+            Assert.AreEqual($"{{\"player_id\":\"{Player}\",\"state\":\"needs_update\",\"note\":\"outdated\"}}",
+                transport.Requests[0].Body);
+            Assert.IsFalse(MakeService(new FakeTransport()).CanFlag);
+        }
+
+        [Test]
         public void BoardSaves_WithoutAPlayer_SendNothing()
         {
             var transport = new FakeTransport();

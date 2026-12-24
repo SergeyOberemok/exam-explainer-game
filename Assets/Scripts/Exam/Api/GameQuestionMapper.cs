@@ -661,6 +661,7 @@ namespace ExamCards.Exam.Api
                 Terms = ToTerms(dto.terms),
                 Ignore = ToLines(dto.ignore),
                 Rule = Trimmed(dto.rule),
+                IsPlain = dto.plain && options.All(option => !string.IsNullOrWhiteSpace(option.then)),
             };
         }
 

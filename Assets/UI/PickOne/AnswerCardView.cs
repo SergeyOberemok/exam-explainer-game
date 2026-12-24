@@ -231,10 +231,10 @@ namespace ExamCards.UI
 
         /// <summary>
         /// Shows on the back, in place of the source feedback, how the answer does on the explainer's tests and what
-        /// picking it leads to; null keeps the feedback. The answer modal has the feedback either way. Doesn't touch
+        /// picking it leads to, or only what a plain explainer says of it; null keeps the feedback. The answer modal has the feedback either way. Doesn't touch
         /// the card's state.
         /// </summary>
-        public void BindExplained(IReadOnlyList<string> tests, ExplainedAnswer explained)
+        public void BindExplained(IReadOnlyList<string> tests, ExplainedAnswer explained, bool plain)
         {
             if (!ReferenceEquals(explained, _explained))
             {
@@ -242,10 +242,11 @@ namespace ExamCards.UI
                 _resultRows.Clear();
                 if (explained != null)
                 {
-                    ExplainerView.AddResults(_resultRows, tests, explained);
+                    if (!plain)
+                        ExplainerView.AddResults(_resultRows, tests, explained);
                     if (!string.IsNullOrEmpty(explained.Then))
                     {
-                        var then = new Label($"If you pick it: {explained.Then}") { enableRichText = false };
+                        var then = new Label(plain ? explained.Then : $"If you pick it: {explained.Then}") { enableRichText = false };
                         then.AddToClassList("card__then");
                         _resultRows.Add(then);
                     }

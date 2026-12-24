@@ -608,6 +608,18 @@ namespace ExamCards.Exam.Tests
         }
 
         [Test]
+        public void ToReview_Explainer_IsPlain_OnlyWithATextForEveryAnswer()
+        {
+            var result = ExplainedAnswer();
+            Assert.IsFalse(ExplainerOf(result).IsPlain);
+            result.explainer.plain = true;
+            Assert.IsFalse(ExplainerOf(result).IsPlain, "the correct answer has no text");
+            foreach (var option in result.explainer.options)
+                option.then = "why";
+            Assert.IsTrue(ExplainerOf(result).IsPlain);
+        }
+
+        [Test]
         public void ToReview_WithoutAnExplainer_HasAnEmptyOne()
         {
             // An architect question, or an older backend.

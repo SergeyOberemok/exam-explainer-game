@@ -10,7 +10,7 @@ namespace ExamCards.UI
     {
         public AnswerInfo(int index, string answerText, AnswerOutcome outcome, string feedback,
             IReadOnlyList<CastMember> components, FlowMapModel diagram, string diagramKey,
-            IReadOnlyList<string> tests, ExplainedAnswer explained)
+            IReadOnlyList<string> tests, ExplainedAnswer explained, bool isPlain)
         {
             Index = index;
             AnswerText = answerText;
@@ -21,6 +21,7 @@ namespace ExamCards.UI
             DiagramKey = diagramKey;
             Tests = tests;
             Explained = explained;
+            IsPlain = isPlain;
         }
 
         public int Index { get; }
@@ -40,6 +41,9 @@ namespace ExamCards.UI
         /// <summary>The explainer's tests, and how this answer does on them; null without an explainer.</summary>
         public IReadOnlyList<string> Tests { get; }
         public ExplainedAnswer Explained { get; }
+
+        /// <summary>The explainer says in plain words what the answer does, which then stands for the tests.</summary>
+        public bool IsPlain { get; }
     }
 
     /// <summary>
@@ -126,8 +130,9 @@ namespace ExamCards.UI
             AddComponents(info.Components);
             if (info.Explained != null)
             {
-                ExplainerView.AddResults(NewSection("RESULT"), info.Tests, info.Explained);
-                AddSection("IF YOU PICK IT", info.Explained.Then);
+                if (!info.IsPlain)
+                    ExplainerView.AddResults(NewSection("RESULT"), info.Tests, info.Explained);
+                AddSection(info.IsPlain ? "IN SIMPLE WORDS" : "IF YOU PICK IT", info.Explained.Then);
             }
             AddSection("EXPLANATION", info.Feedback);
             BindDiagram(info.Diagram, info.DiagramKey);

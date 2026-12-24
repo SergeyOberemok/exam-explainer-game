@@ -123,6 +123,9 @@
                                             <ui:Label text="QUESTION [Q]" class="chip__text" picking-mode="Ignore" />
                                         </ui:VisualElement>
                                     </ui:VisualElement>
+                                    <ui:VisualElement name="flagButton" tooltip="Mark these texts for a review or an update" class="chip chip--raised panel-tab map-chip is-hidden">
+                                        <ui:Label text="FLAG" class="chip__text" picking-mode="Ignore" />
+                                    </ui:VisualElement>
                                     <ui:VisualElement name="mapButton" class="chip chip--raised panel-tab map-chip is-hidden">
                                         <ui:Label text="MAP [M]" class="chip__text" picking-mode="Ignore" />
                                     </ui:VisualElement>
@@ -511,6 +514,27 @@
                             <ui:Button name="learnedResetArchitectButton" text="Reset Architect" focusable="false" class="server__button" />
                             <ui:Button name="learnedResetDeveloperButton" text="Reset Developer" focusable="false" class="server__button" />
                             <ui:Button name="learnedResetAllButton" text="Reset all" focusable="false" class="server__button" />
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:VisualElement name="flagOverlay" class="search search--hidden">
+                <ui:VisualElement class="search__wrap brutal brutal--s4">
+                    <ui:VisualElement class="brutal__shadow" picking-mode="Ignore" />
+                    <ui:VisualElement class="box search__panel">
+                        <ec:GradientElement class="search__strip" start-color="#FFDEAD" mid-color="#A83223" end-color="#FFDEAD" picking-mode="Ignore" />
+                        <ui:VisualElement class="search__header">
+                            <ui:Label text="Mark this question" class="search__title" />
+                            <ui:VisualElement name="flagCloseButton" tooltip="Close [Esc]" class="icon-button icon-button--close">
+                                <ui:VisualElement class="icon icon--exit" picking-mode="Ignore" />
+                            </ui:VisualElement>
+                        </ui:VisualElement>
+                        <ui:TextField name="flagNote" max-length="500" multiline="true" placeholder-text="What is unclear or wrong? (optional)" class="server__input" />
+                        <ui:Label name="flagStatus" enable-rich-text="false" class="search__status server__status" />
+                        <ui:VisualElement class="server__actions">
+                            <ui:Button name="flagReviewButton" text="Needs review" focusable="false" class="server__button" />
+                            <ui:Button name="flagUpdateButton" text="Needs update" focusable="false" class="server__button" />
                         </ui:VisualElement>
                     </ui:VisualElement>
                 </ui:VisualElement>

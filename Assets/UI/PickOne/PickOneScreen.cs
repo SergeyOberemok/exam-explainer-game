@@ -96,6 +96,9 @@ namespace ExamCards.UI
 
         // The learned questions modal (Settings ▸ Learned questions…) and its request.
         LearnedResetView _learned;
+        FlagView _flag;
+        VisualElement _flagButton;
+        CancellationTokenSource _flagCancellation;
         CancellationTokenSource _learnedCancellation;
 
         // The settings dropdown (font size, server); the font step is a class on the screen element.
@@ -296,6 +299,11 @@ namespace ExamCards.UI
             _settings.ServerRequested += OnSettingsServerRequested;
             _settings.LearnedRequested += OnSettingsLearnedRequested;
             _settings.CloseRequested += CloseSettings;
+            _flag = new FlagView(root);
+            _flag.FlagRequested += OnFlagRequested;
+            _flag.CloseRequested += CloseFlag;
+            _flagButton = root.Q("flagButton");
+            _flagButton.RegisterCallback<ClickEvent>(OnFlagClicked);
             _learned = new LearnedResetView(root);
             _learned.ResetRequested += OnLearnedResetRequested;
             _learned.CloseRequested += CloseLearned;
@@ -349,6 +357,15 @@ namespace ExamCards.UI
                 _settings.Dispose();
                 _settings = null;
             }
+            if (_flag != null)
+            {
+                CancelFlag();
+                _flag.FlagRequested -= OnFlagRequested;
+                _flag.CloseRequested -= CloseFlag;
+                _flag.Dispose();
+                _flag = null;
+            }
+            _flagButton?.UnregisterCallback<ClickEvent>(OnFlagClicked);
             if (_learned != null)
             {
                 _learned.ResetRequested -= OnLearnedResetRequested;
@@ -439,6 +456,14 @@ namespace ExamCards.UI
             {
                 if (keyboard[Key.Escape].wasPressedThisFrame)
                     CloseServer();
+                return;
+            }
+
+            // Its text field takes the keys while it is open.
+            if (_flag.IsOpen)
+            {
+                if (keyboard[Key.Escape].wasPressedThisFrame)
+                    CloseFlag();
                 return;
             }
 
@@ -786,6 +811,7 @@ namespace ExamCards.UI
             if (show)
                 _devIdLabel.text = $"ID {id}";
             _devIdChip.EnableInClassList(HiddenClass, !show);
+            _flagButton.EnableInClassList(HiddenClass, !show || !(_questionService is IQuestionFlags { CanFlag: true }));
         }
 
         void OnDevIdClicked(ClickEvent evt)
@@ -945,7 +971,7 @@ namespace ExamCards.UI
                 _cards[i].BindSteps(!question.Tools[i].Steps.IsEmpty);
                 // A multi-select pick before the score, or a card tried while exploring, shows only its verdict.
                 _cards[i].BindResolution(_session.ShownOutcome(i), _session.IsExploring);
-                _cards[i].BindExplained(explainer?.Tests, explainer?.ForAnswer(i));
+                _cards[i].BindExplained(explainer?.Tests, explainer?.ForAnswer(i), explainer?.IsPlain ?? false);
                 _cards[i].SetState(GetCardState(i), FlipDelayMs(i));
                 _cards[i].SetRevealed(_session.ShowsRevealed(i));
             }
@@ -1381,6 +1407,59 @@ namespace ExamCards.UI
             OpenServer();
         }
 
+        // ---------- marks on a question's texts ----------
+
+        void OnFlagClicked(ClickEvent evt)
+        {
+            if (string.IsNullOrEmpty(_session?.Current?.Id))
+                return;
+            CloseMap();
+            CloseAnswerInfo();
+            _flag.Open();
+        }
+
+        async void OnFlagRequested(FlagState state, string note)
+        {
+            var id = _session?.Current?.Id;
+            if (string.IsNullOrEmpty(id) || !(_questionService is IQuestionFlags flags))
+                return;
+            CancelFlag();
+            _flagCancellation = new CancellationTokenSource();
+            var token = _flagCancellation.Token;
+            _flag.Show("Sending…", true);
+            try
+            {
+                await flags.FlagAsync(id, state, note, token);
+                if (!token.IsCancellationRequested)
+                    _flag.Show("Marked. Thank you!", false);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception e)
+            {
+                if (token.IsCancellationRequested)
+                    return;
+                Debug.LogException(e, this);
+                _flag.Show(IsRateLimited(e) ? RateLimitedText
+                    : e is ApiException { StatusCode: 404 } ? "This server doesn't keep marks. Update the backend."
+                    : "Couldn't reach the server. Try again in a moment.", false);
+            }
+        }
+
+        void CloseFlag()
+        {
+            CancelFlag();
+            _flag?.Close();
+        }
+
+        void CancelFlag()
+        {
+            _flagCancellation?.Cancel();
+            _flagCancellation?.Dispose();
+            _flagCancellation = null;
+        }
+
         // ---------- learned questions ----------
 
         void OnSettingsLearnedRequested()
@@ -1813,7 +1892,8 @@ namespace ExamCards.UI
                     FlowMapModel.ForAnswer(question, _infoIndex),
                     $"{question.Id}|answer|{_infoIndex}",
                     explainer?.Tests,
-                    explainer?.ForAnswer(_infoIndex)),
+                    explainer?.ForAnswer(_infoIndex),
+                    explainer?.IsPlain ?? false),
                 keepScroll);
         }
 
